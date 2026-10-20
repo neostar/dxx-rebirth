@@ -130,8 +130,8 @@ in fork code:
 ## Upstream candidates
 
 Fixes to upstream code that upstream would want too are kept as separate, minimal commits so they
-can be offered upstream: `SConstruct` make_unique configure test (265baa94e) and the
-`OPTIMIZER_HIDE_VARIABLE` asm in `valptridx-range` (6a7ca3a9c).
+can be offered upstream. Name them by subject, since rebases change hashes:
+`` `SConstruct`: check formats as `printf` where `gnu_printf` is missing ``.
 
 ## Fork rules defined elsewhere
 
