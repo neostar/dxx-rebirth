@@ -4990,6 +4990,9 @@ class DXXArchive(DXXCommon):
 			'common/unittest/mem.cpp',
 			'common/mem/mem.cpp',
 			)),
+		RuntimeTest('test-frame-time-policy', (
+			'common/debug/unittest/frame_time_policy.cpp',
+			)),
 		RuntimeTest('test-mouse-delta', (
 			'common/unittest/mouse_delta.cpp',
 			)),
