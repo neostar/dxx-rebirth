@@ -5002,6 +5002,9 @@ class DXXArchive(DXXCommon):
 		RuntimeTest('test-frame-hash', (
 			'common/debug/unittest/frame_hash.cpp',
 			)),
+		RuntimeTest('test-frame-hash-log', (
+			'common/debug/unittest/frame_hash_log.cpp',
+			)),
 		RuntimeTest('test-mouse-delta', (
 			'common/unittest/mouse_delta.cpp',
 			)),
