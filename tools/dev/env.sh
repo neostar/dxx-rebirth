@@ -45,9 +45,17 @@ fi
 # The pinned dependencies (tools/dev/toolchain.pins): deps.sh fetches
 # their sources once into the sha256-verified cache and builds them into the
 # prefix, one per OS and architecture; both are gitignored under
-# third_party/.  DXX_DEPS_CACHE and DXX_DEPS_PREFIX override them, so
-# worktrees can share one cache.
+# third_party/.  DXX_DEPS_CACHE and DXX_DEPS_PREFIX override them.
 _dev_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# A linked worktree without its own third_party/ shares the main clone's
+# (the directory holding git's common dir), so builds there need no
+# exported paths.
+if [[ ! -d $_dev_root/third_party ]] &&
+	_dev_common=$(git -C "$_dev_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) &&
+	[[ -d ${_dev_common%/*}/third_party ]]; then
+	_dev_root=${_dev_common%/*}
+fi
+unset _dev_common
 # shellcheck disable=SC2034  # used by the scripts sourcing this file
 dev_deps_cache=${DXX_DEPS_CACHE:-$_dev_root/third_party/cache}
 # shellcheck disable=SC2034

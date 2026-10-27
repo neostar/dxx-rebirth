@@ -192,4 +192,34 @@ test_jobs_must_be_positive_integer()
 	assert_contains "$(source_env_with_jobs 12)" "jobs=12"
 }
 
+# Print env.sh's dependency paths when sourced from the clone at $1, with
+# none of the DXX_DEPS_*/DXX_VENV overrides set.
+env_paths_in()
+{
+	env -u DXX_DEPS_PREFIX -u DXX_DEPS_CACHE -u DXX_VENV bash -c \
+		'source "$1"; echo "$dev_deps_cache $dev_deps_prefix $dev_venv"' _ "$1/tools/dev/env.sh"
+}
+
+# Test that a linked worktree without its own third_party/ shares the main
+# clone's cache, prefix and venv, so builds there need no exported paths,
+# and that a clone with its own third_party/ keeps it.
+test_worktree_shares_main_clones_third_party()
+{
+	local r wt out
+	r=$(make_scratch)/main && mkdir -p "$r/tools/dev" || die "scratch failed"
+	cp "$DEV_DIR/env.sh" "$r/tools/dev/"
+	tgit -C "$r" init -q && tgit -C "$r" add . && tgit -C "$r" commit -q -m env || die "repo failed"
+	wt=$(dirname "$r")/wt
+	tgit -C "$r" worktree add -q "$wt" || die "worktree failed"
+	mkdir "$r/third_party"
+	out=$(env_paths_in "$wt")
+	assert_contains "$out" "/main/third_party/cache "
+	assert_contains "$out" "/main/third_party/venv-"
+	assert_not_contains "$out" "/wt/third_party"
+	mkdir "$wt/third_party"
+	out=$(env_paths_in "$wt")
+	assert_contains "$out" "/wt/third_party/cache "
+	assert_not_contains "$out" "/main/third_party"
+}
+
 run_tests
