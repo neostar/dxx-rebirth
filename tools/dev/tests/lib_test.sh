@@ -200,26 +200,30 @@ env_paths_in()
 		'source "$1"; echo "$dev_deps_cache $dev_deps_prefix $dev_venv"' _ "$1/tools/dev/env.sh"
 }
 
-# Test that a linked worktree without its own third_party/ shares the main
-# clone's cache, prefix and venv, so builds there need no exported paths,
-# and that a clone with its own third_party/ keeps it.
+# Test that a linked worktree shares each of the main clone's cache, prefix
+# and venv it lacks, also beside an empty third_party/, so builds there need
+# no exported paths; one it has of its own it keeps.
 test_worktree_shares_main_clones_third_party()
 {
-	local r wt out
-	r=$(make_scratch)/main && mkdir -p "$r/tools/dev" || die "scratch failed"
+	local d r wt out
+	d=$(make_scratch) || die "make_scratch failed"
+	r=$d/main
+	mkdir -p "$r/tools/dev"
 	cp "$DEV_DIR/env.sh" "$r/tools/dev/"
-	tgit -C "$r" init -q && tgit -C "$r" add . && tgit -C "$r" commit -q -m env || die "repo failed"
+	tgit -C "$r" init -q || die "init failed"
+	tgit -C "$r" add . || die "add failed"
+	tgit -C "$r" commit -q -m env || die "commit failed"
 	wt=$(dirname "$r")/wt
 	tgit -C "$r" worktree add -q "$wt" || die "worktree failed"
-	mkdir "$r/third_party"
+	mkdir -p "$r/third_party/cache" "$r/third_party/$dev_platform" "$r/third_party/venv-$dev_platform" "$wt/third_party"
 	out=$(env_paths_in "$wt")
 	assert_contains "$out" "/main/third_party/cache "
 	assert_contains "$out" "/main/third_party/venv-"
 	assert_not_contains "$out" "/wt/third_party"
-	mkdir "$wt/third_party"
+	mkdir "$wt/third_party/cache"
 	out=$(env_paths_in "$wt")
 	assert_contains "$out" "/wt/third_party/cache "
-	assert_not_contains "$out" "/main/third_party"
+	assert_contains "$out" "/main/third_party/venv-"
 }
 
 run_tests
