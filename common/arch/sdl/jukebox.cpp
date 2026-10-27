@@ -296,7 +296,7 @@ void jukebox_select_track(const level_music_request request)
 		return;
 	if (CGameCfg.CMLevelMusicPlayOrder == LevelMusicPlayOrder::Random)
 	{
-		static std::minstd_rand random{SDL_GetTicks()};
+		static std::minstd_rand random{static_cast<std::minstd_rand::result_type>(SDL_GetTicks())};
 		track = std::uniform_int_distribution<std::size_t>{0, count - 1}(random);
 	}
 	else
