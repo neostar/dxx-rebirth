@@ -250,11 +250,12 @@ cmake_options_SDL_shadercross()
 		-DSDLSHADERCROSS_INSTALL_RUNTIME=OFF -DSDLSHADERCROSS_INSTALL_CPACK=OFF
 }
 
-# The members of LLVM's release archive to install: the refactoring and
-# formatting tools and the headers clangd and clang-tidy parse with.
+# The members of LLVM's release archive to install: the refactoring,
+# formatting and query tools (clang-query runs check.sh's gl_calls step)
+# and the headers they parse with.
 prebuilt_members_llvm()
 {
-	echo bin/clangd bin/clang-format bin/clang-tidy lib/clang
+	echo bin/clangd bin/clang-format bin/clang-query bin/clang-tidy lib/clang
 }
 
 # gitleaks' release archive holds its program at the top level, beside the

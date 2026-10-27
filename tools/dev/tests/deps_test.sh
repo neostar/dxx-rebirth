@@ -75,7 +75,7 @@ test_prebuilt_installs_listed_members()
 	d=$(make_scratch) || die "make_scratch failed"
 	t=$d/src/LLVM-1.0
 	mkdir -p "$t/bin" "$t/lib/clang/1/include" "$t/share"
-	for f in clangd clang-format clang-tidy clang; do echo "$f" > "$t/bin/$f"; done
+	for f in clangd clang-format clang-query clang-tidy clang; do echo "$f" > "$t/bin/$f"; done
 	echo header > "$t/lib/clang/1/include/stddef.h"
 	echo docs > "$t/share/docs"
 	tar -czf "$d/LLVM-1.0.tar.gz" -C "$d/src" LLVM-1.0
@@ -88,7 +88,7 @@ test_prebuilt_installs_listed_members()
 	[[ ! -e $d/prefix/opt/llvm/bin/clang && ! -e $d/prefix/opt/llvm/share ]] ||
 		fail "unlisted members installed"
 	assert_eq "$(cat "$d/prefix/opt/llvm/bin.sha256" 2>&1)" \
-		"$(cd "$t" && for f in bin/clang-format bin/clang-tidy bin/clangd; do
+		"$(cd "$t" && for f in bin/clang-format bin/clang-query bin/clang-tidy bin/clangd; do
 			echo "$(dev_sha256 "$f")  $f"; done)"
 }
 
