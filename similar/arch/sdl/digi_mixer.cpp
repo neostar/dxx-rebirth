@@ -219,6 +219,11 @@ int digi_mixer_is_channel_playing(const sound_channel channel)
 	return effects && effects->mixer.playing(underlying_value(channel));
 }
 
+unsigned digi_mixer_get_max_channels()
+{
+	return sdl::effect_track_count;
+}
+
 void digi_mixer_stop_all_channels()
 {
 	if (effects)
@@ -890,6 +895,11 @@ void digi_mixer_set_digi_volume( int dvolume )
 int digi_mixer_is_channel_playing(const sound_channel c)
 {
 	return channels[c];
+}
+
+unsigned digi_mixer_get_max_channels()
+{
+	return digi_mixer_max_channels;
 }
 
 void digi_mixer_stop_all_channels()
