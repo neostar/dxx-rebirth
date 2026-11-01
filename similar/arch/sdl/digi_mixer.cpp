@@ -288,10 +288,18 @@ sound_channel digi_mixer_start_sound(const sound_effect soundnum, const fix volu
 	if (!dcx::effects || soundnum == sound_effect::None)
 		return sound_channel::None;
 	auto &e{*dcx::effects};
-	const dcx::sdl3_effects::level l{.volume = volume, .pan = static_cast<fix>(pan)};
-	const auto t{e.mixer.start(effect_audio(e, soundnum), dcx::sdl::effect_gains(l.volume, l.pan), looping != 0, dcx::sdl::effect_track_count)};
+	MIX_Audio *const audio{effect_audio(e, soundnum)};
+	if (!audio)
+		return sound_channel::None;
+	/* The first track that is free. */
+	std::size_t i{0};
+	auto t{dcx::sdl::effect_mixer::track_of(i)};
+	while (t && !e.mixer.available(*t))
+		t = dcx::sdl::effect_mixer::track_of(++i);
 	if (!t)
 		return sound_channel::None;
+	const dcx::sdl3_effects::level l{.volume = volume, .pan = static_cast<fix>(pan)};
+	e.mixer.start_on(*t, audio, dcx::sdl::effect_gains(l.volume, l.pan), looping != 0);
 	e.levels[*t] = l;
 	return sound_channel{*t};
 }
