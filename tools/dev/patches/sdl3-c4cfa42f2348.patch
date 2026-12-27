@@ -1,0 +1,88 @@
+From c4cfa42f23485b18216b51854d2ee6f06690c6c0 Mon Sep 17 00:00:00 2001
+From: Sam Lantinga <slouken@libsdl.org>
+Date: Mon, 12 Oct 2026 18:33:41 -0700
+Subject: [PATCH] Fixed an audio crash when the device format changes at
+ runtime
+
+On Android this can happen if BuildAAudioStream() succeeds when updating to a larger audio format. SDL_UpdatedAudioDeviceFormat() is called, updating the work buffer size without actually reallocating the work buffers. Then in SDL_AudioDeviceFormatChangedAlreadyLocked() it thinks the work size hasn't changed and doesn't reallocate buffers.
+
+Also fixed a potential crash if the format changes from F32 to non-F32 without the work size growing, leaving mix_buffer NULL.
+---
+ src/audio/SDL_audio.c, context refreshed against release-3.4.22 (PostOpenDevice
+ came in between) so that git apply takes it without fuzz; the changed lines
+ are those of the upstream commit.
+
+--- a/src/audio/SDL_audio.c
++++ b/src/audio/SDL_audio.c
+@@ -1800,6 +1800,10 @@
+ {
+     device->silence_value = SDL_GetSilenceValueForFormat(device->spec.format);
+     device->buffer_size = device->sample_frames * SDL_AUDIO_FRAMESIZE(device->spec);
++}
++
++static void UpdateAudioWorkBufferSize(SDL_AudioDevice *device)
++{
+     device->work_buffer_size = device->sample_frames * sizeof (float) * device->spec.channels;
+     device->work_buffer_size = SDL_max(device->buffer_size, device->work_buffer_size);  // just in case we end up with a 64-bit audio format at some point.
+ }
+@@ -1854,6 +1858,7 @@
+     device->spec.freq = SDL_max(minimum_freq, spec.freq);
+     device->sample_frames = SDL_GetDefaultSampleFramesFromFreq(device->spec.freq);
+     SDL_UpdatedAudioDeviceFormat(device);  // start this off sane.
++    UpdateAudioWorkBufferSize(device);
+ 
+     device->currently_opened = true;  // mark this true even if impl.OpenDevice fails, so we know to clean up.
+     if (!current_audio.impl.OpenDevice(device)) {
+@@ -1864,6 +1869,7 @@
+     *need_postopen = true;  // definitely ran OpenDevice, so we'll need PostOpenDevice.
+ 
+     SDL_UpdatedAudioDeviceFormat(device);  // in case the backend changed things and forgot to call this.
++    UpdateAudioWorkBufferSize(device);
+ 
+     // Allocate a scratch audio buffer
+     device->work_buffer = (Uint8 *)SDL_aligned_alloc(SDL_GetSIMDAlignment(), device->work_buffer_size);
+@@ -2581,11 +2587,16 @@
+ 
+     device->sample_frames = new_sample_frames;
+     SDL_UpdatedAudioDeviceFormat(device);
+-    if (device->work_buffer && (device->work_buffer_size > orig_work_buffer_size)) {
+-        SDL_aligned_free(device->work_buffer);
+-        device->work_buffer = (Uint8 *)SDL_aligned_alloc(SDL_GetSIMDAlignment(), device->work_buffer_size);
+-        if (!device->work_buffer) {
+-            kill_device = true;
++    UpdateAudioWorkBufferSize(device);
++
++    bool reallocate_work_buffer = (device->work_buffer_size > orig_work_buffer_size);
++    if (reallocate_work_buffer) {
++        if (device->work_buffer) {
++            SDL_aligned_free(device->work_buffer);
++            device->work_buffer = (Uint8 *)SDL_aligned_alloc(SDL_GetSIMDAlignment(), device->work_buffer_size);
++            if (!device->work_buffer) {
++                kill_device = true;
++            }
+         }
+ 
+         if (device->postmix_buffer) {
+@@ -2595,14 +2606,17 @@
+                 kill_device = true;
+             }
+         }
++    }
+ 
++    bool needs_mix_buffer = (device->spec.format != SDL_AUDIO_F32);
++    if (!needs_mix_buffer) {
+         SDL_aligned_free(device->mix_buffer);
+         device->mix_buffer = NULL;
+-        if (device->spec.format != SDL_AUDIO_F32) {
+-            device->mix_buffer = (Uint8 *)SDL_aligned_alloc(SDL_GetSIMDAlignment(), device->work_buffer_size);
+-            if (!device->mix_buffer) {
+-                kill_device = true;
+-            }
++    } else if (reallocate_work_buffer || !device->mix_buffer) {
++        SDL_aligned_free(device->mix_buffer);
++        device->mix_buffer = (Uint8 *)SDL_aligned_alloc(SDL_GetSIMDAlignment(), device->work_buffer_size);
++        if (!device->mix_buffer) {
++            kill_device = true;
+         }
+     }
+ 

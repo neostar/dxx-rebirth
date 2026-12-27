@@ -65,6 +65,10 @@ image ubuntu-snapshot 20261227T000000Z
 source physfs 3.2.0 https://github.com/icculus/physfs/archive/refs/tags/release-3.2.0.tar.gz 1991500eaeb8d5325e3a8361847ff3bf8e03ec89252b7915e1f25b3f8ab5d560
 patch physfs patches/physfs-8a90802778f1.patch a2df71fd2a109d4ecdca6379f39b3fd2acb3e98a8a38151bc8c361ec8f4e6af7
 source SDL3 3.4.22 https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz 60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
+# SDL's c4cfa42f2348 (crash when an audio device's format changes while it
+# runs; WASAPI and JACK change it), unreleased on release-3.4.x: drop both
+# lines once the pinned release has the change (#76).
+patch SDL3 patches/sdl3-c4cfa42f2348.patch 00c84e02b6633626bb7c846309c66be33dc6518d35a0f3cefbb577f7db0b26c8
 # FluidSynth v2.6.4 (the fix for CVE-2026-111123 came in 2.6.3, #88): its
 # source archive lacks the gcem and signalsmith
 # submodules, which its CMake would then download during the build.
