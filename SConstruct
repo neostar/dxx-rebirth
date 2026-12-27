@@ -5261,6 +5261,11 @@ class DXXArchive(DXXCommon):
 			'common/render/recording_device.cpp',
 			'common/render/trace.cpp',
 			)),
+		RuntimeTest('test-coverage', (
+			'common/render/unittest/coverage.cpp',
+			'common/render/coverage.cpp',
+			'common/render/trace.cpp',
+			)),
 		RuntimeTest('test-shader-blobs', (
 			'shaders/unittest/shader_blobs.cpp',
 			)),
@@ -5299,6 +5304,12 @@ class DXXArchive(DXXCommon):
 	rtrace_programs = (
 		RuntimeTest('rtrace', ('common/render/rtrace/main.cpp',) + _rtrace_sources),
 		RuntimeTest('test-rtrace', ('common/render/unittest/rtrace.cpp',) + _rtrace_sources),
+		# Which draw states a set of traces hits (R5): it draws nothing.
+		RuntimeTest('rtrace-coverage', (
+			'common/render/rtrace/coverage_main.cpp',
+			'common/render/coverage.cpp',
+			'common/render/trace.cpp',
+			)),
 			)
 	sdlgpu_programs = (
 		RuntimeTest('test-sdlgpu', (
