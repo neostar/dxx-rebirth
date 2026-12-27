@@ -2183,6 +2183,7 @@ help:assume compiler supports __attribute__((format_arg))
 		self._check_macro(context,macro_name=macro_name,macro_value=macro_value,test="""
 char*a(char*)dxx_compiler_attribute_format_arg(1);
 """, msg='for function __attribute__((format_arg))')
+	implicit_tests.append(_implicit_test.RecordedTest('check_format_gnu_printf', "assume compiler supports __attribute__((format(gnu_printf)))"))
 	@_custom_test
 	def check_attribute_format_printf(self,context):
 		"""
@@ -2190,6 +2191,9 @@ help:assume compiler supports __attribute__((format(printf)))
 """
 		macro_name = 'dxx_compiler_attribute_format_printf(A,B)'
 		macro_value = '__attribute__((format(gnu_printf,A,B)))'
+		# clang rejects `gnu_printf`, so fall back to `printf` there.
+		if not self.Compile(context, text='int a(char*,...)__attribute__((format(gnu_printf,1,2)));', msg='for function __attribute__((format(gnu_printf)))', calling_function='format_gnu_printf'):
+			macro_value = '__attribute__((format(printf,A,B)))'
 		self._check_macro(context,macro_name=macro_name,macro_value=macro_value,test="""
 int a(char*,...)dxx_compiler_attribute_format_printf(1,2);
 int b(char*)dxx_compiler_attribute_format_printf(1,0);
