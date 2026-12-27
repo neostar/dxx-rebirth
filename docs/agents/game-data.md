@@ -105,6 +105,21 @@ DXX_DBG_TRACE=$PWD/traces/local/s2.rtr DXX_DBG_TRACE_FRAMES=0-1600 \
   FIRST-LAST`, or `recorded no frame of FIRST-LAST: the run presented N frames`: a run that ends
   before LAST gives a shorter trace, and one that never reaches FIRST an empty file.
 
+## Coverage of traces
+
+`build/dev/common/rtrace-coverage` (`common/render/coverage.h` has the arguments, the report and the
+exit statuses; it opens no window) reports which draw-state tuples a set of traces hits (R5),
+against `common/render/rtrace/coverage_matrix.txt`:
+
+```sh
+build/dev/common/rtrace-coverage --previous traces/local/coverage.txt \
+  --report traces/local/coverage.txt common/render/rtrace/coverage_matrix.txt traces/local/*.rtr
+```
+
+- A report made from a recorded trace is licensed-data derived: keep it in `traces/local/`.
+- Give it recorded traces, and synthetic ones that draw only states the game draws. The parity
+  traces in `common/render/rtrace/synthetic/` draw others and give exit 3.
+
 ## Playing a scene, invisibly
 
 The scripted scenes S1, S3 and S4 (`GLOSSARY.md`, input script) are in `common/debug/scenes/`,
