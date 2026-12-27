@@ -177,7 +177,8 @@ in fork code:
 
 Fixes to upstream code that upstream would want too are kept as separate, minimal commits so they
 can be offered upstream, named by subject (see Commits):
-`` `SConstruct`: check formats as `printf` where `gnu_printf` is missing ``.
+`` `SConstruct`: check formats as `printf` where `gnu_printf` is missing ``,
+`` `digi_mixer_start_sound`: loop the whole chunk when its length no longer fits the sound ``.
 Offering them as a PR: `upstream-prs.md`.
 
 ## Fork rules defined elsewhere
