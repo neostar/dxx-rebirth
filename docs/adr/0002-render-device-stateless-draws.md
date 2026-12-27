@@ -35,7 +35,7 @@ ties, and that sticky state is what lets the alpha test leak into 2D.
   distances (the exact model above, `enable_depth_clip = false`), or a remap of [-1, 1] to [0, 1]
   with depth clip; never one half of each. SDL documents the flag as
   "true to enable depth clip, false to enable depth clamp" (`SDL_GPURasterizerState`,
-  `docs/reference/sdl3/SDL_gpu.h`, 3.4.18), and adds: "the D3D12 driver will enable depth clamping
+  `docs/reference/sdl3/SDL_gpu.h`, 3.4.22), and adds: "the D3D12 driver will enable depth clamping
   even if enable_depth_clip is true". Depth clip keeps 0 <= z <= w in clip space; without a remap
   the clip depth of `gluPerspective` is 0 at 2·near·far/(far + near), about twice the near plane,
   so the exact model with depth clip drops everything nearer. `test-sdlgpu`'s

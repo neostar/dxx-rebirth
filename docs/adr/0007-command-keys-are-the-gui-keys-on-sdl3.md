@@ -16,9 +16,9 @@ Super keys are the same two keys.
 
 SDL's Cocoa backend sends every key event to SDL, and so to the game, before the application
 menu's key equivalents run (`SDL3Application sendEvent:` calls `Cocoa_DispatchEvent`, then
-`[super sendEvent:]`; `R/sdl3/src/video/cocoa/SDL_cocoaevents.m:63-103`). Cmd-Q, Cmd-H, Cmd-M
+`[super sendEvent:]`; `R/sdl3/src/video/cocoa/SDL_cocoaevents.m:64-104`). Cmd-Q, Cmd-H, Cmd-M
 and Cmd-W therefore reach the game as `KEY_COMMAND` plus the key, and their menu action runs as well:
-Cmd-Q calls `terminate:`, which posts `SDL_EVENT_QUIT` (`:55-58`); Cmd-H hides the app; Cmd-M
+Cmd-Q calls `terminate:`, which posts `SDL_EVENT_QUIT` (`:56-60`); Cmd-H hides the app; Cmd-M
 minimises the window; Cmd-W closes the window, and closing the last window posts `SDL_EVENT_QUIT`
 too, because `SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE` defaults to true
 (`src/events/SDL_windowevents.c:316-317`).

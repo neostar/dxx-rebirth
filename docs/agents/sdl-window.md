@@ -2,7 +2,8 @@
 
 What SDL3 does for us on macOS, Windows and Linux (X11 and Wayland) for windows, displays and
 timing, what it leaves to us, and what the game should do. Researched 2026-10-22 against SDL
-`release-3.4.18`, the latest SDL3 release that day [S1]. Every claim cites an S id; the quotes,
+`release-3.4.18`, the latest SDL3 release that day [S1]; the pin is now 3.4.22 and line numbers
+are its ("SDL version"), while the sources doc quotes 3.4.18. Every claim cites an S id; the quotes,
 dates and re-fetch steps are in `docs/agents/sdl-window-sources.md`, and `file:line` means the
 file at that tag. Frame pacing and the clock are this doc's; the swapchain, present modes and
 GPU-side HiDPI are `docs/agents/sdl-gpu-backends.md` (#71); input grabs and focus for input are
@@ -36,7 +37,7 @@ version, identifier; it also feeds the Wayland app id [S9:804]), then every pre-
 environment (section 7), so `arch_init` stays the same in tests. Teardown stays `arch_close`'s
 reverse order, ending in `SDL_Quit`. Keep the three SDL2 hints' intent, renamed:
 `SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS` `"0"` (SDL3 default is `"auto"`, which already spares
-borderless windows [S6:3900]); `SDL_HINT_WINDOWS_CLOSE_ON_ALT_F4` `"0"` (the old `NO_CLOSE` hint
+borderless windows [S6:3913]); `SDL_HINT_WINDOWS_CLOSE_ON_ALT_F4` `"0"` (the old `NO_CLOSE` hint
 was inverted [S9:851]); the keyboard grab hint is gone, use `SDL_SetWindowKeyboardGrab` [S9:828]
 (#73 owns it).
 
@@ -47,13 +48,13 @@ was inverted [S9:851]); the keyboard grab hint is gone, use `SDL_SetWindowKeyboa
 **SDL3 does.** A window carries at most one of `OPENGL`, `METAL`, `VULKAN`; with none, macOS
 gets a default (`OPENGL` when GL is compiled in, else `METAL`) [S7:284-295, S7:2492-2501].
 `SDL_Metal_CreateView` converts a window in place, dropping `OPENGL` and unloading GL ("No
-problem, we can convert to Metal") [S7:6407]. The Metal GPU backend claims a window through
+problem, we can convert to Metal") [S7:6425]. The Metal GPU backend claims a window through
 `SDL_Metal_CreateView` [S46:3668]; the Vulkan backend calls the video driver's
-`Vulkan_CreateSurface` directly [S47:9974-9985], not the converting public call [S7:6339].
+`Vulkan_CreateSurface` directly [S47:9937-9948], not the converting public call [S7:6357].
 SDL's own GPU test creates its window with flags 0 and then claims it [S48:247]; that a
 flag-less window is enough on every backend is inferred from these three. The swapchain the
 claim creates is #71's (`docs/agents/sdl-gpu-backends.md`). `SDL_GL_SetSwapInterval` fails
-unless a context is current [S7:5593-5594]. The spike found `SDL_CreateGPUDevice` needs only
+unless a context is current [S7:5597-5598]. The spike found `SDL_CreateGPUDevice` needs only
 `SDL_INIT_VIDEO`, no window (`~/Developer/dxx-rebirth-spike/notes/T1.md:66-68`).
 
 **Left to us.** When the renderer is chosen, and in which order device, window and context are
@@ -64,7 +65,7 @@ from option or `SDL_GPU_DRIVER`); if that fails, log why and take GL (#52) befor
 on screen. Then create the window with `SDL_WINDOW_OPENGL` for GL, no graphics flag for SDL_GPU,
 and claim it. For GL: create the context, then set the swap interval. Today
 `gr_set_attributes` calls `SDL_GL_SetSwapInterval` before `SDL_GL_CreateContext` (#41 calls
-it an existing bug; SDL3 rejects the call [S7:5594]); the graphics menu calls it again with a
+it an existing bug; SDL3 rejects the call [S7:5598]); the graphics menu calls it again with a
 context (`similar/main/menu.cpp`). Window flags: `HIGH_PIXEL_DENSITY` off until #48, then on
 (section 4), `HIDDEN` for hidden runs (section 7), fullscreen from the config. The size passed
 to `SDL_CreateWindow` is in window coordinates (section 4).
@@ -74,26 +75,26 @@ to `SDL_CreateWindow` is in window coordinates (section 4).
 ## 3. Fullscreen and display modes
 
 **SDL3 does.** Fullscreen is borderless desktop by default; exclusive needs a mode from
-`SDL_GetFullscreenDisplayModes` passed to `SDL_SetWindowFullscreenMode` [S8:2333-2335,
-S8:1019-1021]. `SDL_WINDOW_FULLSCREEN_DESKTOP` is gone [S9:2183]. Size, position and fullscreen
+`SDL_GetFullscreenDisplayModes` passed to `SDL_SetWindowFullscreenMode` [S8:2341-2343,
+S8:1019-1021]. `SDL_WINDOW_FULLSCREEN_DESKTOP` is gone [S9:2184]. Size, position and fullscreen
 changes are asynchronous requests confirmed by events; `SDL_SyncWindow` blocks until applied,
-possibly for "somewhat lengthy animations" [S9:2271-2285, S8:2365-2370]. Exclusive means SDL
+possibly for "somewhat lengthy animations" [S9:2272-2286, S8:2373-2378]. Exclusive means SDL
 changes the display mode itself: `CGDisplaySetDisplayMode` on macOS [S15m:665],
-`ChangeDisplaySettingsExW(..., CDS_FULLSCREEN, ...)` on Windows [S16:877], XRandR on X11
-[S17:1076]; on Wayland modes are emulated and scaled by the compositor
-(`SDL_HINT_VIDEO_WAYLAND_MODE_SCALING`, default `stretch`) [S6:4003]. Per platform:
+`ChangeDisplaySettingsExW(..., CDS_FULLSCREEN, ...)` on Windows [S16:901], XRandR on X11
+[S17:1071]; on Wayland modes are emulated and scaled by the compositor
+(`SDL_HINT_VIDEO_WAYLAND_MODE_SCALING`, default `stretch`) [S6:4016]. Per platform:
 
 - **macOS.** Desktop fullscreen uses a Space by default (`SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES`)
-  [S6:3824] through `toggleFullScreen:` [S15:940-944]; the menu bar hides when fullscreen was
-  set by `SDL_SetWindowFullscreen` [S6:3844]. On notched Macs SDL reports the screen's safe
-  area for fullscreen windows [S15:3103-3112]; Apple positions content in the safe area when an
+  [S6:3837] through `toggleFullScreen:` [S15:949-953]; the menu bar hides when fullscreen was
+  set by `SDL_SetWindowFullscreen` [S6:3857]. On notched Macs SDL reports the screen's safe
+  area for fullscreen windows [S15:3135-3144]; Apple positions content in the safe area when an
   app uses the system full-screen (`toggleFullScreen`) [S33], and an Info.plist key decides
   whether the system shifts the display's active area for the app [S32].
 - **Windows.** Microsoft advises borderless flip-model windows over exclusive fullscreen ("you
   may want to reconsider whether your application actually needs a fullscreen exclusive mode")
   [S30:20] and offering a render resolution independent of output resolution [S30:78]. The
   D3D12 swapchain is #71's; GL on Windows goes through WGL and the driver (gap below).
-- **X11.** SDL sets `_NET_WM_BYPASS_COMPOSITOR` by default [S6:4142].
+- **X11.** SDL sets `_NET_WM_BYPASS_COMPOSITOR` by default [S6:4155].
 - **Wayland.** Only popups position themselves [S23]; exclusive modes are a scaled emulation.
 
 **Left to us.** Exclusive or borderless; how a resolution choice maps to the window; waiting
@@ -105,7 +106,7 @@ resolution scaled to the window's pixel size, which Microsoft's advice and Wayla
 both favour. Offer exclusive modes once someone needs them. Toggle with
 `SDL_SetWindowFullscreen(bool)` and act on the `ENTER/LEAVE_FULLSCREEN` and
 `PIXEL_SIZE_CHANGED` events that confirm it; `SDL_SyncWindow` belongs at startup and in tests.
-Keep Spaces on: SDL then enters fullscreen through `toggleFullScreen:` [S15:942-944], the path
+Keep Spaces on: SDL then enters fullscreen through `toggleFullScreen:` [S15:951-953], the path
 for which Apple keeps content in the notch's safe area [S33]. Menu visibility stays `auto`. The
 game sets no `SDL_WINDOW_RESIZABLE`, so its title bar has no fullscreen button; adding one is a
 decision for #41 and #48. Notch: add
@@ -121,12 +122,12 @@ shows a problem.
 Display scale is pixel density times content scale and changes with the display setting or a
 move to another display [S10:10]. macOS and Wayland work in window coordinates and need
 `SDL_WINDOW_HIGH_PIXEL_DENSITY` for full detail; Windows and X11 work in pixels and report a
-content scale [S10:24-27]. On Windows SDL declares Per-Monitor V2 by default [S14:582-583,
-S14:541]; Microsoft: PMv2 apps are notified of DPI changes and never bitmap-scaled [S29:51-57].
+content scale [S10:24-27]. On Windows SDL declares Per-Monitor V2 by default [S14:587-588,
+S14:546]; Microsoft: PMv2 apps are notified of DPI changes and never bitmap-scaled [S29:51-57].
 On Wayland, `HIGH_PIXEL_DENSITY` makes SDL use `wp_fractional_scale_v1` plus a viewport
-[S19:2785-2796], so a 125% desktop gets an exact buffer (scale is a fraction of 120 [S38:92-97]);
+[S19:2795-2806], so a 125% desktop gets an exact buffer (scale is a fraction of 120 [S38:92-97]);
 without it the compositor scales a blurry buffer [S23]. `SDL_GL_GetDrawableSize` is replaced by
-`SDL_GetWindowSizeInPixels` [S9:2197]; `ALLOW_HIGHDPI` became `HIGH_PIXEL_DENSITY` [S9:2264].
+`SDL_GetWindowSizeInPixels` [S9:2198]; `ALLOW_HIGHDPI` became `HIGH_PIXEL_DENSITY` [S9:2265].
 
 **Left to us.** Whether to opt in; which size the config means; mouse coordinates; what to
 redo when the pixel size or display changes.
@@ -153,9 +154,9 @@ game draws no OS-scaled UI, so `DISPLAY_SCALE_CHANGED` needs no handler. Remove 
 ## 5. Frame timing
 
 **SDL3 does.** `SDL_GetTicks` is 64-bit milliseconds; `SDL_GetTicksNS` gives nanoseconds [S11,
-S9:2051]. `SDL_DelayPrecise` sleeps in 1 ms steps, then once more short of the target, "busy
+S9:2052]. `SDL_DelayPrecise` sleeps in 1 ms steps, then once more short of the target, "busy
 waiting if necessary" [S11:286-288, S12:686-701]. On Windows SDL raises the timer resolution to
-1 ms by default [S12:581, S6:3630] and sleeps on a high-resolution waitable timer (Windows 10
+1 ms by default [S12:581, S6:3643] and sleeps on a high-resolution waitable timer (Windows 10
 1803 and later) [S13:63, S13:113]. Microsoft: since Windows 10 2004 `timeBeginPeriod` is per
 process, and since Windows 11 a fully occluded, minimised or inaudible window-owning process is
 not guaranteed the higher resolution [S28:74-76]. macOS: App Nap throttles timers of a
@@ -205,13 +206,13 @@ three limiters:
 
 **SDL3 does.** Window events are top-level (`SDL_EVENT_WINDOW_*`; `SDL_WINDOWEVENT` is gone)
 [S9:381]. Occlusion: macOS sends `OCCLUDED`/`EXPOSED` from `NSWindowOcclusionState`
-[S15:1132-1139]; Wayland maps xdg-shell's `suspended` state ("not ordinarily being repainted",
+[S15:1148-1155]; Wayland maps xdg-shell's `suspended` state ("not ordinarily being repainted",
 e.g. occluded or screen locked [S39:911-913]) to `OCCLUDED` [S19:461-466]; X11 sends it on unmap
-[S21:653-656], and 3.4.18 misses minimise and occlusion on ICCCM window managers such as i3
-that only change `WM_STATE`; the next 3.4.x adds that [S2]. The Windows backend sends no
+[S21:657-660]; ICCCM window managers such as i3, which only change `WM_STATE`, report minimise
+and occlusion since 3.4.20 [S2]. The Windows backend sends no
 `OCCLUDED` [S49]. Wayland does not report user-initiated minimise [S23:56]. The
 background/foreground events are iOS and Android only [S24:100-103]; desktop sleep and wake
-send no event. SDL disables the screensaver by default [S6:3696] (on Wayland through
+send no event. SDL disables the screensaver by default [S6:3709] (on Wayland through
 `idle-inhibit` [S40]). On macOS `mach_absolute_time` does not advance during sleep [S36].
 
 **Left to us.** Pause policy, CPU use while hidden, behaviour after wake.
@@ -219,8 +220,7 @@ send no event. SDL disables the screensaver by default [S6:3696] (on Wayland thr
 **Recommendation.** Keep the game's policy: play continues without focus (multiplayer), the
 window stays up (`MINIMIZE_ON_FOCUS_LOSS` `"0"`). Track a visibility state from
 `OCCLUDED`/`EXPOSED`/`MINIMIZED`/`RESTORED`/`HIDDEN`/`SHOWN` for the pacer (section 5) and
-nothing else, and treat missing events (Windows occlusion, Wayland minimise, X11 under i3 on
-3.4.18) as "visible". After sleep, game time should not jump on macOS if SDL's clock behaves
+nothing else, and treat missing events (Windows occlusion, Wayland minimise) as "visible". After sleep, game time should not jump on macOS if SDL's clock behaves
 like `mach_absolute_time` (gap below); Windows is a gap. Re-enable the screensaver
 (`SDL_EnableScreenSaver`) only if the owner wants it in menus; default stays off.
 
@@ -256,35 +256,36 @@ path is the same in tests and in play.
 a default that is wrong for the game stays invisible on macOS, our development and test platform,
 and surfaces only on the GitHub Windows run or in the Linux container, one bug per run. This
 section cites the pinned files directly: `R/` is `docs/reference/`, and lines count the pinned
-file. Sources: the platform-scoped lists of `SDL_CreateWindowWithProperties` (`R/sdl3/SDL_video.h:1327-1370`),
+file. Sources: the platform-scoped lists of `SDL_CreateWindowWithProperties` (`R/sdl3/SDL_video.h:1335-1378`),
 the hints marked for one platform in `R/sdl3/SDL_hints.h`, and the video drivers under
 `R/sdl3/src/video/`. The create properties are all of the "wrap an existing window" kind
 (`COCOA_WINDOW`, `COCOA_VIEW`, `WAYLAND_WL_SURFACE`, `WIN32_HWND`, `X11_WINDOW`,
 `WAYLAND_SURFACE_ROLE_CUSTOM`, and the two below); the game wraps no window, so it sets none of
-them. The full set at 3.4.18 that could matter:
+them. The full set that could matter, drawn at 3.4.18 and re-checked at 3.4.22 (the public
+headers' one new hint is a PS2 one, and `SDL_video.h` adds no property):
 
 | Property or hint (R/sdl3 file:line) | Scope | Default | The game sets | Owner |
 |---|---|---|---|---|
-| `SDL_PROP_WINDOW_CREATE_WAYLAND_CREATE_EGL_WINDOW_BOOLEAN` (`SDL_video.h:1348`), `..._WIN32_PIXEL_FORMAT_HWND_POINTER` (`:1360`) | Wayland, Windows | unset | default: both exist for windows without `SDL_WINDOW_OPENGL` or for sharing a GL pixel format between windows; neither applies | #41 |
-| `SDL_WINDOW_HIGH_PIXEL_DENSITY` / `SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN` (`SDL_video.h:1420`; `README-highdpi.md:7,16-21`; cocoa `SDL_cocoawindow.m:1247,2534`; wayland `SDL_waylandwindow.c:58,2989`) | macOS, Wayland only; no code path in the windows or x11 drivers | off: macOS renders at window size, Wayland at scale 1.0 [`SDL_waylandwindow.c:58`] | off until #48 converts window sizes and #43 mouse positions (section 4), then on every platform; on Windows and X11 it changes nothing, so the Windows and Linux runs cannot show a missing flag | #48 |
-| `SDL_HINT_VIDEO_X11_SCALING_FACTOR` (`SDL_hints.h:4192`; chain in `src/video/x11/SDL_x11modes.c:51-139`) | X11 | unset; content scale comes from `Xft.dpi` in the X resource database (`:64-101`), then XSETTINGS `Gdk/WindowScalingFactor` and `Xft/DPI` (`:113-121`), then `GDK_SCALE` (`:126-130`), else 1.0 (`:135`) | default; the initial window size multiplies by `SDL_GetDisplayContentScale` (section 4), so a headless or bare X server (scale 1.0) yields an unscaled window. Tests that need a scale set the hint | #48 |
-| `SDL_WINDOWS_DPI_AWARENESS` (no `SDL_HINT_` macro; `src/video/windows/SDL_windowsvideo.c:580-592`) | Windows | unset means Per-Monitor V2 (`:582`) | default; the hint is undocumented in `SDL_hints.h`. `unaware`, `system` or `permonitor` would make Windows bitmap-scale or skip `WM_DPICHANGED`, which section 4's conversions assume | #48 |
+| `SDL_PROP_WINDOW_CREATE_WAYLAND_CREATE_EGL_WINDOW_BOOLEAN` (`SDL_video.h:1356`), `..._WIN32_PIXEL_FORMAT_HWND_POINTER` (`:1368`) | Wayland, Windows | unset | default: both exist for windows without `SDL_WINDOW_OPENGL` or for sharing a GL pixel format between windows; neither applies | #41 |
+| `SDL_WINDOW_HIGH_PIXEL_DENSITY` / `SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN` (`SDL_video.h:1428`; `README-highdpi.md:7,16-21`; cocoa `SDL_cocoawindow.m:1263,2566`; wayland `SDL_waylandwindow.c:58,2999`) | macOS, Wayland only; no code path in the windows or x11 drivers | off: macOS renders at window size, Wayland at scale 1.0 [`SDL_waylandwindow.c:58`] | off until #48 converts window sizes and #43 mouse positions (section 4), then on every platform; on Windows and X11 it changes nothing, so the Windows and Linux runs cannot show a missing flag | #48 |
+| `SDL_HINT_VIDEO_X11_SCALING_FACTOR` (`SDL_hints.h:4205`; chain in `src/video/x11/SDL_x11modes.c:51-139`) | X11 | unset; content scale comes from `Xft.dpi` in the X resource database (`:64-101`), then XSETTINGS `Gdk/WindowScalingFactor` and `Xft/DPI` (`:113-121`), then `GDK_SCALE` (`:126-130`), else 1.0 (`:135`) | default; the initial window size multiplies by `SDL_GetDisplayContentScale` (section 4), so a headless or bare X server (scale 1.0) yields an unscaled window. Tests that need a scale set the hint | #48 |
+| `SDL_WINDOWS_DPI_AWARENESS` (no `SDL_HINT_` macro; `src/video/windows/SDL_windowsvideo.c:585-597`) | Windows | unset means Per-Monitor V2 (`:587`) | default; the hint is undocumented in `SDL_hints.h`. `unaware`, `system` or `permonitor` would make Windows bitmap-scale or skip `WM_DPICHANGED`, which section 4's conversions assume | #48 |
 | `SDL_HINT_MOUSE_DPI_SCALE_CURSORS` (`SDL_hints.h:2828`) | Windows ("currently implemented on Windows", `:2822`) | `"0"`, cursors keep their size at 200% | `"1"`: the game shows SDL's system cursor in its menus, so `pre_init_hints` (`common/sdl/sdl_init.h`) sets it before `SDL_Init` (#43) | #43 |
-| `SDL_HINT_VIDEO_X11_NET_WM_PING` (`SDL_hints.h:4167`), `SDL_HINT_WINDOWS_ENABLE_MESSAGELOOP` (`:4565`) | X11; Windows | `"1"`; `"1"` (the message loop runs only inside `SDL_PumpEvents`) | default. The X11 hint documents the failure: an app that cannot answer pings in time is shown as hung. Windows has no hint text on it; that a window whose loop stops pumping shows as not responding is inferred. Fix by pumping events in long loads (level load, movies), not by `"0"` | #41 |
-| `SDL_HINT_VIDEO_FORCE_EGL` (`SDL_hints.h:3814`; `SDL_windowsvideo.c:393`, `SDL_cocoavideo.m:144`) | Windows, macOS (WGL and CGL by default); X11 uses GLX; Wayland and `offscreen` use EGL regardless | `"0"` | default; the GL fallback (#52) therefore runs a different context path in each place: WGL on the Windows run, GLX on X11, EGL in the container. A GL bug that shows in one cannot be dismissed from another | #52 |
-| `SDL_HINT_VIDEO_WAYLAND_SCALE_TO_DISPLAY` (`SDL_hints.h:4070`; `SDL_waylandvideo.c:604`) | Wayland | `"0"` | default: it forces 1:1 pixels for windows without `HIGH_PIXEL_DENSITY`, with blur and rounding the header lists; the flag in section 4 is the correct route | #48 |
+| `SDL_HINT_VIDEO_X11_NET_WM_PING` (`SDL_hints.h:4180`), `SDL_HINT_WINDOWS_ENABLE_MESSAGELOOP` (`:4578`) | X11; Windows | `"1"`; `"1"` (the message loop runs only inside `SDL_PumpEvents`) | default. The X11 hint documents the failure: an app that cannot answer pings in time is shown as hung. Windows has no hint text on it; that a window whose loop stops pumping shows as not responding is inferred. Fix by pumping events in long loads (level load, movies), not by `"0"` | #41 |
+| `SDL_HINT_VIDEO_FORCE_EGL` (`SDL_hints.h:3827`; `SDL_windowsvideo.c:395`, `SDL_cocoavideo.m:144`) | Windows, macOS (WGL and CGL by default); X11 uses GLX; Wayland and `offscreen` use EGL regardless | `"0"` | default; the GL fallback (#52) therefore runs a different context path in each place: WGL on the Windows run, GLX on X11, EGL in the container. A GL bug that shows in one cannot be dismissed from another | #52 |
+| `SDL_HINT_VIDEO_WAYLAND_SCALE_TO_DISPLAY` (`SDL_hints.h:4083`; `SDL_waylandvideo.c:604`) | Wayland | `"0"` | default: it forces 1:1 pixels for windows without `HIGH_PIXEL_DENSITY`, with blur and rounding the header lists; the flag in section 4 is the correct route | #48 |
 
 The Windows-only and X11-only rows above are the ones no local run exercises. Covered elsewhere
-in this doc, each with the right default: `SDL_HINT_TIMER_RESOLUTION` (`SDL_hints.h:3638`,
-section 5), `SDL_HINT_WINDOWS_CLOSE_ON_ALT_F4` (`:4521`) and `MINIMIZE_ON_FOCUS_LOSS` (`:3908`,
-section 1), `SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES` / `_MENU_VISIBILITY` (`:3832`, `:3853`) and
-`SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR` (`:4148`, section 3), `SDL_HINT_VIDEO_WAYLAND_MODE_SCALING`
-(`:4011`, section 3), `SDL_HINT_VIDEO_ALLOW_SCREENSAVER` (`:3703`, section 6),
+in this doc, each with the right default: `SDL_HINT_TIMER_RESOLUTION` (`SDL_hints.h:3651`,
+section 5), `SDL_HINT_WINDOWS_CLOSE_ON_ALT_F4` (`:4534`) and `MINIMIZE_ON_FOCUS_LOSS` (`:3921`,
+section 1), `SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES` / `_MENU_VISIBILITY` (`:3845`, `:3866`) and
+`SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR` (`:4161`, section 3), `SDL_HINT_VIDEO_WAYLAND_MODE_SCALING`
+(`:4024`, section 3), `SDL_HINT_VIDEO_ALLOW_SCREENSAVER` (`:3716`, section 6),
 `SDL_HINT_MAC_BACKGROUND_APP` (`:2637`, section 7). The `offscreen` driver is never auto-selected:
 `OFFSCREEN_Available` is true only when `SDL_VIDEO_DRIVER` names it (`src/video/offscreen/SDL_offscreenvideo.c:54-60`),
 which section 7 already implies by setting it in the environment.
 
-**Set aside.** `SDL_HINT_VIDEO_METAL_AUTO_RESIZE_DRAWABLE` (`:3870`, default `"1"`), `MAC_OPENGL_ASYNC_DISPATCH`
+**Set aside.** `SDL_HINT_VIDEO_METAL_AUTO_RESIZE_DRAWABLE` (`:3883`, default `"1"`), `MAC_OPENGL_ASYNC_DISPATCH`
 (`:2676`): macOS-only, so local runs show them. `MAC_OPTION_AS_ALT`, `MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK`,
 `WINDOWS_RAW_KEYBOARD*`, `WINDOWS_GAMEINPUT`, `MAC_PRESS_AND_HOLD`, `ALLOW_ALT_TAB_WHILE_GRABBED`: input, in `sdl-input.md` "Platform-only hints". `WINDOWS_ERASE_BACKGROUND_MODE`
 (`:4717`, `"initial"`), `FORCE_RAISEWINDOW` (`:917`), `WINDOW_ALLOW_TOPMOST` (`:4489`), `WINDOWS_ENABLE_MENU_MNEMONICS`
@@ -294,7 +295,7 @@ exclusive modes and decorations, outside the borderless-only decision. `VIDEO_DI
 (`:3730`) and `VIDEO_DOUBLE_BUFFER` (`:3753`, Wayland, default off): a user or measurement
 choice. X11 visual, override-redirect and XSync hints, KMSDRM, Vivante, OpenVR, Emscripten
 properties: other targets. `SDL_GL_SetSwapInterval(-1)` (adaptive, glX and WGL drivers only,
-`SDL_video.h:3402-3414`): the game passes only 0 or 1 (`similar/arch/ogl/gr.cpp:774`).
+`SDL_video.h:3438-3450`): the game passes only 0 or 1 (`similar/arch/ogl/gr.cpp:774`).
 `SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT` (`:1512`, differs on Windows and Apple): HDR is unused.
 
 **Recommendation.** A later ticket that touches window creation, fullscreen, DPI or the event
@@ -311,24 +312,18 @@ and the hints marked for one platform, and add any new entry here.
 
 ## SDL version
 
-3.4.18 (2026-10-02) is the latest SDL3 release; no 3.5 or 3.6 release exists [S1]. Its release
-notes list no window or timing change that touches us [S44]. The `release-3.4.x` branch carries
-41 commits after it [S2], five of which matter here:
+The pin is 3.4.22 (#76, 2026-12-27). All five window and timing commits the research picked from
+`release-3.4.x` are in it (checked with GitHub's compare against the tag):
 
 | Commit (3.4.x) | Change | Affects us |
 |---|---|---|
 | 700368ecf2 | "x11: Don't report hidden windows as minimized"; the diff reads `WM_STATE` so ICCCM window managers such as i3 report minimise and occlusion | the pacer's visibility state on X11 |
 | 2074f3f839 | cocoa: stop macOS resizing windows moved between displays | multi-monitor Macs |
-| 6c2bedd5cb | cocoa: opt out of UpdateCycle; with the macOS 26 SDK input polling is held to "VBlank cadence" | mouse rate: local builds use the macOS 27 SDK (`xcrun --show-sdk-version` gives 27.0); that SDK 27 keeps SDK 26's behaviour is inferred |
+| 6c2bedd5cb | cocoa: opt out of UpdateCycle; with the macOS 26 SDK input polling is held to "VBlank cadence" | mouse rate: local builds use the macOS 27 SDK (`xcrun --show-sdk-version` gives 27.0); that SDK 27 keeps SDK 26's behaviour is inferred. `common/sdl/macos_defaults.mm` sets the same default and is now redundant |
 | 3b20901057 | win32: `WM_DPICHANGED` resize fix for moves between displays of different scale | Windows multi-monitor |
 | be9f6fb995 | win: focus flicker fix for DPI-unaware processes | none (SDL is PMv2) |
 
-`main` adds `SDL_AppQuit` on `SDL_EVENT_TERMINATING` (callbacks only), HDR, clipboard and
-drag-and-drop changes; none touches window or timer behaviour we use [S45].
-
-**Recommendation.** Keep the 3.4.18 pin for #40 and #41. Move to the next 3.4.x release that
-contains 6c2bedd5cb before #43 measures mouse rate. Re-run this table against that release's
-notes.
+The window sections below describe 3.4.18 except for these rows.
 
 ## Design
 
@@ -413,5 +408,5 @@ To re-verify or extend, or to read a quote behind an S id: `docs/agents/sdl-wind
 | `SDL_GetDisplayContentScale` on GNOME and KDE Wayland at 125% and 200%, and on X11 | #48 |
 | Spaces toggle time and the time `SDL_SyncWindow` blocks; menu bar and notch behaviour in fullscreen on a notched Mac | #41, #48 |
 | GL hashes from a hidden window on Linux `offscreen`; SDL_GPU (lavapipe) on `offscreen`; a hidden cocoa window on SDL_GPU Metal | #41, #24, #65 |
-| Visibility events on X11 under i3 or another ICCCM-only window manager, before and after the next 3.4.x | #41 |
-| Mouse event rate with the macOS 27 SDK on 3.4.18 vs a release with 6c2bedd5cb | #43 |
+| Visibility events on X11 under i3 or another ICCCM-only window manager | #41 |
+| Mouse event rate with the macOS 27 SDK and the UpdateCycle opt-out | #43 |

@@ -1,6 +1,6 @@
 # Driving Metal, Vulkan and D3D12 through SDL_GPU
 
-What SDL_GPU 3.4.18 does per backend, which decisions it leaves to the SDL_GPU adapter of the
+What SDL_GPU 3.4.22 does per backend, which decisions it leaves to the SDL_GPU adapter of the
 render device (ADR 2), and what the adapter should do with each, for speed (R11) and a small
 codebase. Read it before designing, implementing or reviewing the SDL_GPU adapter or a ticket
 named under an area. Correctness (headless readback, shader formats, no Y flip on Metal, the
@@ -9,12 +9,27 @@ pacing and the clock belong to `docs/agents/sdl-window.md`; swapchain, present m
 GPU-side HiDPI belong here.
 
 Source IDs: `S0` is `docs/reference/sdl3/SDL_gpu.h`, `S1`-`S5` are SDL's GPU sources under
-`docs/reference/sdl3/src/gpu/`, all at tag `release-3.4.18` and fetched by
+`docs/reference/sdl3/src/gpu/`, all at tag `release-3.4.22` and fetched by
 `tools/dev/fetch-docs.sh`; a `file:line` stands for the passage at that line. `V*` are vendor,
 Khronos and SDL-project sources. Passages, dates, the SDL version detail, the currency of what
 SDL uses against current vendor guidance, and how to extend this research:
-`docs/agents/sdl-gpu-backends-sources.md`. Researched 2026-10-22 (#71); the SDL pin stays at
-3.4.18, moving to 3.4.20 when it is released.
+`docs/agents/sdl-gpu-backends-sources.md`. Researched 2026-10-22 (#71) at 3.4.18; "SDL version"
+below says what the move to 3.4.22 changed. Line numbers are 3.4.22's; the sources doc quotes
+3.4.18.
+
+## SDL version
+
+The pin is 3.4.22 (#76, 2026-12-27). What changed in SDL's GPU code since 3.4.18:
+
+- Vulkan: `defragLock` is gone (with it the never-created lock, SDL #16462); the double
+  `vkDestroyImage` and the `first_binding` range check are fixed. A resolve target now takes its
+  own `resolve_layer` and `resolve_mip_level`.
+- Metal and D3D12: SDL's blit samplers are zeroed before use (`75b812f28947`, `62030aa886f6`).
+  Metal's pipeline bind is unchanged, so `gpu-validate.sh`'s exception for SDL's own warnings
+  stands.
+- D3D12: the swapchain takes the window's size in pixels, also while minimised.
+- All backends: a buffer or transfer buffer under 4 bytes is refused without debug mode too; the
+  debug-mode viewport and scissor limits are per render pass.
 
 ## Summary
 
@@ -45,19 +60,19 @@ present ──► copy pass: vertex upload + texture uploads
 
 ## 1. Draw-call volume and batching
 
-**What SDL does.** A draw checks bindings only in debug mode (S1 `SDL_gpu.c:2347-2372`). Each
-backend rebinds only changed textures and samplers (S3 `:2583-2612`, S4 `:7683-7711`,
+**What SDL does.** A draw checks bindings only in debug mode (S1 `SDL_gpu.c:2369-2394`). Each
+backend rebinds only changed textures and samplers (S3 `:2583-2612`, S4 `:7674-7702`,
 S5 `:4917-4945`). SDL passes every pipeline bind through,
-`RENDERPASS_DEVICE->BindGraphicsPipeline(` (S1 `:1928`), and every backend then marks all
-bindings dirty (S3 `:2405-2457`, S4 `:8103-8150`, S5 `:4753-4795`), so a repeated bind costs a
+`RENDERPASS_DEVICE->BindGraphicsPipeline(` (S1 `:1944`), and every backend then marks all
+bindings dirty (S3 `:2405-2457`, S4 `:8094-8141`, S5 `:4753-4795`), so a repeated bind costs a
 full rebind on the next draw. Cost of a changed binding per backend:
 
 - **Metal**: one `set*` call per dirty slot, an `@autoreleasepool` per draw (S3 `:2666-2780`,
   `:2861-2880`).
 - **Vulkan**: any dirty flag, a uniform push or a new vertex-buffer offset included, passes the
-  early return `if ( !commandBuffer->needVertexBufferBind && ... )` (S4 `:5186-5196`) and rebinds
+  early return `if ( !commandBuffer->needVertexBufferBind && ... )` (S4 `:5182-5192`) and rebinds
   all four descriptor sets; a new texture or pipeline also allocates and writes a descriptor set
-  (S4 `:5167-5470`).
+  (S4 `:5163-5466`).
 - **D3D12**: a new texture copies descriptors with `CopyDescriptorsSimple` into the
   shader-visible heap (S5 `:5045-5080`); uniforms are root CBVs (S5 `:5195`); heaps hold 65 536
   view descriptors (S5 `:122`), far above a frame, and a heap switch "can incur a pipeline flush
@@ -82,12 +97,12 @@ Vendor guidance (Arm, Khronos, AMD, Apple) agrees: sources file, "Vendor guidanc
 
 **What SDL does.** Buffers, transfer buffers and textures are containers; with `cycle=true` a
 write to a resource still in flight goes to a free internal one, created if none is free
-(S0 `:309-353`; S3 `:1547-1578`; S4 `:6065-6110`). Cycling a texture makes all of it undefined
+(S0 `:309-353`; S3 `:1547-1578`; S4 `:6056-6101`). Cycling a texture makes all of it undefined
 (S0 `:345-347`). Vulkan brackets each texture copy with two pipeline barriers, since barriers
-cannot sit inside a render pass (S4 `:2550-2575`, `:8869-8925`). D3D12 without options 13 needs
+cannot sit inside a render pass (S4 `:2546-2571`, `:8860-8914`). D3D12 without options 13 needs
 256-byte row pitch and 512-byte offsets and otherwise copies through a temporary buffer
 (S5 `:6018-6060`). Metal reads rows as `sourceBytesPerRow:BytesPerRow(destination->w, ...)`
-(S3 `:1814-1816`): it ignores `pixels_per_row` (SDL #16474, open, V-S5).
+(S3 `:1814-1816`): it ignores `pixels_per_row` (SDL #16474, closed 2026-11-02, but 3.4.22 still does; V-S5).
 
 **Recommendation.**
 
@@ -127,7 +142,7 @@ passes as you can." (S0 `:158-159`); all render state resets when a pass ends (S
 There is no clear inside a pass: a clear is a load op. `cycle` on a target applies only "if the
 texture is bound and load_op is not LOAD" (S0 `:2036`; depth: "any load ops are not LOAD",
 `:2097`). Pipelines are built synchronously with no cache: `(VkPipelineCache)VK_NULL_HANDLE`
-(S4 `:6764`), empty `CachedPSO` (S5 `:2994-2995`), MSL compiled by `newLibraryWithSource`
+(S4 `:6755`), empty `CachedPSO` (S5 `:2994-2995`), MSL compiled by `newLibraryWithSource`
 (S3 `:864`).
 
 **Recommendation.**
@@ -187,13 +202,13 @@ querying feature support" (S0 `:145-148`) and offers queries where hardware diff
 - **MSAA**: `SDL_GPUTextureSupportsSampleCount` (S3 `:1491-1501`). Apple's tables give 4 samples
   up to Apple9 and 8 only on Apple10 (M5), 2 on "Some macOS devices" (V-A3): #35's 8x is a probe
   result, not a given.
-- **Anisotropy**: SDL passes `max_anisotropy` unclamped (S4 `:6822`, S5 `:3351`) and has no limit
+- **Anisotropy**: SDL passes `max_anisotropy` unclamped (S4 `:6813`, S5 `:3351`) and has no limit
   query; Vulkan guarantees 16 where anisotropy is supported (V-K9).
 - **Anisotropy with nearest filtering**: false on D3D12, so a nearest sampler drops anisotropy
   there. SDL has no query, so the probe decides by driver name (`SDL_GetGPUDeviceDriver`: true
   for "metal" and "vulkan" only). Evidence: the WARP run's `CreateSampler2: Filter unrecognized`.
 - **Mipmaps**: `SDL_GenerateMipmapsForGPUTexture` needs SAMPLER and COLOR_TARGET usage and runs
-  outside a pass (S1 `:3097-3106`). The adapter does not use it: it builds GLU's chain on the
+  outside a pass (S1 `:3119-3128`). The adapter does not use it: it builds GLU's chain on the
   CPU (`common/render/mipmaps.h`) and uploads every level, since SDL's blit is each backend's
   own filter (ADR 2, #34).
 - **Present modes**: VSYNC always; Metal adds IMMEDIATE on macOS only, no MAILBOX
@@ -218,8 +233,8 @@ stall and flush the command queue" (S0 `:4201-4213`). `SDL_WaitAndAcquireGPUSwap
 blocks until an image is free and can return NULL, "for example if the window is minimized"
 (S0 `:4328-4330`). Metal takes the drawable with `nextDrawable` in the acquire (S3 `:3936`),
 which "waits up to one second" when none is free (V-A1). D3D12 presents FLIP_DISCARD with
-sync interval 0 and `DXGI_PRESENT_ALLOW_TEARING` for IMMEDIATE (S5 `:7033-7046`,
-`:8108-8125`). SDL has no latency control yet: opt-in low-latency presentation is planned for
+sync interval 0 and `DXGI_PRESENT_ALLOW_TEARING` for IMMEDIATE (S5 `:7039-7052`,
+`:8114-8131`). SDL has no latency control yet: opt-in low-latency presentation is planned for
 3.6.0 and may slip to 3.8 (SDL #15656, V-S4). On macOS, IMMEDIATE with a high-pixel-density
 window on a 120 Hz display in native fullscreen crashes and reboots macOS (SDL #12715, open,
 V-S7); the owner's M1 Max display is ProMotion.
@@ -234,7 +249,7 @@ when SDL 3.6.0 ships #15656.
 
 ## 7. Per-backend performance measurement (R11)
 
-**What SDL does.** No timestamp or occlusion queries in 3.4.18; a query API is in review for
+**What SDL does.** No timestamp or occlusion queries in 3.4.22; a query API is in review for
 3.6.0 (SDL #11696, PR #15651, V-S3). Debug groups and labels exist (`SDL_PushGPUDebugGroup`;
 D3D12 needs `WinPixEventRuntime.dll`, S0 `:2985-3030`), which #53 wants in captures.
 
@@ -262,11 +277,11 @@ D3D12 needs `WinPixEventRuntime.dll`, S0 `:2985-3030`), which #53 wants in captu
 beats the game's option. Debug mode defaults on:
 `SDL_GetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, true)` (S1 `:724`).
 Vulkan ranks devices by type, then device-local memory, fails on a non-conformant best device
-(S4 `:12100-12245`), and accepts software drivers unless
+(S4 `:12074-12219`), and accepts software drivers unless
 `SDL_PROP_GPU_DEVICE_CREATE_VULKAN_REQUIRE_HARDWARE_ACCELERATION_BOOLEAN` is set, which SDL
 suggests "if you can provide your own fallback renderer (for example, an OpenGL renderer)"
-(S0 `:2341-2346`). `preferLowPower` matters only with two GPUs (S3 `:4543-4560`,
-S5 `:9122-9125`).
+(S0 `:2341-2346`). `preferLowPower` matters only with two GPUs (S3 `:4542-4559`,
+S5 `:9127-9130`).
 
 **Recommendation.** Create the device through properties with debug mode set explicitly: on in
 tests and `gpu-validate.sh` (R6), off in the game. Pass the driver option as the name property
@@ -281,7 +296,7 @@ default stays invisible on Metal and lavapipe and shows only where that backend 
 the WARP run on GitHub, one bug per run. S0 lists every such property in two places:
 `SDL_CreateGPUDeviceWithProperties` ("With the D3D12 backend", "With the Vulkan backend", "With
 the Metal backend", S0 `:2311-2362`) and `SDL_CreateGPUTexture` ("(Direct3D 12 only)",
-S0 `:2801-2818`). The complete set at 3.4.18:
+S0 `:2801-2818`). The complete set, drawn at 3.4.18 (`SDL_gpu.h` is identical in 3.4.22):
 
 | Property (S0 line) | Default | The adapter sets |
 |---|---|---|

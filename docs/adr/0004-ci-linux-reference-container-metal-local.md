@@ -32,7 +32,7 @@ says nothing about a GPU; actions/runner-images#7085, #9918 and #14836 disagree 
     the log, for #37's FLIP compare. WARP rounds UNORM ties differently from a GPU, so equality
     with GL's hashes is the wrong test.
   - **GPU-based validation**: WARP renders correct pixels with wrong barriers; only the debug layer
-    with GPU-based validation catches them. SDL 3.4.18 never calls `SetEnableGPUBasedValidation`,
+    with GPU-based validation catches them. SDL 3.4.22 never calls `SetEnableGPUBasedValidation`,
     so on Windows `rtrace-gpu.exe` calls it through `ID3D12Debug1` before SDL creates the device,
     when `DXX_D3D12_GPU_VALIDATION=1` (the script sets it). That call returns nothing, so once SDL
     has created its device, `rtrace-gpu.exe` calls `D3D12CreateDevice` on the adapter SDL picks,
