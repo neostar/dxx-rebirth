@@ -75,18 +75,18 @@ inline std::string audio_device_text(const char *const name, const SDL_AudioSpec
  * The game thread calls everything here; SDL_mixer's mixing thread reads
  * only SDL_mixer's own state.  A call queues a command, and commit_frame,
  * once per frame, hands the frame's commands to the mixer: first
- * MIX_SetTrackAudio for each start (and a new song), outside the mixer lock (its stream
- * creation was not traced for device locks), then one batch under
- * MIX_LockMixer holding only track calls (play, stop, stereo, gain, loops,
- * playing), so the mix sees a frame's changes at one sample frame and
- * SDL_mixer 3.2.4's unlocked mix loop never races them.  MIX_SetTrackAudio
- * goes only to a track that is not playing, which keeps the track's decoder
- * and input state out of the mix.  It does not keep out the track's
- * output_spec: 3.2.4's mix loop reads that of every track in a group,
- * playing or not, without the lock (SDL_mixer.c:581-588), and
- * MIX_SetTrackAudio rewrites it (SetTrackOutputStreamFormat, :174-181).
- * That read is SDL_mixer's own and is fixed upstream by 4aab76ed760c; the
- * pin move that takes it is #76's.  A track whose stop is queued is not
+ * MIX_SetTrackAudio for each start (and a new song), outside the mixer lock,
+ * then one batch under MIX_LockMixer holding only track calls (play, stop,
+ * stereo, gain, loops, playing), so the mix sees a frame's changes at one
+ * sample frame.
+ * MIX_SetTrackAudio goes only to a track that is not playing, which keeps
+ * the track's decoder and input state out of the mix.  SDL_mixer's mix loop
+ * holds each track's lock while it reads it (3.2.6, SDL_mixer.c:582-621,
+ * upstream 4aab76ed760c), inside the mixer lock, so the lock order is mixer
+ * then track: the order of this batch, and MIX_SetTrackAudio outside it
+ * takes the track lock alone.  The one path in SDL_mixer from a track lock
+ * to the mixer lock is a fire-and-forget track stopping (TrackStopped,
+ * :222-240): no MIX_PlayAudio here.  A track whose stop is queued is not
  * reused until the commit has stopped it, a new voice goes to the voice
  * track that is not playing, and a start that would still find its track
  * playing is dropped.  Whether a track still plays is polled in that batch
@@ -362,8 +362,7 @@ class effect_mixer
 				                                                : voices_[c.track].get()};
 				/* Only the game starts a track, so one not playing now stays
 				 * so until the batch plays it.  Not playing keeps the decoder
-				 * and input state out of the mix, not output_spec (see the
-				 * class comment).
+				 * and input state out of the mix.
 				 */
 				if (MIX_TrackPlaying(t) || !MIX_SetTrackAudio(t, c.audio))
 					c.audio = nullptr;

@@ -228,7 +228,7 @@ struct fitted_viewport
 
 /* The GL viewport v on target.  SDL's debug mode asserts on a viewport
  * that reaches past its render target (SDL_gpu.c, SDL_SetGPUViewport,
- * 3.4.18), so one that does is clamped to the target, with the scale and
+ * 3.4.22), so one that does is clamped to the target, with the scale and
  * offset that keep each pixel inside where the whole viewport put it;
  * nullopt when no pixel of it is inside.  A viewport inside is v as it
  * is, scale 1 and offset 0.

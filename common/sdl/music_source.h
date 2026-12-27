@@ -23,7 +23,7 @@
 
 namespace dcx::sdl {
 
-/* SDL3_mixer 3.2.4's FluidSynth properties, internal to it
+/* SDL3_mixer 3.2.6's FluidSynth properties, internal to it
  * (SDL_mixer_internal.h:229-231) and so not in its public header
  * (docs/agents/sdl-audio.md area 6).
  */
@@ -162,7 +162,7 @@ inline music_load load_music(MIX_Mixer *const m, const std::span<const uint8_t> 
 	if (props.get() == 0 || synth.get() == 0 || !io)
 		return {.audio = nullptr, .error = SDL_GetError()};
 	/* MIX_LoadAudioWithProperties closes the stream, on failure too
-	 * (SDL_mixer.c:1173).
+	 * (SDL_mixer.c:1177).
 	 */
 	SDL_SetPointerProperty(props.get(), MIX_PROP_AUDIO_LOAD_IOSTREAM_POINTER, io.release());
 	SDL_SetBooleanProperty(props.get(), MIX_PROP_AUDIO_LOAD_CLOSEIO_BOOLEAN, true);

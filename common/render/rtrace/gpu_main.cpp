@@ -13,7 +13,7 @@
  * tools/dev/no-window.sh tools/dev/gpu-validate.sh; it creates its device
  * with SDL's GPU debug mode on.  On Windows, with DXX_D3D12_GPU_VALIDATION
  * set to 1, it also turns on the D3D12 debug layer's GPU-based validation
- * before it creates its device, which SDL 3.4.18 never does (#49), and
+ * before it creates its device, which SDL 3.4.22 never does (#49), and
  * confirms from SDL's device that the debug layer started with it.
  * A failed SDL assertion ends it with status 1 and the assertion on stderr
  * (common/sdl/assertion_exit.h).
@@ -135,7 +135,7 @@ std::vector<T> holding(const SIZE_T bytes)
  * devices are singletons per adapter. If a Direct3D 12 device already
  * exists in the current process for a given adapter, then a subsequent
  * call to D3D12CreateDevice returns the existing device." So creating a
- * device on the adapter SDL 3.4.18 picks, enumerated as it does
+ * device on the adapter SDL 3.4.22 picks, enumerated as it does
  * (IDXGIFactory6::EnumAdapterByGpuPreference, index 0, high performance;
  * else IDXGIFactory4::EnumAdapters1(0), SDL_gpu_d3d12.c), returns SDL's;
  * the shell checks that adapter is WARP by its name. That it is SDL's and

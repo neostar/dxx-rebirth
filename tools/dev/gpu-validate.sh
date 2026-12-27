@@ -35,14 +35,14 @@
 #     naming any it lists).
 # Otherwise CMD's own exit status.
 # Not counted, each line pair exactly, with a note giving their number:
-# the Metal API warnings SDL 3.4.18's Metal backend makes on its own
+# the Metal API warnings SDL 3.4.22's Metal backend makes on its own
 # (src/gpu/metal/SDL_gpu_metal.m), which no program can avoid.  Every
 # pipeline bind sets the pipeline's fill mode, cull mode, winding, depth
 # clip, depth bias and depth-stencil state, so a bind of a pipeline that
 # shares one with the last is "redundant set<State>."; every render pass
 # begins with a full-target viewport, so a draw's own viewport makes
 # "previous setViewport was unused." (#26).  The exception holds only while
-# toolchain.pins, beside this script, pins SDL3 3.4.18: with another SDL3,
+# toolchain.pins, beside this script, pins SDL3 3.4.22: with another SDL3,
 # or none pinned, such a pair counts and the run names the exception to
 # re-justify against the new SDL.
 set -u
@@ -83,8 +83,8 @@ sdl_own=$(awk '
 	END { print n + 0 }' "$log") || sdl_own=0
 sdl_pin=$(awk '$1 == "source" && $2 == "SDL3" { print $3 }' \
 	"$(dirname "$0")/toolchain.pins" 2>/dev/null) || sdl_pin=
-if [[ $sdl_own -gt 0 && $sdl_pin != 3.4.18 ]]; then
-	problems+=("the exception for SDL's own Metal warnings was justified for SDL3 3.4.18, but toolchain.pins pins SDL3 ${sdl_pin:-nothing}: re-justify it against that SDL before counting them out")
+if [[ $sdl_own -gt 0 && $sdl_pin != 3.4.22 ]]; then
+	problems+=("the exception for SDL's own Metal warnings was justified for SDL3 3.4.22, but toolchain.pins pins SDL3 ${sdl_pin:-nothing}: re-justify it against that SDL before counting them out")
 elif [[ $sdl_own -gt 0 ]]; then
 	echo "gpu-validate: ${1##*/}: $sdl_own Metal API warnings from SDL's own Metal backend, not counted"
 	n=$((n - sdl_own))

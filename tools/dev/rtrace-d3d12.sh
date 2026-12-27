@@ -19,7 +19,7 @@
 # which fails it on any SDL warning or error (the D3D12 debug layer's
 # messages among them) and when SDL's "Validation layers enabled" line is
 # missing.  DXX_D3D12_GPU_VALIDATION=1 asks rtrace-gpu.exe for GPU-based
-# validation (SDL 3.4.18 never enables it) and to confirm it from SDL's
+# validation (SDL 3.4.22 never enables it) and to confirm it from SDL's
 # device; the run fails unless its log has rtrace-gpu's line `rtrace-gpu:
 # D3D12 GPU-based validation confirmed on SDL's device` and the debug
 # layer's startup options it read that from.  The adapter must be WARP (Microsoft

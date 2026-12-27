@@ -52,7 +52,7 @@ struct motion_accumulator
  * platform flipped it for natural scrolling, so a binding follows the
  * physical wheel (docs/agents/sdl-input.md, "Mouse wheel").  SDL3 counts the
  * ticks in integer_y (3.2.12); SDL2's y holds them (SDL_events.h of 2.30.0,
- * 2.32.10 and sdl2-compat 2.32.74, pinned in tools/dev/reference-docs.txt),
+ * 2.32.10 and sdl2-compat 2.32.76, pinned in tools/dev/reference-docs.txt),
  * preciseY (2.0.18) the float amount, which the steps do not use.
  */
 [[nodiscard]]

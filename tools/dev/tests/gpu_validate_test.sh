@@ -185,7 +185,7 @@ status 1"
 }
 
 # Test that the exception for SDL's own Metal warnings holds only while
-# toolchain.pins pins the SDL3 it was justified for, 3.4.18: with another
+# toolchain.pins pins the SDL3 it was justified for, 3.4.22: with another
 # version, or no SDL3 pin, such a warning fails and says to re-justify it.
 test_sdl_metal_exception_needs_its_sdl_pin()
 {
@@ -193,20 +193,20 @@ test_sdl_metal_exception_needs_its_sdl_pin()
 	warning="$metal
 2026-10-27 01:51:21.328 probe[1:2] Set Depth Bias Validation
 redundant setDepthBias."
-	for version in 3.4.20 none; do
+	for version in 3.4.18 none; do
 		d=$(make_scratch) || die "make_scratch failed"
 		cp "$DEV_DIR/gpu-validate.sh" "$DEV_DIR/vk_layer_settings.txt" "$d/"
 		if [[ $version == none ]]; then
 			grep -v '^source SDL3 ' "$DEV_DIR/toolchain.pins" > "$d/toolchain.pins"
 		else
-			sed "s/^source SDL3 3\.4\.18 /source SDL3 $version /" "$DEV_DIR/toolchain.pins" \
+			sed "s/^source SDL3 3\.4\.22 /source SDL3 $version /" "$DEV_DIR/toolchain.pins" \
 				> "$d/toolchain.pins"
 		fi
 		printf '#!/bin/sh\nprintf "%%s\\n" "$MSG"\n' > "$d/probe"
 		chmod +x "$d/probe"
 		out=$(MSG=$warning "$d/gpu-validate.sh" "$d/probe" 2>&1) && rc=0 || rc=$?
 		assert_contains "$out" "probe: 1 from the driver's validation layer"
-		assert_contains "$out" "justified for SDL3 3.4.18"
+		assert_contains "$out" "justified for SDL3 3.4.22"
 		assert_contains "$out" "re-justify"
 		[[ $rc -eq 1 ]] || fail "SDL3 $version: status $rc, expected 1"
 	done
