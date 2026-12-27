@@ -46,7 +46,7 @@ venv python 3.13.16
 image ubuntu ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac
 image uv ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f
 # apt in the container installs from this Ubuntu archive snapshot only.
-image ubuntu-snapshot 20261020T000000Z
+image ubuntu-snapshot 20261227T000000Z
 #
 # Dependencies, built in this order.
 # source <name> <version> <url> <sha256>: a release tarball.
