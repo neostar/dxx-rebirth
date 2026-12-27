@@ -894,11 +894,14 @@ sound_channel digi_mixer_start_sound(sound_effect soundnum, const fix volume, co
 #endif
 
 	const int mix_loop = looping * -1;
+	/* A mission with its own sound file can change a sound's length after
+	 * SoundChunks converted it.  Its loop points then do not fit the chunk, so
+	 * loop the whole chunk.
+	 */
 	if (looping && chunk.alen && loop_start >= 0 && loop_end > loop_start &&
-		std::cmp_less_equal(loop_end, GameSounds[soundnum].length)) {
+		std::cmp_less_equal(loop_end, GameSounds[soundnum].length) &&
+		chunk.alen % GameSounds[soundnum].length == 0) {
 		const auto source_length{GameSounds[soundnum].length};
-		if (chunk.alen % source_length)
-			Error("Converted sound %u length %u is not divisible by source length %u", static_cast<unsigned>(soundnum), static_cast<unsigned>(chunk.alen), static_cast<unsigned>(source_length));
 		const auto output_per_input{chunk.alen / source_length};
 		auto effect = std::make_unique<mixdigi_loop_effect>(mixdigi_loop_effect{
 			.sample{chunk.abuf, chunk.alen},
