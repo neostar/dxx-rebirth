@@ -403,7 +403,7 @@ reproducible_options()
 }
 
 # macOS: a project that sets its own install name directory, as
-# FluidSynth's CMake does, installs libraries named by their absolute path
+# FluidSynth's CMake did up to 2.6.1, installs libraries named by their absolute path
 # in the prefix, and so does everything linked against them (SDL3_mixer),
 # which then loads only while the prefix stays where it was built.  Rename
 # each Mach-O file's install name and references under $prefix/lib to

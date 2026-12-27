@@ -1,18 +1,18 @@
 # Pinned reference docs for tools/dev/fetch-docs.sh: PATH URL SHA256.
-# Versions from the approved plan: SDL3 3.4.18, SDL3_mixer 3.2.4,
+# Versions from tools/dev/toolchain.pins: SDL3 3.4.22, SDL3_mixer 3.2.6,
 # SDL3_image 3.4.8, SDL_shadercross 1ff05bec5739; FLIP and the Vulkan
 # validation layer docs pinned to the commit/tag current on 2026-10-20.
-sdl3/SDL_gpu.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_gpu.h 126b7407f5a81448a8888e435dee49a1c1c9808e6c3f4eb93a91778066b8c3e5
-sdl3/SDL_hints.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_hints.h d47a37c21db9dab22cadb985245d5f5b775930710a072954b5be930cf0b39a57
-sdl3/README-migration.md https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/docs/README-migration.md 31081722db858ed81f1eb31377aebed629a2bd5a4f4af0f5c6ceb44a68a0e7dd
-sdl3/README-highdpi.md https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/docs/README-highdpi.md d2f873f874de435fe12470ff94a426e6cd2621a184506ec9f7d1f6f09c862236
-sdl3/test/testgpu_simple_clear.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/test/testgpu_simple_clear.c 68d63ed5c57c3ffdf1f58e86ffcee36e65af3827810367795f9067c4ca2804f5
-sdl3/test/testgpu_spinning_cube.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/test/testgpu_spinning_cube.c 7eb5570a7fe1d6e0377d2cfeb0ce0a1a1846b75d4558eb54431773049256e4ab
-sdl3/test/testgpurender_effects.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/test/testgpurender_effects.c 5f73cd6b6c3b3c22f4d19681a841e64cf28a25f223408b9a772ec5cbb9f19553
-sdl3/test/testgpu/cube.vert.hlsl https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/test/testgpu/cube.vert.hlsl a829dd55fe4ebcd15079e387b2ac107f093a7cc8bf016fb34e2419d98f7318cc
-sdl3/test/testgpu/cube.frag.hlsl https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/test/testgpu/cube.frag.hlsl c2fef9c3e01e14bead6251d282cc82ca3a76d0e44dd910a611bf52971e32ca65
-sdl3_mixer/README-migration.md https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-3.2.4/docs/README-migration.md 54f8e6b99edfe26a2bd303c843acccffcc8695b8d4eee074fbc9abb4a5cb6ac0
-sdl3_mixer/SDL_mixer.h https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-3.2.4/include/SDL3_mixer/SDL_mixer.h 4041e4b5d39e0751220541e2b460d62a5cd143b0f3192d792eef0d8e4243667a
+sdl3/SDL_gpu.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_gpu.h 126b7407f5a81448a8888e435dee49a1c1c9808e6c3f4eb93a91778066b8c3e5
+sdl3/SDL_hints.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_hints.h 52e6464e6231737e39498819d2fcc5d78cfb4eef4eef6cc18c2d86c3ac705d1b
+sdl3/README-migration.md https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/docs/README-migration.md e7e9055aebb97acac6a4c898aa22b918e499bcba214af15c2f21c1045ca616b3
+sdl3/README-highdpi.md https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/docs/README-highdpi.md d2f873f874de435fe12470ff94a426e6cd2621a184506ec9f7d1f6f09c862236
+sdl3/test/testgpu_simple_clear.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/test/testgpu_simple_clear.c 68d63ed5c57c3ffdf1f58e86ffcee36e65af3827810367795f9067c4ca2804f5
+sdl3/test/testgpu_spinning_cube.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/test/testgpu_spinning_cube.c 7eb5570a7fe1d6e0377d2cfeb0ce0a1a1846b75d4558eb54431773049256e4ab
+sdl3/test/testgpurender_effects.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/test/testgpurender_effects.c 5f73cd6b6c3b3c22f4d19681a841e64cf28a25f223408b9a772ec5cbb9f19553
+sdl3/test/testgpu/cube.vert.hlsl https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/test/testgpu/cube.vert.hlsl a829dd55fe4ebcd15079e387b2ac107f093a7cc8bf016fb34e2419d98f7318cc
+sdl3/test/testgpu/cube.frag.hlsl https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/test/testgpu/cube.frag.hlsl c2fef9c3e01e14bead6251d282cc82ca3a76d0e44dd910a611bf52971e32ca65
+sdl3_mixer/README-migration.md https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-3.2.6/docs/README-migration.md 54f8e6b99edfe26a2bd303c843acccffcc8695b8d4eee074fbc9abb4a5cb6ac0
+sdl3_mixer/SDL_mixer.h https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-3.2.6/include/SDL3_mixer/SDL_mixer.h 8410452ae08a055c20f4b546c725b456b7379c03bc2d1e8b29671f7f5201f87b
 sdl3_image/README-migration.md https://raw.githubusercontent.com/libsdl-org/SDL_image/release-3.4.8/docs/README-migration.md 4dd7b4b1ea4e1ec301766b75da339e48b940773a52b707ccca42418bc568abca
 shadercross/README.txt https://raw.githubusercontent.com/libsdl-org/SDL_shadercross/1ff05bec573988a98ef9e0260b4da44f512b8367/README.txt 0d7d3119a25dfc6208ac34ec09a2bf5b29c6c16ec255b64dcfe054af3d9bcd8d
 shadercross/cli.c https://raw.githubusercontent.com/libsdl-org/SDL_shadercross/1ff05bec573988a98ef9e0260b4da44f512b8367/src/cli.c 0413f4b753a4a08ef167cf9588e9d8450aef81eade32266ea76d29d55c7d7048
@@ -22,11 +22,11 @@ vulkan-validation/error_messages.md https://raw.githubusercontent.com/KhronosGro
 vulkan-validation/best_practices.md https://raw.githubusercontent.com/KhronosGroup/Vulkan-ValidationLayers/vulkan-sdk-1.4.363.0/docs/best_practices.md a830f551efee914481eda4be2eb5a4640a6d964f32530faa15612da5f89d6e50
 # SDL_GPU backend sources and Vulkan spec chapters cited by
 # docs/agents/sdl-gpu-backends.md, pinned 2026-10-22 (Vulkan-Docs v1.4.365).
-sdl3/src/gpu/SDL_gpu.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/gpu/SDL_gpu.c 66b345184b8982b64157c52667e5a0fc8f17061a479bd80aed93cbe5ea430d9c
-sdl3/src/gpu/SDL_sysgpu.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/gpu/SDL_sysgpu.h 86f74c57f00529fc9531f680340be114414688c4809b724eac894d862f86fb6e
-sdl3/src/gpu/metal/SDL_gpu_metal.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/gpu/metal/SDL_gpu_metal.m 698b044f1b08995c967378062dcf2db4ec942aab0fedec0421bd2f2c2661e842
-sdl3/src/gpu/vulkan/SDL_gpu_vulkan.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/gpu/vulkan/SDL_gpu_vulkan.c 28b42c4286805a6cff952bd698de29659180132ae881eedd3f6bf24d16583361
-sdl3/src/gpu/d3d12/SDL_gpu_d3d12.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/gpu/d3d12/SDL_gpu_d3d12.c 6cd3964004aff0aef48b2959131fb0eb6f3ad8dfd1d9befc571385f7e00c1e4d
+sdl3/src/gpu/SDL_gpu.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/gpu/SDL_gpu.c 5560ff468bdb8b81ffe7ea52cc155c799f6c7b403ea12939024c9d1704f41e6f
+sdl3/src/gpu/SDL_sysgpu.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/gpu/SDL_sysgpu.h 4c7597527f91f0b3040d7f306db87ca7537235730ded6b9793592f9af62cbe5c
+sdl3/src/gpu/metal/SDL_gpu_metal.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/gpu/metal/SDL_gpu_metal.m c41934c720d813fec6c89c061ea8daafef1e1f9c36f65481563f8a7f36cb6ed8
+sdl3/src/gpu/vulkan/SDL_gpu_vulkan.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/gpu/vulkan/SDL_gpu_vulkan.c bba38d665004c052b7d445865cb8dec756115b733c1efa773c4d373223ad3ff3
+sdl3/src/gpu/d3d12/SDL_gpu_d3d12.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/gpu/d3d12/SDL_gpu_d3d12.c 567885ba50ef208feb03166a4fac0fa41f40386f5f64ec201034ce9366233a5e
 vulkan-docs/chapters/limits.adoc https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/v1.4.365/chapters/limits.adoc 0778eabfbf6cee83cd5031594abae8c76d6c4f20db0e05f2693af24b9a7d74c3
 vulkan-docs/chapters/formats.adoc https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/v1.4.365/chapters/formats.adoc ead73581b6bbc60c6950929c9651a8b30fecf82133557df2634763d74011b743
 # Vendor sources cited by docs/agents/sdl-gpu-backends.md, pinned 2026-10-22: Vulkan-Guide
@@ -53,27 +53,27 @@ vulkan-docs/appendices/roadmap/Roadmap-2026.adoc https://raw.githubusercontent.c
 vulkan-docs/chapters/queries.adoc https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/v1.4.365/chapters/queries.adoc 3a8fbe3823942f3e0ff6413e14beb47c6b7500af386562b12d69bf93bcb9f090
 directx-specs/D3D12EnhancedBarriers.md https://raw.githubusercontent.com/microsoft/DirectX-Specs/f625c91cf8dd3d88863bc0e1b05f4164c614a886/d3d/D3D12EnhancedBarriers.md 9ed7cf45a04c7f588ffc05e88fa7142e8423bbd45af5d18344cf059f822c9b01
 arm/101897-gpu-best-practices-0304-10.pdf https://documentation-service.arm.com/static/67a62b17091bfc3e0a947695 9d54788e8c40aaf696bb52a7bae67d1022c0734481b658d1f4d171d91f30c890
-# Window research (#74): SDL3 3.4.18 window/timer sources, Microsoft docs at
+# Window research (#74): SDL3 3.4.22 window/timer sources, Microsoft docs at
 # the MicrosoftDocs commit current on 2026-10-22, wayland-protocols 1.49.
-sdl3/SDL_video.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_video.h e4a25b506dfb5b0657edc264b7130cfea3bad0abc0265e280e046f9ec4dcaeaf
-sdl3/SDL_main.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_main.h cc1b4a1ad67b6e090951babc392548ce9cd7e5a33618f262f567a51659239ff9
-sdl3/SDL_init.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_init.h 4b13bf96c7f2c2efd1bdf9d935ab0d436cd238d626f5f09bd7f27adeff27b0c7
-sdl3/SDL_timer.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_timer.h 60a809df30e0c549a91b986f517ff94515ab80a529db95d97655a2c417f0f927
-sdl3/SDL_events.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_events.h df509bcdb9fb84ad82ebfbd3d77eb8176e0c34ed5dc54044f8e20e97e72214f7
-sdl3/README-main-functions.md https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/docs/README-main-functions.md b9e548f99b0c18a61023b901ef7ca0e092eac65589a954564f3e2e432d994e42
-sdl3/README-wayland.md https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/docs/README-wayland.md dcea47bc638cb00e845ad80fad9cf38db161e0bd2a9b802b92226176b8a64ba6
-sdl3/src/video/SDL_video.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/SDL_video.c 512e26c2b34111fca7f258bec2c815ca94ce8294fa1442111ca8a6ef18adfc08
-sdl3/src/timer/SDL_timer.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/timer/SDL_timer.c c7092989829f2470a582e1fde9bcc65db72446b8be0da45969da98aaecf4e197
-sdl3/src/timer/windows/SDL_systimer.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/timer/windows/SDL_systimer.c 67c4262b6fcac462a1a36fb8ca6e114b180899ca875479087e1a43868a1799be
-sdl3/src/main/generic/SDL_sysmain_callbacks.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/main/generic/SDL_sysmain_callbacks.c 22fa1ff2b602921d32276143aed9f7bdbecc2ca0a067c2ed9d078e1b746f15a0
-sdl3/src/video/cocoa/SDL_cocoawindow.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/cocoa/SDL_cocoawindow.m 549d702807137749bef48b5822803a11a00f0e3ddae957f1d88fb200b4b07ded
-sdl3/src/video/cocoa/SDL_cocoamodes.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/cocoa/SDL_cocoamodes.m f51df32d58cd20ced1d9375e50deaf33f05cc3fdc9a36fea3f38d79a2010492f
-sdl3/src/video/windows/SDL_windowsvideo.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/windows/SDL_windowsvideo.c 3f29e9ed4998e20aca04a8095a19ac7ccefc9adefdcd5fdb8309e90b440a26bb
-sdl3/src/video/wayland/SDL_waylandvideo.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/wayland/SDL_waylandvideo.c 2020e11f1d2b24bc4132363233e222b9d9f308fffae244838a43efdfc2bebea5
-sdl3/src/video/wayland/SDL_waylandwindow.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/wayland/SDL_waylandwindow.c fb6639c85a2e6b2be35df2b0ad0692683f65217416a3a7ad6e62f02d602e10c7
-sdl3/src/video/wayland/SDL_waylandopengles.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/wayland/SDL_waylandopengles.c e0eeeb6eecbb0f2f3ef900f5170f59102f44a8578157cbd6c4987ee3b2fe098e
-sdl3/src/video/x11/SDL_x11events.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/x11/SDL_x11events.c e14c383526d3955d9e07d849cf5571e5b6535e9a9aec73e08335bc2b66f3eb86
-sdl3/src/video/offscreen/SDL_offscreenvideo.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/offscreen/SDL_offscreenvideo.c 597f8e0b1a4f5da3fbf3fec97c0d50a2c42c2bcc24db2fbb73e8d92155761ce0
+sdl3/SDL_video.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_video.h 93d9b525e8ae53620da3d6a9ea641a81ee25e2bdcada405540eb0a86ba38cffe
+sdl3/SDL_main.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_main.h cc1b4a1ad67b6e090951babc392548ce9cd7e5a33618f262f567a51659239ff9
+sdl3/SDL_init.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_init.h 4b13bf96c7f2c2efd1bdf9d935ab0d436cd238d626f5f09bd7f27adeff27b0c7
+sdl3/SDL_timer.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_timer.h 60a809df30e0c549a91b986f517ff94515ab80a529db95d97655a2c417f0f927
+sdl3/SDL_events.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_events.h df509bcdb9fb84ad82ebfbd3d77eb8176e0c34ed5dc54044f8e20e97e72214f7
+sdl3/README-main-functions.md https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/docs/README-main-functions.md b9e548f99b0c18a61023b901ef7ca0e092eac65589a954564f3e2e432d994e42
+sdl3/README-wayland.md https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/docs/README-wayland.md dcea47bc638cb00e845ad80fad9cf38db161e0bd2a9b802b92226176b8a64ba6
+sdl3/src/video/SDL_video.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/SDL_video.c 479fb0baa7df088a96c5c35d17697d1120319c2d2dbe838d48abe45645235c1b
+sdl3/src/timer/SDL_timer.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/timer/SDL_timer.c c3d11099da391eb641034d0b55392be57a3700cc28e792d661e1802a143bd1ce
+sdl3/src/timer/windows/SDL_systimer.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/timer/windows/SDL_systimer.c 67c4262b6fcac462a1a36fb8ca6e114b180899ca875479087e1a43868a1799be
+sdl3/src/main/generic/SDL_sysmain_callbacks.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/main/generic/SDL_sysmain_callbacks.c 22fa1ff2b602921d32276143aed9f7bdbecc2ca0a067c2ed9d078e1b746f15a0
+sdl3/src/video/cocoa/SDL_cocoawindow.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/cocoa/SDL_cocoawindow.m cbf408636847175e0bb3accd012dd24c6e6c46469bb96588aa2f0a831a1eefac
+sdl3/src/video/cocoa/SDL_cocoamodes.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/cocoa/SDL_cocoamodes.m f51df32d58cd20ced1d9375e50deaf33f05cc3fdc9a36fea3f38d79a2010492f
+sdl3/src/video/windows/SDL_windowsvideo.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/windows/SDL_windowsvideo.c c22ad5a0d337565edd6932cf37183dabe355b76cb3c185cfe18e4daf4edc4851
+sdl3/src/video/wayland/SDL_waylandvideo.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/wayland/SDL_waylandvideo.c 2020e11f1d2b24bc4132363233e222b9d9f308fffae244838a43efdfc2bebea5
+sdl3/src/video/wayland/SDL_waylandwindow.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/wayland/SDL_waylandwindow.c 93e0d44b498d932c9d597c333277ad83fb83800f742175d96fc1bab735345400
+sdl3/src/video/wayland/SDL_waylandopengles.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/wayland/SDL_waylandopengles.c e0eeeb6eecbb0f2f3ef900f5170f59102f44a8578157cbd6c4987ee3b2fe098e
+sdl3/src/video/x11/SDL_x11events.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/x11/SDL_x11events.c ffe03512105b9ab5d4b84734e1afed9a678c93121c31b28f83771312487ef9a7
+sdl3/src/video/offscreen/SDL_offscreenvideo.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/offscreen/SDL_offscreenvideo.c 597f8e0b1a4f5da3fbf3fec97c0d50a2c42c2bcc24db2fbb73e8d92155761ce0
 microsoft/nf-timeapi-timebeginperiod.md https://raw.githubusercontent.com/MicrosoftDocs/sdk-api/1a7909a936dbc06faa7572ed9492968bed817649/sdk-api-src/content/timeapi/nf-timeapi-timebeginperiod.md acf51c3dddb66393bcb672a901aba044d5dffc946930988ec26d16c90b342a38
 microsoft/high-dpi-desktop-application-development-on-windows.md https://raw.githubusercontent.com/MicrosoftDocs/win32/79eaaa46b30bd0efef0d0f5a65fd7d11fdd8e2de/desktop-src/hidpi/high-dpi-desktop-application-development-on-windows.md 2ac83a484dc7bf5e38340aec34af18cf742f5ce70feed26e7ceb5efd6f877880
 microsoft/for-best-performance--use-dxgi-flip-model.md https://raw.githubusercontent.com/MicrosoftDocs/win32/3fcc17ad9e68fca2c1f53cdb2b8cd3b274bbd406/desktop-src/direct3ddxgi/for-best-performance--use-dxgi-flip-model.md 442382fedaa88acee3a69ac065f14cf1fe322bc65e97cb75c70f7a1b4104d019
@@ -81,88 +81,87 @@ wayland-protocols/fifo-v1.xml https://gitlab.freedesktop.org/wayland/wayland-pro
 wayland-protocols/fractional-scale-v1.xml https://gitlab.freedesktop.org/wayland/wayland-protocols/-/raw/1.49/staging/fractional-scale/fractional-scale-v1.xml 5941de5d28f427ecdadddc8623a6f6af0a30b0ab4726847236ba7a7652b81316
 wayland-protocols/xdg-shell.xml https://gitlab.freedesktop.org/wayland/wayland-protocols/-/raw/1.49/stable/xdg-shell/xdg-shell.xml 7ba7f9c8473deee674cb1f154a18abd0bb0cc072604fc055b0c15e459fc4c7df
 wayland-protocols/idle-inhibit-unstable-v1.xml https://gitlab.freedesktop.org/wayland/wayland-protocols/-/raw/1.49/unstable/idle-inhibit/idle-inhibit-unstable-v1.xml c2ac9f002c6669ca6c02eb9b587b8e9108e3ce6deab4a2de58b576f4f864ca38
-sdl3/src/video/windows/SDL_windowsmodes.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/windows/SDL_windowsmodes.c 9b9ac4717f328e5448170ea4e101d4299e87aa4bb41dd3b8a9c49a6a1b642654
-sdl3/src/video/x11/SDL_x11modes.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/x11/SDL_x11modes.c c116ce1eb966d0c4c0927221d1e65dab8843778038341b1a8d3eebf94905343a
-# Audio research (#72): SDL3 3.4.18 and SDL3_mixer 3.2.4 audio sources, SDL2_mixer
+sdl3/src/video/windows/SDL_windowsmodes.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/windows/SDL_windowsmodes.c da454061d4ebe32bcaa34341298491ae8081af1378789857067205dc8a04821d
+sdl3/src/video/x11/SDL_x11modes.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/x11/SDL_x11modes.c e2cb6f5a580df1f7c23678ec8388175c7a5a634660ed0b8f0c5dfcb63a8e16a6
+# Audio research (#72): SDL3 3.4.22 and SDL3_mixer 3.2.6 audio sources, SDL2_mixer
 # 2.8.2 (the SDL2 baseline), FluidSynth at the toolchain pin, PipeWire 1.6.10
 # (latest on 2026-10-22). Cited by docs/agents/sdl-audio.md.
-sdl3/SDL_audio.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_audio.h 244fa8da51ac74d9c01414de18e35ce4371c2e15250c8e450ffe4d67d62d16f3
-sdl3/src/audio/SDL_audio.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/audio/SDL_audio.c f53b727691e3eec7f74c05098fd7f8e74ac0324384fda23741dbe76f9da080b4
-sdl3/src/audio/SDL_sysaudio.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/audio/SDL_sysaudio.h 68780b3bb878fbb7815be9a034d2b7bdd7d19c15ae8de73a0a207b19048a07fd
-sdl3/src/audio/SDL_audiocvt.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/audio/SDL_audiocvt.c 4bfcf6cdab1af144dee9733770b1116a1859ba5d62294bbc4669278c468de9a4
-sdl3/src/audio/SDL_audioresample.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/audio/SDL_audioresample.c 3d21cb5aaafaa5e9795a83bc163b4df2048309620ce7a2953b6aa3f46030951d
-sdl3/src/audio/coreaudio/SDL_coreaudio.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/audio/coreaudio/SDL_coreaudio.m c1ed4d18205056f615ae3f7098b53cd69ccbb939e1e8f212f029c0e8c1cc44af
-sdl3/src/audio/wasapi/SDL_wasapi.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/audio/wasapi/SDL_wasapi.c 4e1364566baf310f84558d613d3d90b60a3e426df122d75d83d967fe357fba80
-sdl3/src/core/windows/SDL_immdevice.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/core/windows/SDL_immdevice.c 108be83858e7e9d13183c72715362551114fde75f1c9c1f6ac3348d4bce63461
-sdl3/src/audio/pipewire/SDL_pipewire.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/audio/pipewire/SDL_pipewire.c 378df0dd2ffa5e008cfb06b6d2e9cf4a4daaf0748016e6e439477c3e17a8159d
-sdl3/src/audio/pulseaudio/SDL_pulseaudio.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/audio/pulseaudio/SDL_pulseaudio.c 65cab525597e6f99fb208723b2362419dec1fd52e6a33b8c63b2fccfb614bdee
-sdl3/src/audio/alsa/SDL_alsa_audio.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/audio/alsa/SDL_alsa_audio.c 54e52ccb027f73c8f5a39a9beca6aa6233960c72a211e11ac13aa4e9e23e7cc5
-sdl3/src/audio/dummy/SDL_dummyaudio.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/audio/dummy/SDL_dummyaudio.c c3fb2f456698f09f799c68cd2ed7c9f64ebee9c5fe000b3d3d372271e914049e
-sdl3/src/audio/disk/SDL_diskaudio.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/audio/disk/SDL_diskaudio.c 4cd58da832b47dcbcc55ebe8c85a6b7b55e173f80d718fec8e0f5f03e45600c7
-sdl3/src/SDL_hints.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/SDL_hints.c 93860cc3cdf85bc47ded500ba68f6dd8c7587ebee1a085164577d54393304e89
-sdl3_mixer/src/SDL_mixer.c https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-3.2.4/src/SDL_mixer.c 009464763c6b704c6ae6d2d2db3c56eb2af287919705fc43a77953c071adbc26
-sdl3_mixer/src/SDL_mixer_internal.h https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-3.2.4/src/SDL_mixer_internal.h 021263f52e7754f15162d7721adddec502fe81b6e20ad58261e8868cbb58f7ef
-sdl3_mixer/src/SDL_mixer_spatialization.c https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-3.2.4/src/SDL_mixer_spatialization.c 580cb1fd7318cafdc270ec6cd9b78b45fe4b773518daf804bb33650eaa74bd6d
-sdl3_mixer/src/decoder_fluidsynth.c https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-3.2.4/src/decoder_fluidsynth.c 3c05e20908581e90a52f8cc0ada4eaee79667271b754fcdc067549bec1bfcd7c
+sdl3/SDL_audio.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_audio.h 843067f18022be47c98f7a836534b0dc09ba8c23f5a07f4fe57712741478d321
+sdl3/src/audio/SDL_audio.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/audio/SDL_audio.c da87a3026553c9501293b9085a402df5abbdb300eeb574c5bf04aaee3084485f
+sdl3/src/audio/SDL_sysaudio.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/audio/SDL_sysaudio.h 33deb9b68de92f643c262e7a21769da50116e4495dff854fbcbfcc546d42acf8
+sdl3/src/audio/SDL_audiocvt.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/audio/SDL_audiocvt.c 48aff5dc0f8aac6179830eef1f62dcd07b8a2c9855dd2db14b8ef2c6a48120d3
+sdl3/src/audio/SDL_audioresample.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/audio/SDL_audioresample.c 3d21cb5aaafaa5e9795a83bc163b4df2048309620ce7a2953b6aa3f46030951d
+sdl3/src/audio/coreaudio/SDL_coreaudio.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/audio/coreaudio/SDL_coreaudio.m c1ed4d18205056f615ae3f7098b53cd69ccbb939e1e8f212f029c0e8c1cc44af
+sdl3/src/audio/wasapi/SDL_wasapi.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/audio/wasapi/SDL_wasapi.c 4e1364566baf310f84558d613d3d90b60a3e426df122d75d83d967fe357fba80
+sdl3/src/core/windows/SDL_immdevice.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/core/windows/SDL_immdevice.c 108be83858e7e9d13183c72715362551114fde75f1c9c1f6ac3348d4bce63461
+sdl3/src/audio/pipewire/SDL_pipewire.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/audio/pipewire/SDL_pipewire.c 6cbdf0783f68394546f131504d8ae0b0e34cfc3962fcd291a81ce6ea340c8dbe
+sdl3/src/audio/pulseaudio/SDL_pulseaudio.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/audio/pulseaudio/SDL_pulseaudio.c 65cab525597e6f99fb208723b2362419dec1fd52e6a33b8c63b2fccfb614bdee
+sdl3/src/audio/alsa/SDL_alsa_audio.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/audio/alsa/SDL_alsa_audio.c f65a56e8a41d0677b7b20cd484d597240e9bcd86ff0e39180395d7972ed2c6e2
+sdl3/src/audio/dummy/SDL_dummyaudio.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/audio/dummy/SDL_dummyaudio.c c3fb2f456698f09f799c68cd2ed7c9f64ebee9c5fe000b3d3d372271e914049e
+sdl3/src/audio/disk/SDL_diskaudio.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/audio/disk/SDL_diskaudio.c 4cd58da832b47dcbcc55ebe8c85a6b7b55e173f80d718fec8e0f5f03e45600c7
+sdl3/src/SDL_hints.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/SDL_hints.c 93860cc3cdf85bc47ded500ba68f6dd8c7587ebee1a085164577d54393304e89
+sdl3_mixer/src/SDL_mixer.c https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-3.2.6/src/SDL_mixer.c 0a26aedcc9a3b8b235eeb528cf51e78b99540813e126f5461e9a499a55700721
+sdl3_mixer/src/SDL_mixer_internal.h https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-3.2.6/src/SDL_mixer_internal.h 021263f52e7754f15162d7721adddec502fe81b6e20ad58261e8868cbb58f7ef
+sdl3_mixer/src/SDL_mixer_spatialization.c https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-3.2.6/src/SDL_mixer_spatialization.c 580cb1fd7318cafdc270ec6cd9b78b45fe4b773518daf804bb33650eaa74bd6d
+sdl3_mixer/src/decoder_fluidsynth.c https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-3.2.6/src/decoder_fluidsynth.c 3c05e20908581e90a52f8cc0ada4eaee79667271b754fcdc067549bec1bfcd7c
 sdl2_mixer/src/effect_position.c https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-2.8.2/src/effect_position.c 9a4f9d5ca836ef268545d4b78a2bd96cc78f86adc41b77be2881c2b54a6e58b9
 sdl2_mixer/src/codecs/music_fluidsynth.c https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-2.8.2/src/codecs/music_fluidsynth.c 5a130694ddad3ab85cd7e8bdae661ec021a2c532d33bcc31b88883bf4831b11f
-fluidsynth/doc/fluidsettings.xml https://raw.githubusercontent.com/FluidSynth/fluidsynth/71e85b2ca6bf48641ba7e2261d8f2640ae473773/doc/fluidsettings.xml 974dc36f901deed43b56b8b47dfc6e7f30edb6d99a7f72c1e602b96726d6dc10
+fluidsynth/doc/fluidsettings.xml https://raw.githubusercontent.com/FluidSynth/fluidsynth/38a823746e55b19aa703efaecd5933e214bc2d6f/doc/fluidsettings.xml 4a04a9b3d46301974659caba56bc9c6b85ae0d61eefd915ee5474ed0da40e62f
 pipewire/src/pipewire/keys.h https://gitlab.freedesktop.org/pipewire/pipewire/-/raw/1.6.10/src/pipewire/keys.h f322fbb208e43c8ee9d5118d286eb39f2cc07e3667f0eef477632f8175cb8afe
 pipewire/src/daemon/pipewire.conf.in https://gitlab.freedesktop.org/pipewire/pipewire/-/raw/1.6.10/src/daemon/pipewire.conf.in ad8d088fc02f4e8669e1731861c5839acf498eb5621913d4fdfeefd5dd40586e
-# Input research (#73): SDL3 3.4.18 input headers and sources (SDL_events.h,
-# SDL_timer.h and SDL_video.h are pinned by the window research, #74), one
-# cocoa fix on release-3.4.x after 3.4.18, SDL2 2.30.0 and 2.32.10 headers,
-# sdl2-compat 2.32.74 and its Homebrew formula, SDL_GameControllerDB at its
+# Input research (#73): SDL3 3.4.22 input headers and sources (SDL_events.h,
+# SDL_timer.h and SDL_video.h are pinned by the window research, #74), SDL2
+# 2.30.0 and 2.32.10 headers,
+# sdl2-compat 2.32.76 and its Homebrew formula, SDL_GameControllerDB at its
 # 2026-10-19 head; read by docs/agents/sdl-input.md.
-sdl3/SDL_keyboard.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_keyboard.h b7664fb34abcf86f669edf4fd5fdef2d58fa025f49d91b4743888f192c519d8d
-sdl3/SDL_mouse.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_mouse.h 6caff19a4841afc5cab4254e94a73de874a331a6539f87d2d2c61a7c5e5d7e5b
-sdl3/SDL_gamepad.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_gamepad.h 93beab034992a9ff3392dfbfb461862fca22301ea5eb9f7d96c2dc37457fb487
-sdl3/SDL_joystick.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_joystick.h de936f3314f39bb02aaf3afc758aa3af7cf5cd2152c2265369d7dc5abca1f1bb
-sdl3/SDL_oldnames.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_oldnames.h 59cb5dde7a441d0b208c52f12f73a949dd747ce6b053f31b356cb64cef20e6dc
-sdl3/SDL_filesystem.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_filesystem.h 594df8cacd921611186fe9251c4771bb5a9733d36bdd3e821c2fd9382857097a
-sdl3/src/events/SDL_keyboard.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/events/SDL_keyboard.c 4086cf93f5b4019e90b674450d889b585ea8bbd9b596716288034770b45af0dd
-sdl3/src/events/SDL_mouse.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/events/SDL_mouse.c 29b8bc37daf766170aeef707116d752aa0edcd2bc9c3f687e66389c74c333f25
-sdl3/src/events/SDL_events.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/events/SDL_events.c ef6301f9416c6960c5f37fc9d8ed38a5624fbd246fa4da0ac02a8351bcb172d7
-sdl3/src/joystick/SDL_joystick.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/joystick/SDL_joystick.c af57721c6d07cf177c41dd0f3c889ce3c85d52b926a1733228417d5217002e72
-sdl3/src/joystick/SDL_gamepad.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/joystick/SDL_gamepad.c a01cc5bbf573a1124a0ff023af78d841eea80bc6889d57e98cf37e7a56f9eaf4
-sdl3/src/joystick/hidapi/SDL_hidapijoystick_c.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/joystick/hidapi/SDL_hidapijoystick_c.h 9304306da22217642ff2390c5fc8fa7d996e965313f7139bc757b61ccdc4bc2e
-sdl3/src/joystick/gdk/SDL_gameinputjoystick.cpp https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/joystick/gdk/SDL_gameinputjoystick.cpp 91da1dc32a2dd513f263d2f35d52381483092875d7d8c0c008bb51611662e9e7
-sdl3/src/joystick/windows/SDL_rawinputjoystick.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/joystick/windows/SDL_rawinputjoystick.c 1dcd76a4f6c91e70051bcffa515186701d48fc263f306200332dbe6d9ab3d64b
-sdl3/src/joystick/windows/SDL_windows_gaming_input.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/joystick/windows/SDL_windows_gaming_input.c 0c9c9e713c01c349f9a7e899a689328cf794c5307898c48073dc0b1302b7e4e9
-sdl3/src/joystick/windows/SDL_xinputjoystick.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/joystick/windows/SDL_xinputjoystick.c c4a25f3a80483b6ee5d32a66560f25c673bfd3152b66d48fe349ebc2744e029c
-sdl3/src/video/cocoa/SDL_cocoamouse.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/cocoa/SDL_cocoamouse.m ae75c94ddb34401eb3f070de0040c9c6d7f591ca4a6341f1d8a931f913282b4e
-sdl3/src/video/cocoa/SDL_cocoaevents.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/cocoa/SDL_cocoaevents.m 50c4c32bc348b4d02774550ef7e095443b6f5f0aaee8b02a8642b814bb6fdc3d
-sdl3/src/video/cocoa/SDL_cocoavideo.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/cocoa/SDL_cocoavideo.m b762dac20510ecd6e7c934f187d5af74d3378ab265e52e506e9813fc88c5b8c4
-sdl3/src/video/windows/SDL_windowsrawinput.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/windows/SDL_windowsrawinput.c 1799232457e166a4c0749a4d2db246190ccfff2b5bd4938ebbd294f4e74e0dc8
-sdl3/src/video/windows/SDL_windowsmouse.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/windows/SDL_windowsmouse.c de91d98ab35beea6ffdba57f9e0ba8cabe6fba6e2072341031d35b550ae1f8c2
-sdl3/src/video/x11/SDL_x11xinput2.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/x11/SDL_x11xinput2.c 3051e03b702a25380deb709fc7a1dfab56dcd2611e840d0ab6e6ffea83a4e851
-sdl3/src/video/x11/SDL_x11mouse.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/x11/SDL_x11mouse.c d97554dc7e0770eed237453753f5292f993a818f2b3690c6de01db75a142a392
-sdl3/src/video/wayland/SDL_waylandevents.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/wayland/SDL_waylandevents.c 468f5651b680a34492249f40f9ec1627af57f0f62bd3b392638a604d1961f2be
-sdl3/src/video/wayland/SDL_waylandmouse.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/wayland/SDL_waylandmouse.c 556838c125831b0e4ef3e133d04fc437642ea9afd4551a17ae231a71e10d217a
-sdl3/wayland-protocols/relative-pointer-unstable-v1.xml https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/wayland-protocols/relative-pointer-unstable-v1.xml ab4930dd3084f732b6fdd12ee6dbd0a112a758ed8a57b170366391dbeb1a22ff
-sdl3/wayland-protocols/wayland.xml https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/wayland-protocols/wayland.xml cc860987e54f8d85c940e97fa1270c69b6e4ad31fbcf5a7f00107ce1157f5e07
-sdl3/test/testautomation_joystick.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/test/testautomation_joystick.c d7fa171fe613d2523ef29dfb391186f521bfb229a76056627f56dd032d1f253a
-sdl3/WhatsNew.txt https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/WhatsNew.txt ece7a7b11f3e97ff3bd5b91e4184d2b57fcfb04795917962b6ab585807ef2397
-sdl3/3.4.x-6c2bedd5/src/video/cocoa/SDL_cocoaevents.m https://raw.githubusercontent.com/libsdl-org/SDL/6c2bedd5cb0194b0258d2ec13466fbc5f631ad8c/src/video/cocoa/SDL_cocoaevents.m 5924df1f36d69e96cfdf58cb60c172002b4168a5c0a694b1134661f08e11377f
+sdl3/SDL_keyboard.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_keyboard.h 5e3b9ef098feb64b3be19850e1e9498a79fe697d795d17b22581ea7f3d8988b1
+sdl3/SDL_mouse.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_mouse.h 6caff19a4841afc5cab4254e94a73de874a331a6539f87d2d2c61a7c5e5d7e5b
+sdl3/SDL_gamepad.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_gamepad.h 93beab034992a9ff3392dfbfb461862fca22301ea5eb9f7d96c2dc37457fb487
+sdl3/SDL_joystick.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_joystick.h de936f3314f39bb02aaf3afc758aa3af7cf5cd2152c2265369d7dc5abca1f1bb
+sdl3/SDL_oldnames.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_oldnames.h 59cb5dde7a441d0b208c52f12f73a949dd747ce6b053f31b356cb64cef20e6dc
+sdl3/SDL_filesystem.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_filesystem.h 594df8cacd921611186fe9251c4771bb5a9733d36bdd3e821c2fd9382857097a
+sdl3/src/events/SDL_keyboard.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/events/SDL_keyboard.c 4086cf93f5b4019e90b674450d889b585ea8bbd9b596716288034770b45af0dd
+sdl3/src/events/SDL_mouse.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/events/SDL_mouse.c ee8be75cb8366c2157f7202bf423a9292f9466904778c9e0cfd825f2ec65e28a
+sdl3/src/events/SDL_events.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/events/SDL_events.c b47744e06d196f1279632e844fd45ba92f011175a9aa5eceb89731bd019209bb
+sdl3/src/joystick/SDL_joystick.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/joystick/SDL_joystick.c a053485d8651bf05284a48524c71cf08b9b392414eb2bcfc5b21d99d785cfcf6
+sdl3/src/joystick/SDL_gamepad.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/joystick/SDL_gamepad.c 6b12928cefa69cd8c9cd94b1d24261e95b5478074a6ce1244f865072b31fb37b
+sdl3/src/joystick/hidapi/SDL_hidapijoystick_c.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/joystick/hidapi/SDL_hidapijoystick_c.h 1b4bbd7bdc7e5a9da5d6064d2c82f4868866bd39b3eddcfe70153b77af67b494
+sdl3/src/joystick/gdk/SDL_gameinputjoystick.cpp https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/joystick/gdk/SDL_gameinputjoystick.cpp 91da1dc32a2dd513f263d2f35d52381483092875d7d8c0c008bb51611662e9e7
+sdl3/src/joystick/windows/SDL_rawinputjoystick.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/joystick/windows/SDL_rawinputjoystick.c 1dcd76a4f6c91e70051bcffa515186701d48fc263f306200332dbe6d9ab3d64b
+sdl3/src/joystick/windows/SDL_windows_gaming_input.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/joystick/windows/SDL_windows_gaming_input.c 0c9c9e713c01c349f9a7e899a689328cf794c5307898c48073dc0b1302b7e4e9
+sdl3/src/joystick/windows/SDL_xinputjoystick.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/joystick/windows/SDL_xinputjoystick.c c4a25f3a80483b6ee5d32a66560f25c673bfd3152b66d48fe349ebc2744e029c
+sdl3/src/video/cocoa/SDL_cocoamouse.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/cocoa/SDL_cocoamouse.m ae75c94ddb34401eb3f070de0040c9c6d7f591ca4a6341f1d8a931f913282b4e
+sdl3/src/video/cocoa/SDL_cocoaevents.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/cocoa/SDL_cocoaevents.m 5924df1f36d69e96cfdf58cb60c172002b4168a5c0a694b1134661f08e11377f
+sdl3/src/video/cocoa/SDL_cocoavideo.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/cocoa/SDL_cocoavideo.m b762dac20510ecd6e7c934f187d5af74d3378ab265e52e506e9813fc88c5b8c4
+sdl3/src/video/windows/SDL_windowsrawinput.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/windows/SDL_windowsrawinput.c 1799232457e166a4c0749a4d2db246190ccfff2b5bd4938ebbd294f4e74e0dc8
+sdl3/src/video/windows/SDL_windowsmouse.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/windows/SDL_windowsmouse.c 2932cc4d2870e7864b5edce5057d4d7ed47335f43a6b590a940656b06a9d7e95
+sdl3/src/video/x11/SDL_x11xinput2.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/x11/SDL_x11xinput2.c 3051e03b702a25380deb709fc7a1dfab56dcd2611e840d0ab6e6ffea83a4e851
+sdl3/src/video/x11/SDL_x11mouse.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/x11/SDL_x11mouse.c ae8fd6ee064e778c20931c2a28cd07b2d4640a4e7c91fe3963c390652ad536cd
+sdl3/src/video/wayland/SDL_waylandevents.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/wayland/SDL_waylandevents.c 91af105eb1d0fe0ff5fab378f1398c9ea1a8a54e010030b1adc2335226dfd14b
+sdl3/src/video/wayland/SDL_waylandmouse.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/wayland/SDL_waylandmouse.c bc41e8c5813c68ba653b7701dd2265e847631faca04915a8556e04a7ea7b3ad3
+sdl3/wayland-protocols/relative-pointer-unstable-v1.xml https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/wayland-protocols/relative-pointer-unstable-v1.xml ab4930dd3084f732b6fdd12ee6dbd0a112a758ed8a57b170366391dbeb1a22ff
+sdl3/wayland-protocols/wayland.xml https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/wayland-protocols/wayland.xml cc860987e54f8d85c940e97fa1270c69b6e4ad31fbcf5a7f00107ce1157f5e07
+sdl3/test/testautomation_joystick.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/test/testautomation_joystick.c d7fa171fe613d2523ef29dfb391186f521bfb229a76056627f56dd032d1f253a
+sdl3/WhatsNew.txt https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/WhatsNew.txt ece7a7b11f3e97ff3bd5b91e4184d2b57fcfb04795917962b6ab585807ef2397
 sdl2/SDL_gamecontroller-2.30.0.h https://raw.githubusercontent.com/libsdl-org/SDL/release-2.30.0/include/SDL_gamecontroller.h 7d057864e80b54650b0942661e7b32f44b84766c0b5a66af751a52a1c37433b9
 gamecontrollerdb/README.md https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/ff333823a85ae896e73f4c53670932cf0f728adb/README.md f9afb3a920cec920b1f6e1183dab21808ea5b8933af600878391f7c7cc7612c2
-sdl3/SDL_keycode.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_keycode.h 398e8d68d97b1e197678401fbf900eb41860cc5bf2637fc5319779f4dee1e3a3
-sdl3/SDL_scancode.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/include/SDL3/SDL_scancode.h c55b3c2411c35da009ab3d60b6e9d33207360d00bbfc3d438cb83cc08c61d2da
+sdl3/SDL_keycode.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_keycode.h 398e8d68d97b1e197678401fbf900eb41860cc5bf2637fc5319779f4dee1e3a3
+sdl3/SDL_scancode.h https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/include/SDL3/SDL_scancode.h c55b3c2411c35da009ab3d60b6e9d33207360d00bbfc3d438cb83cc08c61d2da
 sdl2/WhatsNew.txt https://raw.githubusercontent.com/libsdl-org/SDL/release-2.32.10/WhatsNew.txt 8e859fb11374d782396b8bd6ee2e96cfc01bd31b56c7511033037657e9b0c592
 sdl2/SDL_gamecontroller-2.32.10.h https://raw.githubusercontent.com/libsdl-org/SDL/release-2.32.10/include/SDL_gamecontroller.h c77c1d8287ee441843b9d8be87b71252bdb1ce76b7bfc4fcff46889ad8e9cfec
 homebrew/sdl2-compat.rb https://raw.githubusercontent.com/Homebrew/homebrew-core/3a29b9d7df51f21c91d98cd31fb96151ff2a5208/Formula/s/sdl2-compat.rb 58bc961ca5448e6b9d942916972dc05aadd2372de4f1231da5045743c2a5437b
 homebrew/Aliases-sdl2 https://raw.githubusercontent.com/Homebrew/homebrew-core/3a29b9d7df51f21c91d98cd31fb96151ff2a5208/Aliases/sdl2 8e5c59af2b3c3b2ec3430c90a42172bd151480e9157f15f2162ed4e1bef7ccf0
-sdl2-compat/README.md https://raw.githubusercontent.com/libsdl-org/sdl2-compat/release-2.32.74/README.md eada2bd5d438ceb421119aeeed98b852d9ecc8b57a63cb53fafdeb06f7b5db9b
-sdl3/src/joystick/SDL_steam_virtual_gamepad.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/joystick/SDL_steam_virtual_gamepad.c 295638b98658caadefb86ca35945c9cf9ba32298d57614c1e88936d29be2742a
-sdl3/src/video/cocoa/SDL_cocoakeyboard.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/video/cocoa/SDL_cocoakeyboard.m 617a6fd31a7f9823832b6c44fe04bb64ea5b53a5e143c377a990aee462a6b05c
-sdl2-compat/SDL_gamecontroller.h https://raw.githubusercontent.com/libsdl-org/sdl2-compat/release-2.32.74/include/SDL2/SDL_gamecontroller.h 7059c368800744690a524b4adc0389d199ea94973274e4e5b5875f25a0913edd
+sdl2-compat/README.md https://raw.githubusercontent.com/libsdl-org/sdl2-compat/release-2.32.76/README.md eada2bd5d438ceb421119aeeed98b852d9ecc8b57a63cb53fafdeb06f7b5db9b
+sdl3/src/joystick/SDL_steam_virtual_gamepad.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/joystick/SDL_steam_virtual_gamepad.c f12d8c25560061197f5105cc92e0a7881f2aa094f3a934be909734606f83065b
+sdl3/src/video/cocoa/SDL_cocoakeyboard.m https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/video/cocoa/SDL_cocoakeyboard.m e42ae01f7c127259f3cc6ac97057474dc7ae096056757f5665769ac71ee74639
+sdl2-compat/SDL_gamecontroller.h https://raw.githubusercontent.com/libsdl-org/sdl2-compat/release-2.32.76/include/SDL2/SDL_gamecontroller.h 7059c368800744690a524b4adc0389d199ea94973274e4e5b5875f25a0913edd
 # Mouse wheel (#43): the SDL2 SDL_MouseWheelEvent fields (y, direction, preciseY
 # from 2.0.18) and how SDL2 and sdl2-compat fill y with whole ticks.
 sdl2/SDL_events-2.30.0.h https://raw.githubusercontent.com/libsdl-org/SDL/release-2.30.0/include/SDL_events.h d1ca0802da17f26395219e7ea668518b18bb26d1e64a93324c18210c528cc2b3
 sdl2/SDL_events-2.32.10.h https://raw.githubusercontent.com/libsdl-org/SDL/release-2.32.10/include/SDL_events.h ceb7bc717342e652e2c432fd1dd08a5508575cea6bd8615fb4ddea63c071ddc4
 sdl2/src/events/SDL_mouse-2.30.0.c https://raw.githubusercontent.com/libsdl-org/SDL/release-2.30.0/src/events/SDL_mouse.c 2b9bc09572c60f208ba5aad653f66097ecaf928847d0f2f6b7129e4d7d9c6d42
-sdl2-compat/SDL_events.h https://raw.githubusercontent.com/libsdl-org/sdl2-compat/release-2.32.74/include/SDL2/SDL_events.h ac7dfea6592854ce6a97077f8f8a4d555d561d9e99894105d71af199499c1813
-sdl2-compat/src/sdl2_compat.c https://raw.githubusercontent.com/libsdl-org/sdl2-compat/release-2.32.74/src/sdl2_compat.c c1d90e83cacacf0f9a5c028603c306cb0c421af4d8764b1cdea65aa43121e4d4
+sdl2-compat/SDL_events.h https://raw.githubusercontent.com/libsdl-org/sdl2-compat/release-2.32.76/include/SDL2/SDL_events.h ac7dfea6592854ce6a97077f8f8a4d555d561d9e99894105d71af199499c1813
+sdl2-compat/src/sdl2_compat.c https://raw.githubusercontent.com/libsdl-org/sdl2-compat/release-2.32.76/src/sdl2_compat.c fe4a52bdeb9e17b96e4ca1fdfe004e895b4d91deae4dcc434630e36ec767791b
 # Testing research (#78): docs/agents/testing-games-sources.md cites these.
 testing/fifoci-about-view.html https://raw.githubusercontent.com/dolphin-emu/fifoci/1cf03c9059aa5f1bb5c3c2d9aa7dcb2d44b3ce02/fifoci/frontend/templates/about-view.html 786941683e6debce760bb1c6eb9b259d0d952a4633a84108d65779ec52dafd86
 testing/fifoci-runner-main.py https://raw.githubusercontent.com/dolphin-emu/fifoci/1cf03c9059aa5f1bb5c3c2d9aa7dcb2d44b3ce02/fifoci/runner/__main__.py 99e5ac2fe4af14685b356eddaeeef8a1b1dd4eb4d7c924e094b25aa7668aa863
@@ -174,12 +173,12 @@ testing/bevy-send-screenshots-to-pixeleagle.yml https://raw.githubusercontent.co
 testing/bevy-ci-testing-config.rs https://raw.githubusercontent.com/bevyengine/bevy/v0.20.0/crates/bevy_dev_tools/src/ci_testing/config.rs 4f3676fd1b6cc08363775ee35d4ae826f28b5d8eb69423f87e60aa97cf70f0ea
 testing/godot-unit_testing.rst https://raw.githubusercontent.com/godotengine/godot-docs/0914a4d43fdce90c21a57374322559baacddf80c/engine_details/architecture/unit_testing.rst e065c2c78e980800ffd8d91e462d81775ef528d9472285d07ed07be1cdedc1fe
 testing/godot-benchmarks-README.md https://raw.githubusercontent.com/godotengine/godot-benchmarks/b059e38a81230a87293828bbf65ab247b6b2d2a8/README.md b2130114ef7e72793dfe45100b52bf28f2fd5f8ea873bfb18a990805043c11f0
-testing/sdl-testautomation_joystick.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/test/testautomation_joystick.c d7fa171fe613d2523ef29dfb391186f521bfb229a76056627f56dd032d1f253a
-testing/sdl-testautomation_audio.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/test/testautomation_audio.c e0d9f41d888cccf6c8538be550e9f233d9b7f598149a72a4d4006295f9f8bcd2
+testing/sdl-testautomation_joystick.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/test/testautomation_joystick.c d7fa171fe613d2523ef29dfb391186f521bfb229a76056627f56dd032d1f253a
+testing/sdl-testautomation_audio.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/test/testautomation_audio.c e0d9f41d888cccf6c8538be550e9f233d9b7f598149a72a4d4006295f9f8bcd2
 testing/LibFuzzer.md https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-23.1.3/llvm/docs/LibFuzzer.md 034322cbd47c7b3f09130405c3d27936a73c344eb05cb6553da4d5fead036152
 testing/ShaderTestFramework-README.md https://raw.githubusercontent.com/KStocky/ShaderTestFramework/06ae57f02c5cb9f5d9db2b334978ceeb1078fdf1/README.md 8f67d245f470a6228b7922f9094548dca88a3a51855fb8a14bcc415a3ec6ff97
 # Input-testing sources cited by docs/agents/input-testing.md, pinned 2026-10-27.
-# GitHub files are pinned to the commit that last touched them; SDL files to release-3.4.18.
+# GitHub files are pinned to the commit that last touched them; SDL files to release-3.4.22.
 input-testing/unity-input-system-testing.md https://raw.githubusercontent.com/Unity-Technologies/InputSystem/ee735e63f4972277cfbdc3be5300edc6cbb7c5d5/Packages/com.unity.inputsystem/Documentation~/Testing.md fbfca0c9f771a38a1f2cea8e0d5c7c077a33445a61699fe9f6d2123d2befd9b5
 input-testing/unity-input-system-test-fixtures.md https://raw.githubusercontent.com/Unity-Technologies/InputSystem/ee735e63f4972277cfbdc3be5300edc6cbb7c5d5/Packages/com.unity.inputsystem/Documentation~/set-up-test-fixtures.md 93c839c61d187008fb6a5a7b5f1acaccb5dc9614bf6b644650e058dc0fb6051b
 input-testing/unity-input-system-record.md https://raw.githubusercontent.com/Unity-Technologies/InputSystem/ee735e63f4972277cfbdc3be5300edc6cbb7c5d5/Packages/com.unity.inputsystem/Documentation~/see-record-input-event-flow.md c1b728e8e2cd39c0e641af6337bd6b557c976131df3d0d334e359c6198aa3c0e
@@ -199,5 +198,5 @@ input-testing/apple-IOHIDUserDevice.h https://raw.githubusercontent.com/apple-os
 input-testing/wine-bus_iohid.c https://raw.githubusercontent.com/wine-mirror/wine/f7c945c8c5b324a625b48e9006fabb97f321edeb/dlls/winebus.sys/bus_iohid.c 60e79906d47c44cf08746146e724a3d6041847a3f9943b3fc0fde34ce33b9654
 input-testing/linux-uhid.rst https://raw.githubusercontent.com/torvalds/linux/356006a6cfb750f094b773ad8276c428887e5142/Documentation/hid/uhid.rst d22a45c83bfc15eef592a59aa7a28a844537f365ece0f9714511270b0ef95da2
 input-testing/linux-gadget_hid.rst https://raw.githubusercontent.com/torvalds/linux/ffeb1e9e897b8d36b197275592d121c96d3bdb95/Documentation/usb/gadget_hid.rst bbca229af45701d27b8d160056740057c7de8163e3bf18c5fd041a6a9d3c7695
-sdl3/src/joystick/virtual/SDL_virtualjoystick.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/joystick/virtual/SDL_virtualjoystick.c 47b173ee890352e33e00b1a669d50d5672fa2789340bb8ed5af17a2a7eb8dc8b
-sdl3/src/joystick/linux/SDL_sysjoystick.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.18/src/joystick/linux/SDL_sysjoystick.c 4c787e35305b959a680c19aedc661e90000259d0f6d2a520a169dc6821067178
+sdl3/src/joystick/virtual/SDL_virtualjoystick.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/joystick/virtual/SDL_virtualjoystick.c 47b173ee890352e33e00b1a669d50d5672fa2789340bb8ed5af17a2a7eb8dc8b
+sdl3/src/joystick/linux/SDL_sysjoystick.c https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/joystick/linux/SDL_sysjoystick.c 4c787e35305b959a680c19aedc661e90000259d0f6d2a520a169dc6821067178
