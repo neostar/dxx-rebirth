@@ -1,6 +1,6 @@
 # Audio through SDL3 and SDL3_mixer
 
-What SDL3 3.4.18 and SDL3_mixer 3.2.4 decide per platform backend (CoreAudio, WASAPI,
+What SDL3 3.4.22 and SDL3_mixer 3.2.6 decide per platform backend (CoreAudio, WASAPI,
 PipeWire/PulseAudio/ALSA), what they leave to the game, and what to do. Read the area your ticket
 names; the design section applies to all of them. Research for #72, 2026-10-22.
 
@@ -9,7 +9,8 @@ from the pinned raw files in `tools/dev/reference-docs.txt` (block `# Audio rese
 it first. Quoted text is verbatim (code joined across line breaks is marked `…`); where a claim is
 not quoted, the pinned line range is the cited passage. Game code is cited from the repo root.
 `[Wn]`, every source with its version and date, and the open questions and measurements (M1-M10)
-are in **`docs/agents/sdl-audio-sources.md`**.
+are in **`docs/agents/sdl-audio-sources.md`**. Line numbers here are the current pins' (3.4.22,
+3.2.6); the sources doc quotes 3.4.18 and 3.2.4, as researched.
 
 **Spike facts this builds on** (K5; provenance `~/Developer/dxx-rebirth-spike/notes/T4.md`,
 outside the repo; SDL3 3.4.18, SDL3_mixer 3.2.4 from Homebrew, FluidSynth 2.6.1):
@@ -20,30 +21,45 @@ outside the repo; SDL3 3.4.18, SDL3_mixer 3.2.4 from Homebrew, FluidSynth 2.6.1)
 - The disk driver wrote headerless raw PCM in the device format (that run: F32LE, 2 ch,
   48000 Hz, 1024 frames).
 
-## Versions: keep both pins for now
+## Versions: SDL3 3.4.22, SDL3_mixer 3.2.6, FluidSynth 2.6.4
 
-The pins are the latest releases on 2026-10-22: SDL `release-3.4.18` (2026-10-02) and SDL_mixer
-`release-3.2.4` (2026-06-03) [W1]. Unreleased changes that matter to us [W2, W3]:
+Pinned by #76 and #88 (2026-12-27). Against the unreleased changes the research listed [W2, W3]:
 
-- **SDL_mixer `4aab76ed760c` "mixer: Lock tracks while mixing them."** (2026-06-17, fixes #869;
-  on `release-3.2.x` as `2edc28031a5e`): "there is a lot more state involved with mixing after
-  that--including a user callback--that were running unlocked". At 3.2.4 the mix loop reads track
-  state without the track lock (`sdl3_mixer/src/SDL_mixer.c:581-621`); area 4 gives the rule that
-  makes this safe. **Move the SDL_mixer pin to the first release that carries it** (3.2.6 or
-  later; 3.2.5 is the development version).
-- **SDL `e72b27af4141`** (`release-3.4.x`, 2026-10-07; wiki sync `f07211bfcebc`) adds to the
-  `SDL_LockAudioStream` doc: "when the stream's callback runs, SDL is holding both an internal
-  mutex for the audio device and the stream's lock, in that order" and warns of deadlock. It
-  documents 3.4.18 behaviour; area 4 applies it.
-- **SDL `c4cfa42f2348`** (`main`, 2026-10-13) "Fixed an audio crash when the device format changes
-  at runtime": "potential crash if the format changes from F32 to non-F32 without the work size
-  growing, leaving mix_buffer NULL". 3.4.18 reallocates `mix_buffer` only when the work buffer
-  grows (`sdl3/src/audio/SDL_audio.c:2549-2572`). It needs the device to change from float to an
-  integer format at runtime; whether that happens on our platforms is unknown. **Move the SDL pin
-  to the first 3.4.x release that carries it.**
-- No action (`main` only): SDL `36fed09edb7b` "audio: Don't force minimum device spec." (fix
-  `ab5541ec5d43`), `0ccb0bf6269a` adds `SDL_GetAudioDeviceProperties()`; SDL_mixer TiMidity
-  SoundFont support (`359465af9ece` and follow-ups) and "cmake: support vendored fluidsynth".
+- **In the pins:** SDL_mixer `4aab76ed760c` "mixer: Lock tracks while mixing them." (as
+  `2edc28031a5e`; area 4), and SDL `e72b27af4141`, the `SDL_LockAudioStream` doc: "when the
+  stream's callback runs, SDL is holding both an internal mutex for the audio device and the
+  stream's lock, in that order" (area 4).
+- **Patched onto our pin: `c4cfa42f2348`** (`main`, 2026-10-13) "Fixed an audio crash when the
+  device format changes at runtime": "potential crash if the format changes from F32 to non-F32
+  without the work size growing, leaving mix_buffer NULL". 3.4.22 does not carry it;
+  `toolchain.pins` applies it (`patches/sdl3-c4cfa42f2348.patch`) until a release does. Of the
+  desktop drivers only WASAPI and JACK call `SDL_AudioDeviceFormatChanged*` for a device that is
+  running, and JACK stays F32, so **the exposure is Windows**; CoreAudio, PulseAudio, PipeWire and
+  ALSA set the format when the device opens. Line numbers here are the released file's
+  (`sdl3/src/audio/SDL_audio.c`), which the patch shifts in the source we build.
+- **New in 3.4.22:** opening a device may run a backend's `PostOpenDevice` step after the open;
+  only the JACK backend has one.
+- **Still `main` only:** SDL `36fed09edb7b` "audio: Don't force minimum device spec." (fix
+  `ab5541ec5d43`). Not rechecked: SDL `0ccb0bf6269a` (`SDL_GetAudioDeviceProperties()`), SDL_mixer
+  TiMidity SoundFont support (`359465af9ece`) and "cmake: support vendored fluidsynth".
+- **FluidSynth 2.6.4** carries the fix for CVE-2026-111123 (2.6.3; `fluidsynth_test.sh`).
+  SDL_mixer's FluidSynth decoder is byte-identical in 3.2.4 and 3.2.6.
+
+**FluidSynth 2.6.1 to 2.6.4 changes what MIDI playback does:**
+
+- The player merges the due events of all tracks by tick (`5f606c30`); before, it drained one
+  track, then the next.
+- A backward seek resets every track (same commit), and SDL_mixer loops a song by
+  `fluid_player_seek(player, 0)` (`decoder_fluidsynth.c:409`).
+- A zero Set Tempo fails the load (`b22ff26a`).
+- The voice DSP and mixer were reworked (`7ac8e2bf`, `f51e95ff`, `99c523b1`).
+
+**Measured** (#88, 2026-12-27): one synthetic format-1 song (five tracks with drums, sustain and
+pitch bend), SDL_mixer's synth settings, FluidSynth's `VintageDreamsWaves-v2.sf2`, two 30 s passes
+with `fluid_player_seek(0)` between. 2.6.4 against 2.6.1: peak within 0.01 dB, integrated loudness
+and RMS equal in both passes; the sample difference is 36 dB below the signal (RMS). Not measured:
+the game's songs and SoundFonts, and listening. `clip-check.sh`'s captures hold no MIDI (the demo
+runs with `-nomusic` or CD files).
 
 ## 1. Latency and buffer size
 
@@ -57,12 +73,12 @@ requested. Many platforms won't honor this request at all, or might adjust it."
 |---|---|---|
 | CoreAudio (macOS) | AudioQueue (`SDL_coreaudio.m:728`): "we use THREE audio buffers by default" of `sample_frames` each (`:821-825`), more if one buffer is under 15 ms (`:813`, `:826-828`): about 64 ms queued at 1024@48k | Yes, directly |
 | WASAPI | Shared mode only (`SDL_wasapi.c:686`). "IAudioClient3_InitializeSharedAudioStream only accepts the integral multiple of fundamental_period_in_frames" (`:814`), clamped to the engine's min..max (`:816`); else the device period (`:848-854`) | Within the driver's range: default 10 ms, smaller only with drivers that declare it [W4] |
-| PipeWire | `PW_KEY_NODE_LATENCY, "%u/%i", device->sample_frames, device->spec.freq` (`SDL_pipewire.c:1192`), at least 32 frames (`:36`, `:1154-1155`); graph quantum default 1024, min 32, max 2048 (`pipewire/src/daemon/pipewire.conf.in:46-48`) | As a request; the graph decides [W5] |
+| PipeWire | `PW_KEY_NODE_LATENCY, "%u/%i", device->sample_frames, device->spec.freq` (`SDL_pipewire.c:1196`), at least 32 frames (`:36`, `:1158-1159`); graph quantum default 1024, min 32, max 2048 (`pipewire/src/daemon/pipewire.conf.in:46-48`) | As a request; the graph decides [W5] |
 | PulseAudio | `paattr.tlength = device->buffer_size;` with `PA_STREAM_ADJUST_LATENCY` (`SDL_pulseaudio.c:749-753`) | Yes, as a target [W6] |
-| ALSA | `ctx->persize = ctx->device->sample_frames;` and "we target a double buffer" (`SDL_alsa_audio.c:1021`, `:1027`) | Near |
+| ALSA | `ctx->persize = ctx->device->sample_frames;` and "we target a double buffer" (`SDL_alsa_audio.c:1024`, `:1030`) | Near |
 
 WASAPI's thread runs at MMCSS "Pro Audio" (`SDL_wasapi.c:933-936`); PipeWire's callback is off
-the realtime thread (`SDL_pipewire.c:1084-1090`).
+the realtime thread (`SDL_pipewire.c:1088-1094`).
 
 **Left to us.** Whether to set the hint. The SDL2 build used 1024 frames on the Mac and 2048
 elsewhere, at 44.1 kHz (`similar/arch/sdl/digi_mixer.cpp:301-305`), so SDL3's default is equal or
@@ -76,12 +92,12 @@ environment variable still wins (area 8). Informs #45.
 ## 2. Format, rate and resampling
 
 **SDL does.** Opens the device at the requested spec raised to at least S16, stereo, 44100 Hz
-(`SDL_audio.c:1836-1842`, `SDL_sysaudio.h:41-43`): "These are just requests! The backend may
-change any of these values during OpenDevice method!" (`SDL_audio.c:1834`). With no spec it uses
+(`SDL_audio.c:1848-1854`, `SDL_sysaudio.h:41-43`): "These are just requests! The backend may
+change any of these values during OpenDevice method!" (`SDL_audio.c:1846`). With no spec it uses
 the device's own format: CoreAudio's nominal rate (`SDL_coreaudio.m:161`), WASAPI's mix format
 (`sdl3/src/core/windows/SDL_immdevice.c:162-165`). "SDL's resampler uses a "bandlimited
 interpolation" algorithm" (`SDL_audioresample.c:27`), 6 zero crossings with SIMD (`:34`).
-SDL3_mixer: "on our end, we always work in float32 format." (`sdl3_mixer/src/SDL_mixer.c:783`);
+SDL3_mixer: "on our end, we always work in float32 format." (`sdl3_mixer/src/SDL_mixer.c:787`);
 "specifying a NULL spec is a reasonable choice" (`sdl3_mixer/SDL_mixer.h:388`).
 
 **Platform catch.** On WASAPI a requested rate other than the mix rate goes to Windows: "favor
@@ -102,14 +118,14 @@ SDL3. Informs #45, #46, #47.
 ## 3. Device change and hot-plug
 
 **SDL does.** A device opened as the default follows it: "migrate any logical devices that were
-opened as a default to the new physical device" (`SDL_audio.c:2418`), parked on a zombie device
+opened as a default to the new physical device" (`SDL_audio.c:2442`), parked on a zombie device
 until then (`:784`). Every desktop backend except ALSA reports default changes: CoreAudio
 (`SDL_coreaudio.m:255`), WASAPI with role `eConsole` (`SDL_immdevice.c:36`, `:243`), PipeWire
-`default.audio.sink` (`SDL_pipewire.c:624`, `:637`), PulseAudio (`SDL_pulseaudio.c:885-890`).
+`default.audio.sink` (`SDL_pipewire.c:628`, `:641`), PulseAudio (`SDL_pulseaudio.c:885-890`).
 WASAPI re-activates a lost device (`SDL_wasapi.c:494-506`). On
 `SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED` SDL3_mixer reformats its output and tracks
 (`SDL_mixer.c:189-219`). PulseAudio and PipeWire let users move the stream
-(`SDL_pulseaudio.c:775-779`, `SDL_pipewire.c:1196-1199`). CoreAudio's three buffers help
+(`SDL_pulseaudio.c:775-779`, `SDL_pipewire.c:1200-1203`). CoreAudio's three buffers help
 "Bluetooth headsets when recording and playing at the same time" (`SDL_coreaudio.m:823`).
 
 **Left to us.** State that copies the device format: ADLMIDI is created at `Mix_QuerySpec`'s rate
@@ -124,20 +140,20 @@ Informs #45, #46, #47.
 ## 4. Threads, locks and #45's command queue
 
 **SDL does.** The device thread takes the device lock, `SDL_LockMutex(device->lock);`
-(`SDL_audio.c:1188`), then reads each bound stream with `SDL_GetAudioStreamDataAdjustGain`
-(`:1220`), which takes that stream's lock and runs its get-callback. Stream calls take only the
+(`SDL_audio.c:1196`), then reads each bound stream with `SDL_GetAudioStreamDataAdjustGain`
+(`:1228`), which takes that stream's lock and runs its get-callback. Stream calls take only the
 stream lock, `SDL_LockMutex(stream->lock);` (`sdl3/src/audio/SDL_audiocvt.c:600`, `:1461`). So
 the order is device, then stream, which `e72b27af4141` (Versions) documents; calling "into
 something that wants to obtain the device lock" while holding a stream lock can deadlock.
 
-**SDL_mixer 3.2.4 does.** Its locks are stream locks:
+**SDL_mixer 3.2.6 does.** Its locks are stream locks:
 - **Mixer lock**: `SDL_LockAudioStream(mixer->output_stream);` (`SDL_mixer.c:108`), the
-  device-bound output stream; `MIX_LockMixer` takes it (`:943-946`). The mix is that stream's
-  get-callback (`:811`), so the mixer lock is held for the whole mix, inside the device lock.
+  device-bound output stream; `MIX_LockMixer` takes it (`:947-950`). The mix is that stream's
+  get-callback (`:815`), so the mixer lock is held for the whole mix, inside the device lock.
 - **Track lock**: `SDL_LockAudioStream(track->output_stream);` (`:120`). Track calls take only
-  this one, e.g. `MIX_TrackPlaying` (`:2607`) and `MIX_SetTrackStereo` (`:2803`).
-- The mix loop reads each track's gains and spatialisation without the track lock (`:581-621`),
-  which `4aab76ed760c` fixes. So at 3.2.4 a track call from the game thread races the mix.
+  this one, e.g. `MIX_TrackPlaying` (`:2617`) and `MIX_SetTrackStereo` (`:2813`).
+- The mix loop holds each track's lock while it reads and mixes it (`:582-621`, since
+  `4aab76ed760c`); up to 3.2.4 a track call from the game thread raced the mix.
 
 Order inside SDL_mixer: device, mixer, track. One path goes the other way: a fire-and-forget track
 (`MIX_PlayAudio`) stopping under its track lock calls `LockMixer(mixer);` (`SDL_mixer.c:236`). A
@@ -147,11 +163,13 @@ thread that stopped the track.
 **Device-lock check.** The calls #45 needs (`MIX_PlayTrack`, `MIX_StopTrack`,
 `MIX_SetTrackStereo`, `MIX_SetTrackGain`, `MIX_SetTagGain`, `MIX_TrackPlaying`,
 `MIX_SetTrackLoops`, `MIX_SetTrackAudio`) and those #46 adds (`MIX_PauseTrack`,
-`MIX_ResumeTrack`, `MIX_TrackPaused`, which take the track lock only, `SDL_mixer.c:2483-2499`,
-`:2543-2559`, `:2614-2623`) make no device-level SDL call: in `SDL_mixer.c` those
-appear only in mixer create/destroy and the format watcher (`:809`, `:863-869`, `:903-906`), and
-track streams are never bound to a device. Open: `MIX_SetTrackAudio` may create a stream
-(`SDL_CreateAudioStream`, `:1610`), whose registration lock was not traced.
+`MIX_ResumeTrack`, `MIX_TrackPaused`, which take the track lock only, `SDL_mixer.c:2493-2509`,
+`:2553-2569`, `:2624-2633`) make no device-level SDL call: in `SDL_mixer.c` those
+appear only in mixer create/destroy and the format watcher (`:813`, `:867-873`, `:907-910`), and
+track streams are never bound to a device. `MIX_SetTrackAudio` may create a stream
+(`SDL_CreateAudioStream`, `:1614`) under the track lock; registering it takes only
+`current_audio.subsystem_rwlock` (`sdl3/src/audio/SDL_audio.c:185-200`), and SDL releases that lock
+before it takes a device lock (`:436-452`), so the order is track, then registry.
 
 **Today's race.** `Mix_ChannelFinished(digi_mixer_free_channel)` clears bits of `channels` on the
 audio thread (`similar/arch/sdl/digi_mixer.cpp:357-361`, `:388`) while the game thread reads and
@@ -161,15 +179,13 @@ sets them.
 1. Every track change happens in one per-frame batch: `MIX_LockMixer`, apply the frame's
    commands, `MIX_UnlockMixer`, from `digi_sync_sounds()` (`similar/main/digiobj.cpp:588`) and
    each `event_process()` pass; `stop_all` commits at once, as `Mix_HaltChannel` stops. The
-   held mixer lock keeps the mix out, which 3.2.4 needs; keep this rule until a release carries
-   `4aab76ed760c`, and keep the batch after that so a frame's starts land on one sample frame.
+   held mixer lock keeps the mix out, so a frame's starts land on one sample frame.
 2. Inside the batch only the calls listed above: no `MIX_PlayAudio`, no track create/destroy, no
-   device or mixer-level calls. Set `MIX_SetTrackAudio` outside the batch until the open point
-   above is traced.
+   device or mixer-level calls. The game calls `MIX_SetTrackAudio` outside the batch.
 3. No game callback on the mixing thread for effects: the game polls `MIX_TrackPlaying`. ADLMIDI's
    stream get-callback owns its player; control reaches it through an SPSC queue.
 4. The TSan test uses `MIX_CreateMixer` and `MIX_Generate` on a second thread. `MIX_Generate`
-   pulls the unbound output stream with `SDL_GetAudioStreamData` (`SDL_mixer.c:644-659`) and never
+   pulls the unbound output stream with `SDL_GetAudioStreamData` (`SDL_mixer.c:648-663`) and never
    takes a device lock, so it finds game-versus-mix races but cannot show a device-lock
    inversion; rule 2 is what prevents those.
    TSan sees only races between instrumented code: SDL and SDL3_mixer are not instrumented, so a
@@ -206,12 +222,13 @@ volume by `MIX_SetTagGain`; briefing ducking by the music track's gain. On a sur
 effects stay on front left/right (M8). Informs #45.
 
 **Level (#46).** SDL3 effects and music play at SDL2's level: no master gain, no offset in the
-gain kernel (on the 10 ms windows where neither build clips, SDL3 / SDL2 RMS is 0.995). SDL2
+gain kernel (on the 10 ms windows where neither build clips, SDL3 / SDL2 RMS is 0.995, measured at
+3.4.18, 3.2.4 and FluidSynth 2.6.1 and not repeated). SDL2
 clamps after each add, through sdl2-compat in SDL3's `SDL_MixAudio` (`SDL_mixer.c:137-160` in
-SDL 3.4.18, the F32 case `:235-257`). SDL3_mixer adds `MIX_SetTrackStereo` tracks in float with
-no clamp (`MixForcedStereoFloat32Audio`, `sdl3_mixer/src/SDL_mixer.c:506-526`, called at `:608`),
+SDL 3.4.22, the F32 case `:235-257`). SDL3_mixer adds `MIX_SetTrackStereo` tracks in float with
+no clamp (`MixForcedStereoFloat32Audio`, `sdl3_mixer/src/SDL_mixer.c:506-526`, called at `:609`),
 and the sum is clamped once on its way to S16. So the sample counts differ, but the share of
-audio past full scale is about 15 % on both builds on the D2 autodemo (#103). The fix, for
+audio past full scale is about 15 % on both builds on the D2 autodemo (#103, the old pins). The fix, for
 every build, is #104: fixed effects and music gains with the original's rules at 64 voices.
 **R12 comparisons against SDL2 apply no offset.**
 
@@ -253,7 +270,7 @@ SDL2_mixer also reached 1.0 at full music volume: "Make 1.0 the maximum gain val
 (`SDL_mixer_internal.h:229-231`): the SoundFont IOStream and path, and
 `MIX_PROP_DECODER_FLUIDSYNTH_PROPS_NUMBER` (`"SDL_mixer.decoder.fluidsynth.props"`), a properties
 ID whose entries become FluidSynth settings (`decoder_fluidsynth.c:191`, `:303`). That reaches the
-look-ahead limiter of FluidSynth 2.6.1 (`fluidsettings.xml:164-168`; it needs Signalsmith, which
+look-ahead limiter of FluidSynth (`fluidsettings.xml:164-168`; it needs Signalsmith, which
 `toolchain.pins` builds).
 
 **Left to us.** ADLMIDI: "Mix_HookMusic => MIX_SetTrackAudioStream and set a get-callback on that
@@ -288,11 +305,11 @@ device buffer (area 1): measure (M9) before adding drift correction. Informs #47
 ## 8. Silent, headless and test runs
 
 **SDL does.** SDL3 falls back to the SDL2 variable: `result = SDL_getenv("SDL_AUDIODRIVER");`
-(`sdl3/src/SDL_hints.c:99`). A named driver is the only one tried (`SDL_audio.c:982-1030`);
+(`sdl3/src/SDL_hints.c:99`). A named driver is the only one tried (`SDL_audio.c:990-1038`);
 `dummy` and `disk` are demand-only: `if (bootstrap[i]->demand_only) {` … `continue;`
-(`:1035-1036`; flags at `SDL_dummyaudio.c:131`, `SDL_diskaudio.c:180`). "Environment variables
-are considered to have override priority." (`sdl3/SDL_hints.h:4854`). `MIX_CreateMixerDevice`
-initialises audio itself (`SDL_mixer.c:859`). The disk driver writes raw PCM to
+(`:1043-1044`; flags at `SDL_dummyaudio.c:131`, `SDL_diskaudio.c:180`). "Environment variables
+are considered to have override priority." (`sdl3/SDL_hints.h:4867`). `MIX_CreateMixerDevice`
+initialises audio itself (`SDL_mixer.c:863`). The disk driver writes raw PCM to
 `SDL_AUDIO_DISK_OUTPUT_FILE`, default `"sdlaudio.raw"` (`SDL_diskaudio.c:30`); with no requested
 spec it opens S16, stereo, 44100 Hz (`SDL_audio.c:702-711`).
 
@@ -319,20 +336,21 @@ Informs #66, #45, #46, #47.
 build is inert on every other. The game runs on macOS (CoreAudio) and in the Linux container
 (dummy driver, `PIPEWIRE`/`PULSEAUDIO`/`ALSA` absent), so a wrong default for WASAPI, PipeWire,
 PulseAudio, ALSA or a non-Homebrew decoder set shows only on GitHub's Windows runner or on a
-player's machine. `R/` = `docs/reference/`. The complete set at 3.4.18 / 3.2.4, drawn from
+player's machine. `R/` = `docs/reference/`. The complete set, drawn at 3.4.18 / 3.2.4 and re-checked at 3.4.22 / 3.2.6 (the public headers' one
+new hint is a PS2 one, and they add no property), drawn from
 `R/sdl3/SDL_hints.h` (every audio hint, `:260-589`, plus the Android pair `:118`, `:145`),
 the driver sources where a hint's reader lives, and the SDL3_mixer headers and decoder sources:
 
 | Hint or behaviour (R/ line) | Scope | Default | The game sets | Owner |
 |---|---|---|---|---|
-| Driver order (`R/sdl3/src/audio/SDL_audio.c:28-99`, `:982`, `:1035-1036`) | Linux: PipeWire preferred, PulseAudio, PipeWire, ALSA; Windows: WASAPI (`DSOUND` is listed behind `#ifdef`, source not pinned); macOS: CoreAudio; `disk`, `dummy` demand-only | first driver that initialises; with none: "No available audio device" (`:1061`) | nothing; area 8's environment variable on CI | #66 |
-| Open with no device (`R/sdl3/src/audio/SDL_audio.c:509`, `:1904-1912`) | all; hit on a Windows runner with no sound device (inference: not run) | "No default audio device available" | the audio module treats a failed open as "run silent" and logs it; CI Windows sets `SDL_AUDIODRIVER=dummy` in the workflow, not in the game (area 8) | #45, #66 |
-| `SDL_HINT_AUDIO_DEVICE_STREAM_ROLE` (`R/sdl3/SDL_hints.h:444`; WASAPI branch `#if 0`, `R/sdl3/src/audio/wasapi/SDL_wasapi.c:765-783`; PipeWire `R/sdl3/src/audio/pipewire/SDL_pipewire.c:1130-1136`) | PipeWire (and Android AAudio); WASAPI ignores it | "Game" on PipeWire | default | #45 |
-| `SDL_HINT_AUDIO_DEVICE_STREAM_NAME` (`R/sdl3/SDL_hints.h:399`; `SDL_pulseaudio.c:757-765`; `SDL_pipewire.c:1118-1128`) | PulseAudio, PipeWire | PulseAudio: "Audio Stream", ignoring app metadata; PipeWire: app metadata name, then identifier, then "SDL Audio Stream" | `SDL_SetAppMetadata` with the game's name before audio init; PulseAudio then still shows "Audio Stream", accepted | #45 |
-| `SDL_HINT_AUDIO_DEVICE_APP_ICON_NAME` (`R/sdl3/SDL_hints.h:350`; `SDL_pipewire.c:1110-1113`) | PulseAudio, PipeWire | "applications-games" | default | #45 |
+| Driver order (`R/sdl3/src/audio/SDL_audio.c:28-99`, `:990`, `:1043-1044`) | Linux: PipeWire preferred, PulseAudio, PipeWire, ALSA; Windows: WASAPI (`DSOUND` is listed behind `#ifdef`, source not pinned); macOS: CoreAudio; `disk`, `dummy` demand-only | first driver that initialises; with none: "No available audio device" (`:1069`) | nothing; area 8's environment variable on CI | #66 |
+| Open with no device (`R/sdl3/src/audio/SDL_audio.c:509`, `:1918-1927`) | all; hit on a Windows runner with no sound device (inference: not run) | "No default audio device available" | the audio module treats a failed open as "run silent" and logs it; CI Windows sets `SDL_AUDIODRIVER=dummy` in the workflow, not in the game (area 8) | #45, #66 |
+| `SDL_HINT_AUDIO_DEVICE_STREAM_ROLE` (`R/sdl3/SDL_hints.h:444`; WASAPI branch `#if 0`, `R/sdl3/src/audio/wasapi/SDL_wasapi.c:765-783`; PipeWire `R/sdl3/src/audio/pipewire/SDL_pipewire.c:1134-1140`) | PipeWire (and Android AAudio); WASAPI ignores it | "Game" on PipeWire | default | #45 |
+| `SDL_HINT_AUDIO_DEVICE_STREAM_NAME` (`R/sdl3/SDL_hints.h:399`; `SDL_pulseaudio.c:757-765`; `SDL_pipewire.c:1122-1132`) | PulseAudio, PipeWire | PulseAudio: "Audio Stream", ignoring app metadata; PipeWire: app metadata name, then identifier, then "SDL Audio Stream" | `SDL_SetAppMetadata` with the game's name before audio init; PulseAudio then still shows "Audio Stream", accepted | #45 |
+| `SDL_HINT_AUDIO_DEVICE_APP_ICON_NAME` (`R/sdl3/SDL_hints.h:350`; `SDL_pipewire.c:1114-1117`) | PulseAudio, PipeWire | "applications-games" | default | #45 |
 | `SDL_HINT_AUDIO_DEVICE_RAW_STREAM` (`R/sdl3/SDL_hints.h:464`; `SDL_wasapi.c:785-787`) | WASAPI, Windows 8.1+ | "0": the OS may process (recording-oriented) | default | none |
 | `SDL_HINT_AUDIO_CATEGORY` (`R/sdl3/SDL_hints.h:314`; `R/sdl3/src/audio/coreaudio/SDL_coreaudio.m:421`) | iOS code only | no-op on macOS (Superseded table) | not set | none |
-| `SDL_HINT_AUDIO_ALSA_DEFAULT_DEVICE`, `..._PLAYBACK_DEVICE`, `..._RECORDING_DEVICE` (`R/sdl3/SDL_hints.h:260`, `:278`, `:296`; `R/sdl3/src/audio/alsa/SDL_alsa_audio.c:346-351`) | ALSA | PCM named "default" | not set: a hint set in code would override the user's ALSA choice; the hint names remain the user's environment variables | none |
+| `SDL_HINT_AUDIO_ALSA_DEFAULT_DEVICE`, `..._PLAYBACK_DEVICE`, `..._RECORDING_DEVICE` (`R/sdl3/SDL_hints.h:260`, `:278`, `:296`; `R/sdl3/src/audio/alsa/SDL_alsa_audio.c:347-352`) | ALSA | PCM named "default" | not set: a hint set in code would override the user's ALSA choice; the hint names remain the user's environment variables | none |
 | `SDL_HINT_AUDIO_INCLUDE_MONITORS` (`R/sdl3/SDL_hints.h:589`; `SDL_pulseaudio.c:1088`; `SDL_wasapi.c:1007`) | PulseAudio; header says "only" PulseAudio but WASAPI reads it too, as "recording on playback devices" | false | default: the game opens the default playback device, never a list | none |
 | `SDL_HINT_AUDIO_DISK_OUTPUT_FILE`, `SDL_HINT_AUDIO_DISK_INPUT_FILE` (`R/sdl3/SDL_hints.h:475`, `:486`; `SDL_diskaudio.c:30`) | disk driver | "sdlaudio.raw" / "sdlaudio-in.raw", relative to the working directory | R12 capture runs set an absolute output path per run; two runs in one directory overwrite each other | #66 |
 | `SDL_HINT_AUDIO_DISK_TIMESCALE`, `SDL_HINT_AUDIO_DUMMY_TIMESCALE` (`R/sdl3/SDL_hints.h:499`, `:526`) | disk, dummy | "1.0" | area 8 | #66 |
@@ -356,13 +374,13 @@ any new platform-scoped item here.
 
 | Advice | Status | Applies to us? |
 |---|---|---|
-| `SDL_HINT_AUDIO_DEVICE_STREAM_ROLE` maps to WASAPI categories (`SDL_hints.h:421`) | WASAPI code is `#if 0`: "Setting AudioCategory_GameChat breaks audio on several devices" (`SDL_wasapi.c:765-783`) | No effect on Windows; PipeWire defaults to "Game" (`SDL_pipewire.c:1130-1136`) |
+| `SDL_HINT_AUDIO_DEVICE_STREAM_ROLE` maps to WASAPI categories (`SDL_hints.h:421`) | WASAPI code is `#if 0`: "Setting AudioCategory_GameChat breaks audio on several devices" (`SDL_wasapi.c:765-783`) | No effect on Windows; PipeWire defaults to "Game" (`SDL_pipewire.c:1134-1140`) |
 | `SDL_HINT_AUDIO_CATEGORY` "on iOS and macOS" (`SDL_hints.h:299`) | AVAudioSession code is iOS-only (`SDL_coreaudio.m:312`); Apple lists no macOS [W8] | No-op on macOS |
 | SDL2 `SDL_AudioSpec.samples`, `SDL_LockAudio`, `SDL_OpenAudio` | Removed (`README-migration.md:205`, `:217`) | Upstream SDL2 code only |
 | `SDL_SOUNDFONTS` / `Mix_SetSoundFonts` | Removed; per-load property (`sdl3_mixer/README-migration.md:404`) | #46 |
 | Microsoft: Real-Time Work Queues instead of own threads [W4] | SDL keeps its own MMCSS "Pro Audio" thread | SDL's choice |
-| FluidSynth web settings page [W9] | Shows 2.5.4, older than the 2.6.1 pin | Use `fluidsettings.xml` at the pin |
-| PulseAudio doxygen [W6] | Shows 16.0; 17.x not checked | Low risk: SDL prefers PipeWire ≥ 1.0 (`SDL_pipewire.c:1338`) |
+| FluidSynth web settings page [W9] | Shows 2.5.4, older than the pin | Use `fluidsettings.xml` at the pin |
+| PulseAudio doxygen [W6] | Shows 16.0; 17.x not checked | Low risk: SDL prefers PipeWire ≥ 1.0 (`SDL_pipewire.c:1342`) |
 
 ## Design: one deep audio module
 

@@ -1,7 +1,8 @@
 # SDL3 input: what SDL decides and what we decide
 
 Research for #73, read before #42 (keyboard), #43 (mouse and wheel) and #44 (joystick and
-gamepad). Pin: SDL3 3.4.18 (`tools/dev/toolchain.pins`). Claims cite `[Sn file:line]`; the
+gamepad). Pin: SDL3 3.4.22 (`tools/dev/toolchain.pins`), researched at 3.4.18: line numbers are
+3.4.22's, the sources doc quotes 3.4.18. Claims cite `[Sn file:line]`; the
 sources, their dates and pins, and the open questions are in `sdl-input-sources.md` beside this
 file. Window, HiDPI and SDL version evidence live in `sdl-window.md`; this doc keeps only their
 input consequences. Read the summary, then only the area of your ticket.
@@ -10,7 +11,7 @@ input consequences. Read the summary, then only the area of your ticket.
 
 | Area | Recommendation | Ticket |
 |---|---|---|
-| Version | Keep 3.4.18; the next 3.4.x patch carries the macOS 26 mouse-rate fix | #43 |
+| Version | 3.4.22, which carries the macOS 26 mouse-rate fix | #43 |
 | Key mapping | Keycodes → game key table; `event.key.key` matches SDL2's `keysym.sym` | #42 |
 | Text input | `SDL_StartTextInput(window)` only while a text field is open | #42 |
 | Meta / Cmd | Map LCMD/RCMD to `SDLK_LGUI`/`SDLK_RGUI`; SDL3's `SDLK_LMETA` differs | #42 ADR |
@@ -27,20 +28,19 @@ input consequences. Read the summary, then only the area of your ticket.
 
 ## Version and the SDL2 baselines
 
-SDL3: 3.4.18 is the latest release; `sdl-window.md` ("SDL version") holds the evidence and the
-pin recommendation. The input consequence: commit `6c2bedd5cb` on `release-3.4.x`, after
-3.4.18, opts out of macOS 26's UpdateCycle [S3 SDL_cocoaevents.m:108-110]. Per its commit
-message, for apps built with the macOS 26 SDK "This effectively restricts input polling rate to
-VBlank cadence" [S3]. #43 measures the mouse event rate before and after (sources doc). Two more
-3.4.x commits after 3.4.18 add or fix controllers: `e11a858318` (8BitDo Ultimate 2C Wireless via
-HIDAPI) and `c26b9859f6` (a crash looking for "NES Controller") [S2].
+SDL3: the pin is 3.4.22; `sdl-window.md` ("SDL version") holds the evidence. The input
+consequence: it opts out of macOS 26's UpdateCycle (`6c2bedd5cb`) [S3 SDL_cocoaevents.m:108-110].
+Per that commit message, for apps built with the macOS 26 SDK "This effectively restricts input
+polling rate to VBlank cadence" [S3]. #43 measures the mouse event rate (sources doc). It also
+carries `e11a858318` (8BitDo Ultimate 2C Wireless via HIDAPI) and `c26b9859f6` (a crash looking
+for "NES Controller") [S2].
 
 SDL2 baselines (`toolchain.pins`):
 
 - **macOS: the "SDL2" build runs on SDL3.** Homebrew's `sdl2` is an alias of `sdl2-compat`
   [S45 Aliases/sdl2], "SDL2 compatibility layer that uses SDL3 behind the scenes" [S45
   sdl2-compat.rb:2]; its README: "it uses SDL3 behind the scenes" [S46 README.md:10-11]. The
-  Mac pin 2.32.74 is an sdl2-compat version; the formula `depends_on "sdl3"` [S45
+  Mac pin 2.32.76 is an sdl2-compat version; the formula `depends_on "sdl3"` [S45
   sdl2-compat.rb:18]. So on the Mac every "same result as SDL2" comparison (R12 below, the
   measurements in the sources doc) compares SDL3 with SDL3, and the UpdateCycle cap may already
   hit today's Mac build. Its gamepad header keeps SDL2's 21 buttons
@@ -114,7 +114,7 @@ A fix to offer upstream as its own commit.
 **What SDL3 does.** "Text input is no longer automatically enabled when initializing video";
 starting it "may shown an input method editor (IME) and cause key up/down events to be skipped,
 so should only be enabled when the application wants text input" [S5:1014]. It is per window:
-`SDL_StartTextInput(SDL_Window *)` [S5:1016; S9 SDL_keyboard.h:354-378].
+`SDL_StartTextInput(SDL_Window *)` [S5:1016; S9 SDL_keyboard.h:361-385].
 
 **Recommendation.** Keep key events as the source of game commands. For pilot names, chat and
 savegame names, start text input on the main window when the field opens, stop it when it
@@ -125,11 +125,17 @@ does not.
 ## Modifiers and the macOS Cmd key (#42, meta-key ADR)
 
 **What SDL3 does.** Cmd is `SDL_SCANCODE_LGUI`/`RGUI` [S8 SDL_scancode.h:341], named "Left
-Command" on macOS [S10b SDL_cocoakeyboard.m:409-411]. `SDLK_LGUI` is `0x400000e3u`;
+Command" on macOS [S10b SDL_cocoakeyboard.m:422-424]. `SDLK_LGUI` is `0x400000e3u`;
 `SDLK_LMETA` is a separate "Extended key Left Meta", `0x20000004u` [S11 SDL_keycode.h:275, 317].
 SDL's Cocoa backend installs the app menu with key equivalents Cmd-H, Cmd-Q (terminate), Cmd-W,
-Cmd-M and Ctrl-Cmd-F [S10 SDL_cocoaevents.m:418-505]. `SDL_HINT_MAC_OPTION_AS_ALT` only affects
+Cmd-M and Ctrl-Cmd-F [S10 SDL_cocoaevents.m:429-516]. `SDL_HINT_MAC_OPTION_AS_ALT` only affects
 IME text [S7:2690-2701].
+
+**Focus gain.** SDL's Cocoa window sends a key press for each modifier already held when it gains
+focus (`src/video/cocoa/SDL_cocoawindow.m:1370`, `SDL_cocoakeyboard.m:296-301`; new in 3.4.22), and
+the release when the player lets go; focus loss releases every key. So a Cmd, Ctrl, Option or
+Shift still held after Cmd-Tab arrives as a fresh press: a binding on it acts, a title or briefing
+screen advances, and a binding that is waiting for a key takes it.
 
 **The trap.** `key.cpp:273-278` defines `SDLK_LMETA` as `SDLK_UNKNOWN` for SDL2 only. On SDL3
 the table compiles against SDL3's own `SDLK_LMETA`, so LCMD/RCMD silently map to keys a Mac
@@ -146,9 +152,9 @@ action (ADR 7), so a binding on them fires beside the action. Whether Cmd-Q in p
 scaling" [S5:377; S4:453-465]. `SDL_SetRelativeMouseMode` is replaced by
 `SDL_SetWindowRelativeMouseMode(window, enabled)` [S5:1180; S12 SDL_mouse.h:450-476], and
 `SDL_SetWindowGrab` by `SDL_SetWindowMouseGrab` (+ `SDL_SetWindowKeyboardGrab`, which replaces
-`SDL_HINT_GRAB_KEYBOARD`) [S5:828, 2222]. In relative mode SDL applies the system
+`SDL_HINT_GRAB_KEYBOARD`) [S5:828, 2223]. In relative mode SDL applies the system
 acceleration curve only if `SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE` is set ("0": "Relative mouse
-motion will be unscaled. (default)") [S7:2920-2934; S13 SDL_mouse.c:731-746].
+motion will be unscaled. (default)") [S7:2920-2934; S13 SDL_mouse.c:756-771].
 `SDL_SetRelativeMouseTransform` (3.4.0) replaces both scale hints with a callback that "may be a
 thread separate from the main event loop that is run at realtime priority" [S12:190-211, 448].
 
@@ -163,9 +169,9 @@ Per platform, relative mode with the default hints (S14 `SDL_windowsrawinput.c`,
 | macOS | `NSEvent deltaX/deltaY`, cursor disassociated | S18:361-389, 603-614 |
 
 On Windows relative mode is raw input (`WIN_SetRelativeMouseMode` calls `WIN_SetRawMouseEnabled`
-[S15 SDL_windowsmouse.c:693-696]), and the system curve comes only from `WIN_ApplySystemScale`,
-which SDL registers as the platform's `ApplySystemScale` [S15:737, 840] and calls only under the
-hint [S13:736-739]; unscaled deltas by default are our inference from that code path. X11 picks
+[S15 SDL_windowsmouse.c:699-702]), and the system curve comes only from `WIN_ApplySystemScale`,
+which SDL registers as the platform's `ApplySystemScale` [S15:743, 846] and calls only under the
+hint [S13:761-764]; unscaled deltas by default are our inference from that code path. X11 picks
 `raw_values` unless the hint is set [S16:106-117]. The Wayland protocol warns that "the
 non-accelerated delta does not represent 'raw' events as they were read from some device" [S19
 relative-pointer-unstable-v1.xml:101-108]. Apple documents `deltaX` only as "The x-coordinate
@@ -198,7 +204,7 @@ Warps in relative mode emit no motion by default (`SDL_HINT_MOUSE_RELATIVE_WARP_
 **What SDL3 does.** `SDL_MouseWheelEvent` has float `x`/`y` and, since 3.2.12, `integer_x`/
 `integer_y` "accumulated to whole scroll 'ticks'"; `direction` FLIPPED means "the values in X and
 Y will be opposite. Multiply by -1 to change them back" [S4:492-506]. SDL accumulates the
-residual itself [S13:1048-1075]. macOS: precise (trackpad) deltas are scaled by 0.1, notched
+residual itself [S13:1073-1100]. macOS: precise (trackpad) deltas are scaled by 0.1, notched
 deltas rounded away from zero, and FLIPPED set from `isDirectionInvertedFromDevice` [S18:617-648];
 Apple: deltas "are automatically inverted ... according to the user's preferences" [S23].
 Momentum is off by default (`SDL_HINT_MAC_SCROLL_MOMENTUM`) [S7:2705-2716]. Wayland feeds
@@ -213,16 +219,16 @@ natural-scrolling setting. Keep momentum off.
 ## Gamepad and joystick API, mapping database, backends (#44)
 
 **What SDL3 does.** A joystick is a gamepad when a mapping exists: from the database, else
-generated for HIDAPI, RawInput, WGI or virtual devices [S25 SDL_gamepad.c:1450-1475, 3226-3245],
+generated for HIDAPI, RawInput, WGI or virtual devices [S25 SDL_gamepad.c:1456-1481, 3232-3251],
 else from the device's driver: `SDL_PrivateGetGamepadMapping` asks
-`SDL_PrivateJoystickGetAutoGamepadMapping` [S25:2378-2382], which calls that driver's
-`GetGamepadMapping` [S27 SDL_joystick.c:1657-1669]. Whether a given HOTAS gets a mapping that
+`SDL_PrivateJoystickGetAutoGamepadMapping` [S25:2384-2388], which calls that driver's
+`GetGamepadMapping` [S27 SDL_joystick.c:1661-1673]. Whether a given HOTAS gets a mapping that
 way depends on the driver per platform: a measurement (sources doc). SDL types flight sticks and
 throttles (`SDL_JOYSTICK_TYPE_FLIGHT_STICK`, `THROTTLE`) [S26 SDL_joystick.h:130-135;
-S27:3384-3427]. Face buttons are positional (SOUTH/EAST/WEST/NORTH); labels come from
+S27:3388-3431]. Face buttons are positional (SOUTH/EAST/WEST/NORTH); labels come from
 `SDL_GetGamepadButtonLabel`, and "Applications should provide a way for users to swap between
 South/East as their accept/cancel buttons" [S5:506]. Mapping DB lines with SDL2's
-`platform:Mac OS X` still match on macOS [S25:2391-2400]; SDL_GameControllerDB is "compatible
+`platform:Mac OS X` still match on macOS [S25:2397-2406]; SDL_GameControllerDB is "compatible
 with SDL v2.0.10 and newer" and documents `SDL_AddGamepadMappingsFromFile` for SDL3 [S28
 README.md:15-18]. Driver priority: HIDAPI first, then GameInput, RawInput, DirectInput/XInput,
 WGI on Windows; IOKit and GameController (`SDL_IOS_JoystickDriver`) on macOS [S27:51-111].
@@ -235,7 +241,7 @@ SDL_rawinputjoystick.c:1025, SDL_windows_gaming_input.c:589, SDL_xinputjoystick.
 functional superset of all legacy input APIs—XInput, DirectInput, Raw Input, Human Interface
 Device (HID), and WinRT APIs" [S33]. SDL 3.4 leaves GameInput off on desktop Windows, for pads
 and for keyboard/mouse ("SDL_HINT_WINDOWS_GAMEINPUT is disabled by default" [S32 WhatsNew.txt:78;
-S7:4570-4580]). The advice is for code calling Windows directly; through SDL, GameInput stays
+S7:4583-4593]). The advice is for code calling Windows directly; through SDL, GameInput stays
 off until we set the hint, and a measurement should come first.
 
 **Recommendation.** Keep the upstream split in SDL3 branches: gamepads through `SDL_Gamepad`
@@ -253,7 +259,7 @@ stays out of #44: the game has none today.
 
 **The break.** The gamepad virtual layout starts axis-buttons at `SDL_CONTROLLER_BUTTON_MAX`,
 two per axis, positive then negative (`gamecontroller.cpp:320-329`). SDL2's enum runs
-`SDL_CONTROLLER_BUTTON_A` to `TOUCHPAD`, 21 buttons, in 2.30.0, 2.32.10 and sdl2-compat 2.32.74
+`SDL_CONTROLLER_BUTTON_A` to `TOUCHPAD`, 21 buttons, in 2.30.0, 2.32.10 and sdl2-compat 2.32.76
 [S36 SDL_gamecontroller.h:733-754; S48:747-768; S47:761-782]. Under `SDL_ENABLE_OLD_NAMES` the
 same name is `SDL_GAMEPAD_BUTTON_COUNT` [S37:199], 26 buttons (`SOUTH` to `MISC6`) [S35:156-182].
 Every saved axis-button index moves. The D1 default "Fire primary" is
@@ -298,7 +304,7 @@ using Windows.Gaming.Input, controllers may not be available at startup" [S35:68
 when Steam sends gamepad input "it will appear in your game as regular Xbox controller input",
 and Valve asks for "SDL version 2.0.8 or above" so Steam can make SDL ignore controllers Steam
 Input handles [S38]; SDL reads Steam's `SteamVirtualGamepadInfo` file to report the real device
-[S39 SDL_steam_virtual_gamepad.c:125-149; S27:3272-3279].
+[S39 SDL_steam_virtual_gamepad.c:125-149; S27:3276-3283].
 
 **Recommendation.** Open gamepads from `SDL_EVENT_GAMEPAD_ADDED` by instance ID; the startup
 scan's duplicate guard can go once the event path is tested. Raw joysticks: also open from
@@ -318,7 +324,7 @@ pad's labels.
 
 **What SDL3 does.** `SDL_PumpEvents` runs the video backend's pump and then
 `SDL_UpdateJoysticks` (when `SDL_HINT_AUTO_UPDATE_JOYSTICKS` is on, the default); it calls
-`SDL_PumpEventsInternal(false)`, which pushes no poll sentinel [S40 SDL_events.c:1480-1546;
+`SDL_PumpEventsInternal(false)`, which pushes no poll sentinel [S40 SDL_events.c:1483-1549;
 S7:595-604]. Event timestamps are nanoseconds from `SDL_GetTicksNS` [S5:369]. `SDL_DelayPrecise`
 busy-waits to the requested time [S41 SDL_timer.h:284-299]. Joystick events stop when the app is
 in the background unless `SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS` [S7:1280-1292].
@@ -337,7 +343,7 @@ test. `SDL_AttachVirtualJoystick` returns an instance ID; initialise its descrip
 `SDL_INIT_INTERFACE` [S5:937-939]. SDL's own test sets `SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS`
 "1", attaches a virtual pad, sets a button and calls `SDL_UpdateJoysticks` [S42
 testautomation_joystick.c:19, 44-52, 103-112]. Virtual joysticks take their gamepad mapping from
-the virtual driver [S25:1470-1471].
+the virtual driver [S25:1476-1477].
 
 **Recommendation.** Key, mouse and wheel tests push SDL3 events into `process_event_batch` and
 compare the game events with the Linux SDL2 build's (on the Mac the SDL2 build is sdl2-compat on
@@ -353,23 +359,23 @@ on the others, so a wrong default stays invisible on the Mac and shows only wher
 runs: Windows on GitHub, one bug per run, or a real controller by hand (#93). The scope is stated
 in `R/sdl3/SDL_hints.h` ("This hint is only used on Windows", "The default is "0" on Windows",
 "Linux"-named hints) and in the sources named in the table. Lines below are `SDL_hints.h` unless a
-file is named; `R/` is `docs/reference/`. The set at 3.4.18, by the bar "a later ticket would set
+file is named; `R/` is `docs/reference/`. The set, drawn at 3.4.18 and re-checked at 3.4.22 (no new input hint or property), by the bar "a later ticket would set
 it by accident or leave a default that is wrong for us":
 
 | Hint or behaviour (line) | Platform or driver | Default | The game sets | Owner |
 |---|---|---|---|---|
-| `MAC_PRESS_AND_HOLD` (`:2725`; read at `src/video/cocoa/SDL_cocoaevents.m:108`) | macOS | 1: holding a letter opens the accents menu instead of repeating | `"0"` before `SDL_Init`, so a held key repeats in pilot-name and chat fields; manual check on the Mac (key events with text input off are unaffected) | #42 |
+| `MAC_PRESS_AND_HOLD` (`:2725`; read at `src/video/cocoa/SDL_cocoaevents.m:118`) | macOS | 1: holding a letter opens the accents menu instead of repeating | `"0"` before `SDL_Init`, so a held key repeats in pilot-name and chat fields; manual check on the Mac (key events with text input off are unaffected) | #42 |
 | `JOYSTICK_ENHANCED_REPORTS` (`:1395`; note `:1385-1389`) | HIDAPI: PlayStation (Bluetooth), Switch | 1: report mode changes on open; "can't be disabled on PlayStation controllers without power cycling the controller"; breaks Windows DirectInput for other applications | `"auto"` before `SDL_Init`: the game uses no rumble, LEDs or gyro, so SDL leaves the pad's mode alone | #44 |
-| `R/sdl3/SDL_gamepad.h:361-363`; `src/joystick/SDL_gamepad.c:2434-2447` | `SDL_AddGamepadMappingsFromIO` and `...FromFile` | "Mappings not belonging to the current platform or with no platform field specified will be ignored": a line without a matching `platform:` is dropped, no error. `SDL_AddGamepadMapping` and `SDL_HINT_GAMECONTROLLERCONFIG` have no such filter (`SDL_gamepad.c:2563-2724`). macOS also accepts SDL2's `Mac OS X` (`:2394-2401`) | `gamecontrollerdb.txt` keeps loading through `FromFile`; a test fixture goes in through `SDL_AddGamepadMapping`, or carries the running platform's field (Linux container: `platform:Linux`) | #44 |
+| `R/sdl3/SDL_gamepad.h:361-363`; `src/joystick/SDL_gamepad.c:2440-2453` | `SDL_AddGamepadMappingsFromIO` and `...FromFile` | "Mappings not belonging to the current platform or with no platform field specified will be ignored": a line without a matching `platform:` is dropped, no error. `SDL_AddGamepadMapping` and `SDL_HINT_GAMECONTROLLERCONFIG` have no such filter (`SDL_gamepad.c:2569-2730`). macOS also accepts SDL2's `Mac OS X` (`:2400-2407`) | `gamecontrollerdb.txt` keeps loading through `FromFile`; a test fixture goes in through `SDL_AddGamepadMapping`, or carries the running platform's field (Linux container: `platform:Linux`) | #44 |
 | `JOYSTICK_HIDAPI_XBOX` (`:2078`), `_XBOX_360`, `_XBOX_ONE` (`:2151`), `_GIP` (`:2187`) | HIDAPI, Windows | 0 on Windows, else the value of `JOYSTICK_HIDAPI`; each later one defaults to the one before | default: Xbox pads reach the game through XInput on Windows, through HIDAPI on macOS and Linux, with the same gamepad API | #44 |
-| `XINPUT_ENABLED` (`:4775`), `JOYSTICK_DIRECTINPUT` (`:699`) | Windows | 1, 1 | default: XInput for Xbox pads, DirectInput for HOTAS; `xinput` is a reserved mapping GUID (`SDL_gamepad.h:313`) | #44 |
-| `JOYSTICK_RAWINPUT` (`:2308`), `JOYSTICK_WGI` (`:2408`), `WINDOWS_GAMEINPUT` (`:4573`), `JOYSTICK_GAMEINPUT` (`:1453`) | Windows | 0, 0, 0, 0 (1 on GDK) | default; covered above | #44 |
-| `WINDOWS_CLOSE_ON_ALT_F4` (`:4514`) | Windows | 1: Alt+F4 posts a window close | default; do not bind Alt+F4, SDL posts the close when it sees it | #42 |
-| `WINDOWS_RAW_KEYBOARD` (`:4587`) | Windows | 0: keys through the message loop | default; low-latency raw keys are a candidate only if the latency measurement asks | #42 |
+| `XINPUT_ENABLED` (`:4788`), `JOYSTICK_DIRECTINPUT` (`:699`) | Windows | 1, 1 | default: XInput for Xbox pads, DirectInput for HOTAS; `xinput` is a reserved mapping GUID (`SDL_gamepad.h:313`) | #44 |
+| `JOYSTICK_RAWINPUT` (`:2308`), `JOYSTICK_WGI` (`:2408`), `WINDOWS_GAMEINPUT` (`:4586`), `JOYSTICK_GAMEINPUT` (`:1453`) | Windows | 0, 0, 0, 0 (1 on GDK) | default; covered above | #44 |
+| `WINDOWS_CLOSE_ON_ALT_F4` (`:4527`) | Windows | 1: Alt+F4 posts a window close | default; do not bind Alt+F4, SDL posts the close when it sees it | #42 |
+| `WINDOWS_RAW_KEYBOARD` (`:4600`) | Windows | 0: keys through the message loop | default; low-latency raw keys are a candidate only if the latency measurement asks | #42 |
 | `JOYSTICK_LINUX_CLASSIC` (`:2229`), `_LINUX_DEADZONES` (`:2244`), `_LINUX_DIGITAL_HATS` (`:2260`), `_LINUX_HAT_DEADZONES` (`:2278`) | Linux joystick driver | `/dev/input/event*`; raw unfiltered axes; hat axes digital only if they look digital; hat deadzones on | default; a HOTAS hat or throttle on Linux is checked by hand (#93), because virtual joysticks bypass this driver | #44 |
 | `JOYSTICK_IOKIT` (`:2215`), `JOYSTICK_MFI` (`:2294`) | macOS | 1, 1: IOKit and GCController both on | default; no hint selects between them, so which one a given device uses is a hand check (#93) | #44 |
 | `MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK` (`:2645`) | macOS | 0: Ctrl+click stays a left click | default; Ctrl is a game key | #43 |
-| `TRACKPAD_IS_TOUCH_ONLY` (`:3667`) | macOS | 0: trackpad sends mouse events | default | #43 |
+| `TRACKPAD_IS_TOUCH_ONLY` (`:3680`) | macOS | 0: trackpad sends mouse events | default | #43 |
 | `HIDAPI_ENUMERATE_ONLY_CONTROLLERS` (`:1206`) | macOS (HIDAPI) | 1: avoids "macOS keyboard capture permission prompts" | default; the game never calls `SDL_hid_enumerate` | #44 |
 | `ALLOW_ALT_TAB_WHILE_GRABBED` (`:60`; `src/events/SDL_keyboard.c:657-668`) | any OS with an Alt+Tab; the Mac has none | 1: with the keyboard grabbed and a fullscreen window, Alt+Tab minimizes the window | default: it is the player's way out of a keyboard grab | #43 |
 | `SteamAPI_InitEx` before `SDL_Init` (`SDL_gamepad.h:51-52`); `ENABLE_STEAM_SCREEN_KEYBOARD` (`:856`, since 3.4.12) | Steam builds | not applicable until a Steam build exists; Steam sets the keyboard hint itself in Big Picture | none now; a Steam build initialises Steam first and starts text input only for a text field | none (future Steam build) |
@@ -379,7 +385,7 @@ it by accident or leave a default that is wrong for us":
 - `JOYSTICK_HIDAPI_COMBINE_JOY_CONS` (`:1545`, default 1, two Joy-Cons become one pad): device-specific, nothing to set.
 - `JOYSTICK_HIDAPI_STEAM` (`:1801`, default 0, Bluetooth Steam Controllers; permission prompts on iOS and Android): mobile only.
 - `HIDAPI_LIBUSB`, `_LIBUSB_WHITELIST`, `_UDEV` (`:1130`, `:1177`), `JOYSTICK_THREAD` (`:2356`, Windows RawInput only), `EVDEV_DEVICES` and `MUTE_CONSOLE_KEYBOARD` (KMSDRM and console): driver plumbing that needs a real device, none on the Mac or in the container; tested by hand with #93.
-- `WINDOWS_ENABLE_MENU_MNEMONICS` (`:4543`, default 0): the default already keeps Alt free of the menu beep.
+- `WINDOWS_ENABLE_MENU_MNEMONICS` (`:4556`, default 0): the default already keeps Alt free of the menu beep.
 - `MAC_OPTION_AS_ALT`, `MAC_SCROLL_MOMENTUM`, `KEYCODE_OPTIONS`: correct in the sections above.
 - `TIMER_RESOLUTION`: frame timing, in `sdl-window.md` section 5.
 - `MOUSE_FOCUS_CLICKTHROUGH`, `MOUSE_EMULATE_WARP_WITH_RELATIVE`, `MOUSE_AUTO_CAPTURE`: not platform-scoped in the header, and the game neither warps nor depends on the focus click.

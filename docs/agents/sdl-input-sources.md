@@ -17,7 +17,7 @@ block.
 |---|---|---|---|
 | S1 | https://github.com/libsdl-org/SDL/releases (page and `gh api repos/libsdl-org/SDL/releases`) | — | 3.4.18 published 2026-10-02T22:43:21Z, marked "Latest" |
 | S2 | `gh api repos/libsdl-org/SDL/compare/release-3.4.18...release-3.4.x`; `gh api repos/libsdl-org/SDL/commits/<sha>` | branch head 2026-10-22 | commits 2026-10-02..10-18 |
-| S3 | `sdl3/3.4.x-6c2bedd5/src/video/cocoa/SDL_cocoaevents.m`; https://github.com/libsdl-org/SDL/commit/6c2bedd5cb0194b0258d2ec13466fbc5f631ad8c | 6c2bedd5cb | committed 2026-10-17 |
+| S3 | `sdl3/src/video/cocoa/SDL_cocoaevents.m` (3.4.22 carries the change); https://github.com/libsdl-org/SDL/commit/6c2bedd5cb0194b0258d2ec13466fbc5f631ad8c | 6c2bedd5cb | committed 2026-10-17 |
 | S4 | `sdl3/SDL_events.h` | 3.4.18 | none |
 | S5 | `sdl3/README-migration.md` | 3.4.18 | none |
 | S6 | `sdl3/src/events/SDL_keyboard.c` | 3.4.18 | none |
