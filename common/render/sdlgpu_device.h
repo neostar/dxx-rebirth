@@ -78,6 +78,10 @@ struct config
 	 * and sample count, as missing video memory does.
 	 */
 	std::function<bool(render::extent, std::uint32_t)> refuse_targets{};
+	/* Test surface: a true answer fails the submit of what was recorded, as
+	 * a lost device does.
+	 */
+	std::function<bool()> refuse_submit{};
 };
 
 /* Live SDL_GPU objects of each kind: textures (the targets), buffers

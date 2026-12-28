@@ -1150,8 +1150,6 @@ struct device::state
 	[[nodiscard]]
 	target_set make_targets(const render::extent size, const std::uint32_t count) const
 	{
-		if (size.width == 0 || size.height == 0)
-			throw std::runtime_error("sdlgpu: the target has no pixels");
 		if (cfg.refuse_targets && cfg.refuse_targets(size, count))
 			throw std::runtime_error("sdlgpu: the configuration refuses the targets");
 		const auto make{[&](const SDL_GPUTextureFormat format, const SDL_GPUTextureUsageFlags usage,
@@ -1208,41 +1206,77 @@ struct device::state
 		ledger->flushed();
 		targets_defined = true;
 	}
+	/* The targets of a size and sample count, with the pipeline set for the
+	 * count where the device has another one.
+	 */
+	struct made_targets
+	{
+		target_set targets;
+		std::vector<pipeline_handle> pipelines;
+		std::chrono::nanoseconds pipeline_time{};
+	};
+	/* Throws std::runtime_error when they cannot be had. */
+	[[nodiscard]]
+	made_targets make_for(const render::extent size, const std::uint32_t count) const
+	{
+		made_targets m{.targets = make_targets(size, count), .pipelines = {}};
+		if (count != samples)
+			m.pipeline_time =
+			    build_pipelines(gpu.get(), *ledger, caps, count, cfg.depth_clip, m.pipelines);
+		return m;
+	}
+	/* make_for's answer, or nothing where a lower count is left to try.
+	 * Throws what make_for throws for 1.
+	 */
+	[[nodiscard]]
+	std::optional<made_targets> try_to_make(const render::extent size,
+	                                        const std::uint32_t count) const
+	{
+		try
+		{
+			return make_for(size, count);
+		}
+		catch (const std::runtime_error &e)
+		{
+			if (count == 1)
+				throw;
+			log_fallback("no " + std::to_string(count) + " samples: " + e.what());
+		}
+		return std::nullopt;
+	}
 	/* Makes targets of size, and the pipeline set where the count changes,
 	 * for wanted samples per pixel or the next lower count for which they can
 	 * be made; stops at what the device has.  Throws std::runtime_error,
-	 * leaving targets and pipelines as they were, when 1 fails too.
+	 * leaving targets and pipelines as they were, when size has no pixels, 1
+	 * fails too or the submit of what is recorded does.
 	 */
 	void reach(const render::extent size, const std::uint32_t wanted)
 	{
+		if (size.width == 0 || size.height == 0)
+			throw std::runtime_error("sdlgpu: the target has no pixels");
 		for (auto n{choose_samples(wanted, caps.common)}; n != samples || size != cfg.target;
 		     n = choose_samples(n - 1, caps.common))
-			try
+		{
+			auto made{try_to_make(size, n)};
+			if (!made)
+				continue;
+			auto &m{made.value()};
+			const bool other_count{n != samples};
+			take_targets(std::move(m.targets), size, n);
+			if (other_count)
 			{
-				auto t{make_targets(size, n)};
-				if (n == samples)
-				{
-					take_targets(std::move(t), size, n);
-					return;
-				}
-				std::vector<pipeline_handle> p;
-				const auto time{build_pipelines(gpu.get(), *ledger, caps, n, cfg.depth_clip, p)};
-				take_targets(std::move(t), size, n);
-				pipelines = std::move(p);
-				pipeline_time = time;
-				return;
+				pipelines = std::move(m.pipelines);
+				pipeline_time = m.pipeline_time;
 			}
-			catch (const std::runtime_error &e)
-			{
-				if (n == 1)
-					throw;
-				log_fallback("no " + std::to_string(n) + " samples: " + e.what());
-			}
+			return;
+		}
 	}
 
 	/* Encodes and submits what is recorded. */
 	void submit_recorded()
 	{
+		if (cfg.refuse_submit && cfg.refuse_submit())
+			throw std::runtime_error("sdlgpu: the configuration refuses the submit");
 		command_buffer cb{gpu.get()};
 		flush(cb.get());
 		cb.submit();

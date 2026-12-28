@@ -30,6 +30,8 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/render/ambient.h"
@@ -130,6 +132,43 @@ sdlgpu::config test_config(const render::extent target)
 {
 	return {.target = target, .debug_mode = true, .driver = {}, .clear_rgba = clear_rgba};
 }
+
+/* Keeps SDL's log lines while it lives, passing them on; one at a time. */
+class logged_lines
+{
+	static inline std::vector<std::string> lines;
+	static inline SDL_LogOutputFunction output{nullptr};
+	static inline void *output_data{nullptr};
+	static void SDLCALL keep(void *, const int category, const SDL_LogPriority priority,
+	                         const char *const message)
+	{
+		lines.emplace_back(message);
+		output(output_data, category, priority, message);
+	}
+
+  public:
+	logged_lines()
+	{
+		lines.clear();
+		SDL_GetLogOutputFunction(&output, &output_data);
+		SDL_SetLogOutputFunction(keep, nullptr);
+	}
+	~logged_lines()
+	{
+		SDL_SetLogOutputFunction(output, output_data);
+	}
+	logged_lines(const logged_lines &) = delete;
+	logged_lines &operator=(const logged_lines &) = delete;
+	logged_lines(logged_lines &&) = delete;
+	logged_lines &operator=(logged_lines &&) = delete;
+	/* How many of them hold text. */
+	[[nodiscard]]
+	static std::size_t with(const std::string_view text)
+	{
+		return static_cast<std::size_t>(
+		    std::ranges::count_if(lines, [&](const std::string &l) { return l.contains(text); }));
+	}
+};
 
 constexpr render::extent target{.width = 64, .height = 48};
 constexpr std::array<float, 2> no_uv{{0, 0}};
@@ -2007,6 +2046,33 @@ BOOST_AUTO_TEST_CASE(set_samples_falls_back_to_2_then_1)
 	BOOST_TEST(d->set_samples(1) == 1u);
 	refused = {4, 2};
 	BOOST_TEST(d->set_samples(4) == 1u);
+}
+
+/* Test that a submit that fails while the targets change is reported as
+ * itself: no lower count is tried, and the device keeps the count it has.
+ */
+BOOST_AUTO_TEST_CASE(a_failed_submit_costs_no_samples)
+{
+	bool fail_next{false};
+	auto c{multisampled_config(4)};
+	c.refuse_submit = [&fail_next] { return std::exchange(fail_next, false); };
+	const auto d{sdlgpu::device::create(c)};
+	d->draw(quad{{{1, 0, 0, 1}}}.call);
+	fail_next = true;
+	BOOST_CHECK_THROW(d->resize({.width = 96, .height = 72}), std::runtime_error);
+	BOOST_TEST(d->samples() == 4u);
+	fail_next = true;
+	BOOST_TEST(d->set_samples(2) == 4u);
+	BOOST_TEST(d->set_samples(2) == 2u);
+}
+
+/* Test that a resize to no pixels blames no sample count in the log. */
+BOOST_AUTO_TEST_CASE(a_resize_to_no_pixels_logs_no_sample_count)
+{
+	const auto d{sdlgpu::device::create(multisampled_config(4))};
+	const logged_lines log;
+	BOOST_CHECK_THROW(d->resize({.width = 0, .height = 48}), std::runtime_error);
+	BOOST_TEST(logged_lines::with("samples") == 0u);
 }
 
 /* Test that a device created where 4 and 2 samples cannot be had takes 1,
