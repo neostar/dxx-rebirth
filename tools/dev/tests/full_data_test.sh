@@ -25,6 +25,8 @@ make_full_data_repo()
 #!/usr/bin/env bash
 call="$f \$*"
 echo "\$call [game=\${R1_GAME-} sdl3=\${R1_SDL3-} rtrace_sdl3=\${RTRACE_TESTS_SDL3-}]" >> "$r/calls"
+echo "\${DXX_D1_DATA-} \${DXX_D2_DATA-}" > "$r/data_dirs"
+[[ $f != r1 ]] || [[ -f \$DXX_D1_DATA/DESCENT.HOG && -f \$DXX_D2_DATA/DESCENT2.HOG ]] || exit 1
 [[ -z \${FAKE_FAIL-} || \$call != *\$FAKE_FAIL* ]]
 EOF_FAKE
 		chmod +x "$r/tools/dev/$f.sh"
@@ -93,6 +95,20 @@ test_failed_step_fails_the_run()
 	out=$(FAKE_FAIL='container run' full_data "$r" 2>&1) && rc=0 || rc=$?
 	assert_eq "$rc" 1 "$out"
 	assert_contains "$out" "full-data.sh: failed: container"
+}
+
+# Test that the container leg plays from copies on the container's own,
+# case-sensitive file system, as Linux disks are, not from the mounted
+# directories, and removes them.
+test_container_leg_plays_from_copies()
+{
+	local r out rc d1 d2
+	r=$(make_full_data_repo) || die "make_full_data_repo failed"
+	out=$(full_data "$r" --leg container 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	read -r d1 d2 < "$r/data_dirs"
+	[[ $d1 != "$r/d1" && $d2 != "$r/d2" ]] || fail "played from the mounts: $d1 $d2"
+	[[ ! -e $d1 && ! -e $d2 ]] || fail "the copies were left: $d1 $d2"
 }
 
 # Test that the container leg keeps each game's runs and baselines, not the

@@ -20,7 +20,10 @@
 #               the working tree
 #   container   `container.sh run --data` with the container leg, the data
 #               mounted read-only and no network
-# --leg container, inside the container, each on SDL 3 with software GL:
+# --leg container, inside the container, each on SDL 3 with software GL,
+# playing from copies of the data on the container's own file system, which
+# tells file names' case apart as Linux disks do (a mount of the Mac's does
+# not):
 #   games       D1X and D2X themselves, sdl3=1
 #   scenes_d2   R1's scenes S1-S4 on the D2 data: REV against the tree
 #   scenes_d1   the D1 scene on the D1 data: REV against the tree
@@ -103,6 +106,12 @@ keep_outputs()
 
 if [[ $leg == container ]]; then
 	export LP_NUM_THREADS=$DXX_JOBS
+	copies=$(mktemp -d "${TMPDIR:-/tmp}/full-data.XXXXXX") ||
+		{ echo "full-data.sh: mktemp failed" >&2; exit 1; }
+	trap 'rm -rf "${copies:?}"' EXIT
+	{ cp -R "$DXX_D1_DATA/." "$copies/d1" && cp -R "$DXX_D2_DATA/." "$copies/d2"; } ||
+		{ echo "full-data.sh: cannot copy the game data to $copies" >&2; exit 1; }
+	export DXX_D1_DATA=$copies/d1 DXX_D2_DATA=$copies/d2
 	steps=(games scenes_d2 scenes_d1 rtrace)
 else
 	steps=(d1 container)
