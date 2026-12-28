@@ -19,10 +19,6 @@
 #define BOOST_TEST_MODULE Rebirth MVE audio stream
 #include <boost/test/unit_test.hpp>
 
-#if SDL_MAJOR_VERSION == 3
-#include "common/sdl/sdl_deleter.h"
-#endif
-
 #if DXX_USE_SDLMIXER && SDL_MAJOR_VERSION == 2
 
 namespace {
@@ -67,52 +63,6 @@ std::vector<uint8_t> convert(const std::span<const int16_t> input, const std::sp
 
 }
 
-#elif DXX_USE_SDLMIXER && SDL_MAJOR_VERSION == 3
-
-namespace {
-
-/* The movie's audio goes into one SDL_AudioStream on the mixer's movie track
- * (common/sdl/effect_mixer.h), whose resampler state has to carry across the
- * MVE segments.
- */
-using audio_stream_ptr = dcx::sdl::sdl_unique_ptr<SDL_AudioStream, SDL_DestroyAudioStream>;
-
-std::vector<uint8_t> convert(const std::span<const int16_t> input, const std::span<const std::size_t> partitions)
-{
-	constexpr SDL_AudioSpec source{.format = SDL_AUDIO_S16, .channels = 1, .freq = 22050};
-	constexpr SDL_AudioSpec target{.format = SDL_AUDIO_S16, .channels = 2, .freq = 44100};
-	const audio_stream_ptr stream{SDL_CreateAudioStream(&source, &target)};
-	BOOST_REQUIRE(stream);
-	std::vector<uint8_t> output;
-	std::size_t offset{};
-	const auto drain = [&] {
-		const auto available{SDL_GetAudioStreamAvailable(stream.get())};
-		BOOST_REQUIRE(available >= 0);
-		const auto old_size{output.size()};
-		output.resize(old_size + static_cast<std::size_t>(available));
-		if (available)
-			BOOST_REQUIRE_EQUAL(SDL_GetAudioStreamData(stream.get(), output.data() + old_size, available), available);
-	};
-	for (const auto count : partitions)
-	{
-		BOOST_REQUIRE(count <= input.size() - offset);
-		BOOST_REQUIRE(SDL_PutAudioStreamData(stream.get(), input.data() + offset,
-			static_cast<int>(count * sizeof(input.front()))));
-		offset += count;
-		drain();
-	}
-	BOOST_REQUIRE_EQUAL(offset, input.size());
-	BOOST_REQUIRE(SDL_FlushAudioStream(stream.get()));
-	drain();
-	return output;
-}
-
-}
-
-#endif
-
-#if DXX_USE_SDLMIXER && SDL_MAJOR_VERSION >= 2
-
 BOOST_AUTO_TEST_CASE(conversion_is_independent_of_input_partitioning)
 {
 	std::vector<int16_t> input(22050);
@@ -141,9 +91,19 @@ BOOST_AUTO_TEST_CASE(conversion_is_independent_of_input_partitioning)
 	BOOST_TEST(regularly_chunked.size() == input.size() * 2u * 2u * 2u);
 }
 
+#elif SDL_MAJOR_VERSION == 3
+
+/* The SDL3 build converts movie audio in the mixer's track, not in a stream of
+ * its own: common/sdl/unittest/effect_mixer.cpp tests it.
+ */
+BOOST_AUTO_TEST_CASE(movie_audio_is_tested_with_the_mixer)
+{
+	BOOST_TEST(true);
+}
+
 #else
 
-BOOST_AUTO_TEST_CASE(requires_sdl_mixer)
+BOOST_AUTO_TEST_CASE(requires_sdl2_mixer)
 {
 	BOOST_TEST(true);
 }

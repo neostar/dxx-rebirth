@@ -105,6 +105,30 @@ bool near(const float a, const float b)
 	return std::fabs(a - b) < 1e-4f;
 }
 
+/* The movie's audio: S16 stereo at mix_rate, a different constant level on
+ * each side.
+ */
+constexpr SDL_AudioSpec movie_spec{.format = SDL_AUDIO_S16, .channels = 2, .freq = mix_rate};
+constexpr float movie_left{0.5f};
+constexpr float movie_right{-0.25f};
+
+std::vector<int16_t> movie_samples(const std::size_t frames, const int16_t left = 0x4000,
+                                   const int16_t right = -0x2000)
+{
+	std::vector<int16_t> data(frames * 2);
+	for (std::size_t i{0}; i < data.size(); i += 2)
+	{
+		data[i] = left;
+		data[i + 1] = right;
+	}
+	return data;
+}
+
+::dcx::sdl::movie_audio_put put(effect_mixer &mixer, const std::vector<int16_t> &data)
+{
+	return mixer.put_movie(std::as_bytes(std::span{data}));
+}
+
 /* Starts audio as the game would on the first of the first max_tracks
  * tracks that available() offers; none when there is none.
  */
@@ -350,8 +374,16 @@ BOOST_AUTO_TEST_CASE(game_and_mix_threads_share_only_the_batch)
 			if (MIX_Generate(m, out.data(), bytes) >= 0)
 				pulls.fetch_add(1);
 	}};
+	const auto segment{movie_samples(256)};
 	for (unsigned frame{0}; frame < 400; ++frame)
 	{
+		/* The movie calls act at once, beside the mixing thread. */
+		if (frame % 20 == 0)
+			BOOST_REQUIRE(mixer.open_movie(movie_spec));
+		if (frame % 3 == 0 && frame % 20 < 15)
+			BOOST_TEST((put(mixer, segment) == ::dcx::sdl::movie_audio_put::queued));
+		if (frame % 40 == 15)
+			mixer.close_movie();
 		const auto t{start_free(mixer, effect.get(),
 		                        ::dcx::sdl::effect_gains(0x8000, static_cast<int32_t>(frame * 160)),
 		                        frame % 3 == 0, 64)};
@@ -585,29 +617,6 @@ BOOST_AUTO_TEST_CASE(only_the_tracks_have_an_index)
 	BOOST_TEST(!effect_mixer::track_of(::dcx::sdl::effect_track_count).has_value());
 }
 
-/* The movie's audio: S16 stereo at mix_rate, a different constant level on
- * each side.
- */
-constexpr SDL_AudioSpec movie_spec{.format = SDL_AUDIO_S16, .channels = 2, .freq = mix_rate};
-constexpr float movie_left{0.5f};
-constexpr float movie_right{-0.25f};
-
-std::vector<int16_t> movie_samples(const std::size_t frames)
-{
-	std::vector<int16_t> data(frames * 2);
-	for (std::size_t i{0}; i < data.size(); i += 2)
-	{
-		data[i] = 0x4000;
-		data[i + 1] = -0x2000;
-	}
-	return data;
-}
-
-::dcx::sdl::movie_audio_put put(effect_mixer &mixer, const std::vector<int16_t> &data)
-{
-	return mixer.put_movie(std::as_bytes(std::span{data}));
-}
-
 /* Test that the movie plays its stream as given: neither the digi volume,
  * which the effects' and voice's tags carry, nor stop_all, which stops them,
  * reaches its track.
@@ -656,6 +665,36 @@ BOOST_AUTO_TEST_CASE(closing_the_movie_silences_it_at_once)
 	BOOST_TEST((put(mixer, movie_samples(512)) == ::dcx::sdl::movie_audio_put::failed));
 	BOOST_REQUIRE(mixer.open_movie(movie_spec));
 	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, 0.0f));
+	put(mixer, movie_samples(512, 0x2000));
+	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, 0.25f));
+}
+
+/* Test that opening a movie over an open one drops the old one's queue and
+ * plays the new one.
+ */
+BOOST_AUTO_TEST_CASE(opening_over_an_open_movie_replaces_it)
+{
+	auto mixer{make_mixer()};
+	BOOST_REQUIRE(mixer.open_movie(movie_spec));
+	put(mixer, movie_samples(4096));
+	BOOST_TEST(near(means(generate(mixer.mixer(), 256)).left, movie_left));
+	BOOST_REQUIRE(mixer.open_movie(movie_spec));
+	put(mixer, movie_samples(512, 0x2000));
+	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, 0.25f));
+	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, 0.0f));
+}
+
+/* Test that a movie whose format SDL rejects does not open, takes no audio,
+ * and leaves nothing of the movie before it playing.
+ */
+BOOST_AUTO_TEST_CASE(a_movie_sdl_rejects_does_not_open)
+{
+	auto mixer{make_mixer()};
+	BOOST_REQUIRE(mixer.open_movie(movie_spec));
+	put(mixer, movie_samples(4096));
+	BOOST_TEST(!mixer.open_movie({.format = SDL_AUDIO_S16, .channels = 2, .freq = 0}));
+	BOOST_TEST((put(mixer, movie_samples(512)) == ::dcx::sdl::movie_audio_put::failed));
+	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, 0.0f));
 }
 
 /* Test that the movie's audio cannot run further ahead than
@@ -696,4 +735,47 @@ BOOST_AUTO_TEST_CASE(movie_audio_is_converted_to_the_device_format)
 	BOOST_TEST(left > 3800u);
 	BOOST_TEST(left <= 4000u);
 	BOOST_TEST(left == right);
+}
+
+/* Test that the mix of a movie does not depend on how its audio is split into
+ * puts: the track resamples it to the device rate, and the resampler's state
+ * has to carry across the MVE segments, which arrive as the mix reads.
+ */
+BOOST_AUTO_TEST_CASE(movie_audio_is_resampled_across_segments)
+{
+	constexpr int device_rate{48000};
+	constexpr std::size_t pulls{80}, pull_frames{512};
+	/* How many source frames the puts stay ahead of the mix. */
+	constexpr std::size_t ahead{2048};
+	std::vector<int16_t> input(std::size_t{mix_rate} * 2);
+	for (std::size_t i{0}; i < input.size(); ++i)
+		input[i] = static_cast<int16_t>(((i * 977u) % 60001u) - 30000);
+
+	const auto mix{[&input](const bool split) {
+		auto mixer{make_mixer(device_rate)};
+		BOOST_REQUIRE(mixer.open_movie(movie_spec));
+		const auto frames{input.size() / 2};
+		std::size_t put_frames{0}, segment{1};
+		std::vector<float> out;
+		for (std::size_t i{0}; i < pulls; ++i)
+		{
+			const auto wanted{split ? (i + 1) * pull_frames * mix_rate / device_rate + ahead
+			                        : frames};
+			while (put_frames < std::min(wanted, frames))
+			{
+				const auto count{std::min(split ? segment : frames, frames - put_frames)};
+				BOOST_REQUIRE((mixer.put_movie(std::as_bytes(
+				                   std::span{input}.subspan(put_frames * 2, count * 2))) ==
+				               ::dcx::sdl::movie_audio_put::queued));
+				put_frames += count;
+				segment = (segment * 17 + 31) % 1471 + 1;
+			}
+			const auto pulled{generate(mixer.mixer(), pull_frames)};
+			out.insert(out.end(), pulled.begin(), pulled.end());
+		}
+		return out;
+	}};
+	const auto whole{mix(false)};
+	BOOST_TEST(means(whole).left != 0.0f);
+	BOOST_TEST(whole == mix(true), boost::test_tools::per_element());
 }
