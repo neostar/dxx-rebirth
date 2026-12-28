@@ -32,6 +32,12 @@ constexpr SDL_WindowID main_window{7};
 struct fake_sdl
 {
 	bool gpu_available{true};
+	/* SDL_GPU gives a window up: no swapchain format, a refused surface. */
+	bool claim_possible{true};
+	/* SDL fails to change a claimed window's present mode, which leaves the
+	 * window without a swapchain until it is claimed again.
+	 */
+	bool present_mode_changes{true};
 	bool window_possible{true};
 	bool swap_interval_supported{true};
 	/* The window manager refuses fullscreen: SDL drops the flag by the
@@ -57,15 +63,39 @@ struct fake_sdl
 	/* A new size or position waits for SDL_SyncWindow, as on X11. */
 	std::optional<pixel_size> requested_size{};
 	std::optional<SDL_Point> requested_position{};
-	bool window_claimed{false};
+	/* The handles alive now, by their owners. */
+	int gpu_devices{0};
+	int windows{0};
+	int claims{0};
+	bool has_swapchain{false};
+	/* The present mode follows VSync off. */
+	bool presents_at_once{false};
 	bool context_current{false};
 	std::optional<int> swap_interval{};
 	const char *error{""};
 };
 
-/* A handle of the fake: it lives while its owner does. */
-struct fake_handle
-{};
+/* A handle of the fake: it lives while its owner does, counted in alive. */
+class fake_handle
+{
+	int *alive;
+
+  public:
+	explicit fake_handle(int *const count = nullptr) : alive{count}
+	{
+		if (alive)
+			++*alive;
+	}
+	~fake_handle()
+	{
+		if (alive)
+			--*alive;
+	}
+	fake_handle(const fake_handle &) = delete;
+	fake_handle &operator=(const fake_handle &) = delete;
+	fake_handle(fake_handle &&) = delete;
+	fake_handle &operator=(fake_handle &&) = delete;
+};
 
 struct fake_ops
 {
@@ -75,14 +105,14 @@ struct fake_ops
 	using claim_ptr = std::unique_ptr<fake_handle>;
 	using gl_context_ptr = std::unique_ptr<fake_handle>;
 
-	gpu_device_ptr create_gpu_device(const char *) const
+	gpu_device_ptr create_gpu_device(const display_request &) const
 	{
 		if (!sdl->gpu_available)
 		{
 			sdl->error = "no supported GPU driver";
 			return nullptr;
 		}
-		return std::make_unique<fake_handle>();
+		return std::make_unique<fake_handle>(&sdl->gpu_devices);
 	}
 	float content_scale(fake_handle *) const
 	{
@@ -133,9 +163,9 @@ struct fake_ops
 		if (sdl->area)
 			sdl->position = {sdl->area->x + (sdl->area->w - size.width) / 2,
 			                 sdl->area->y + (sdl->area->h - size.height) / 2};
-		return std::make_unique<fake_handle>();
+		return std::make_unique<fake_handle>(&sdl->windows);
 	}
-	claim_ptr claim_window(fake_handle *, fake_handle *) const
+	claim_ptr claim_window(fake_handle &, fake_handle *) const
 	{
 		/* SDL_GPU claims only a window without a graphics flag here. */
 		if (sdl->window_flags.value() & SDL_WINDOW_OPENGL)
@@ -143,8 +173,29 @@ struct fake_ops
 			sdl->error = "window has OpenGL";
 			return nullptr;
 		}
-		sdl->window_claimed = true;
-		return std::make_unique<fake_handle>();
+		if (!sdl->claim_possible)
+		{
+			sdl->error = "no swapchain";
+			return nullptr;
+		}
+		sdl->has_swapchain = true;
+		return std::make_unique<fake_handle>(&sdl->claims);
+	}
+	bool set_gpu_vsync(fake_handle &, const bool vsync) const
+	{
+		if (sdl->claims != 1)
+		{
+			sdl->error = "no claimed window";
+			return false;
+		}
+		if (!sdl->present_mode_changes)
+		{
+			sdl->has_swapchain = false;
+			sdl->error = "swapchain lost";
+			return false;
+		}
+		sdl->presents_at_once = !vsync;
+		return true;
 	}
 	gl_context_ptr create_gl_context(fake_handle *) const
 	{
@@ -471,9 +522,68 @@ BOOST_AUTO_TEST_CASE(sdl_gpu_claims_a_window_without_graphics_flag)
 	BOOST_TEST(static_cast<bool>(d));
 	BOOST_TEST((d.chosen == renderer::sdl_gpu));
 	BOOST_TEST((sdl.window_flags == std::optional<SDL_WindowFlags>{SDL_WINDOW_HIGH_PIXEL_DENSITY}));
-	BOOST_TEST(sdl.window_claimed);
+	BOOST_TEST(sdl.gpu_devices == 1);
+	BOOST_TEST(sdl.claims == 1);
 	BOOST_TEST(!sdl.context_current);
 	BOOST_TEST(!d.fallback_reason.has_value());
+}
+
+/* Test that the VSync setting reaches the claimed window, on and off. */
+BOOST_AUTO_TEST_CASE(sdl_gpu_presents_as_the_vsync_setting_asks)
+{
+	for (const bool vsync : {false, true})
+	{
+		fake_sdl sdl;
+		auto r{gl_request()};
+		r.preferred = renderer::sdl_gpu;
+		r.vsync = vsync;
+		const auto d{dcx::sdl::open_display(r, fake_ops{&sdl})};
+		BOOST_TEST(sdl.presents_at_once == !vsync);
+		BOOST_TEST(!d.swap_interval_error.has_value());
+	}
+}
+
+/* Test that a window that lost its swapchain with the VSync setting is
+ * claimed again, and the game runs on SDL_GPU with the reason reported.
+ */
+BOOST_AUTO_TEST_CASE(a_lost_swapchain_is_claimed_again)
+{
+	fake_sdl sdl;
+	sdl.present_mode_changes = false;
+	auto r{gl_request()};
+	r.preferred = renderer::sdl_gpu;
+	r.vsync = false;
+	const auto d{dcx::sdl::open_display(r, fake_ops{&sdl})};
+	BOOST_TEST(static_cast<bool>(d));
+	BOOST_TEST((d.chosen == renderer::sdl_gpu));
+	BOOST_TEST(sdl.has_swapchain);
+	BOOST_TEST(sdl.claims == 1);
+	BOOST_REQUIRE(d.swap_interval_error.has_value());
+	BOOST_TEST(d.swap_interval_error.value() == "swapchain lost");
+}
+
+/* Test that a window SDL_GPU cannot claim is replaced by one for GL: device
+ * and first window are gone, and the reason is there for the log.
+ */
+BOOST_AUTO_TEST_CASE(a_refused_claim_falls_back_to_gl_with_a_new_window)
+{
+	fake_sdl sdl;
+	sdl.claim_possible = false;
+	auto r{gl_request()};
+	r.preferred = renderer::sdl_gpu;
+	const auto d{dcx::sdl::open_display(r, fake_ops{&sdl})};
+	BOOST_TEST(static_cast<bool>(d));
+	BOOST_TEST((d.chosen == renderer::gl));
+	BOOST_TEST(!d.gpu);
+	BOOST_TEST(!d.claim);
+	BOOST_TEST(sdl.gpu_devices == 0);
+	BOOST_TEST(sdl.windows == 1);
+	BOOST_TEST((sdl.window_flags ==
+	            std::optional<SDL_WindowFlags>{SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY}));
+	BOOST_TEST(sdl.context_current);
+	BOOST_TEST((sdl.swap_interval == std::optional{1}));
+	BOOST_REQUIRE(d.fallback_reason.has_value());
+	BOOST_TEST(d.fallback_reason.value().contains("no swapchain"));
 }
 
 /* Test that without an SDL_GPU device the window opens on GL, with the

@@ -5535,6 +5535,11 @@ class DXXArchive(DXXCommon):
 'common/arch/ogl/ogl_sync.cpp',
 'common/render/gl_device.cpp',
 ))
+	# The SDL_GPU renderer (#50), for sdl3 builds.
+	get_objects_arch_sdlgpu = DXXCommon.create_lazy_object_getter((
+'common/render/sdlgpu_device.cpp',
+'common/render/sdlgpu_frame.cpp',
+))
 	# The trace recorder (#18), linked into dbg_harness builds alone.
 	get_objects_arch_ogl_trace = DXXCommon.create_lazy_object_getter((
 'common/debug/trace_harness.cpp',
@@ -6078,6 +6083,8 @@ class DXXProgram(DXXCommon):
 			env.Append(LIBS = self.platform_settings.ogllibs)
 			static_objects_arch = static_archive_construction.get_objects_arch_ogl
 			objects_similar_arch = self.get_objects_similar_arch_ogl
+			if user_settings.sdl3:
+				objects.extend(static_archive_construction.get_objects_arch_sdlgpu())
 		else:
 			static_objects_arch = static_archive_construction.get_objects_arch_sdl
 			objects_similar_arch = self.get_objects_similar_arch_sdl

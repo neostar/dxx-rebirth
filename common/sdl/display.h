@@ -10,11 +10,15 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <exception>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 
+#include "common/render/fatal_device.h"
+#include "common/render/sdlgpu_device.h"
 #include "common/sdl/dxx-sdl.h"
 #include "common/sdl/load_pump.h"
 #include "common/sdl/sdl_deleter.h"
@@ -44,8 +48,14 @@ struct display_request
 	 */
 	pixel_size size{};
 	renderer preferred{renderer::gl};
-	/* SDL_GPU's driver name, or nullptr for SDL's choice. */
+	/* SDL_GPU's driver name, or nullptr for SDL's choice; the environment's
+	 * SDL_GPU_DRIVER beats it (SDL).
+	 */
 	const char *gpu_driver{nullptr};
+	/* The samples per pixel wanted of SDL_GPU; GL takes its attributes. */
+	std::uint32_t samples{1};
+	/* What an error of the SDL_GPU device does once the game runs. */
+	render::run_end gpu_failed{[](const char *) { std::terminate(); }};
 	/* Borderless desktop fullscreen (section 3). */
 	bool fullscreen{false};
 	bool borderless{false};
@@ -109,7 +119,9 @@ struct display
 	std::optional<std::string> fallback_reason;
 	/* Why no window was made: open_display failed. */
 	std::optional<std::string> error;
-	/* SDL refused the swap interval: the game runs on, so log it. */
+	/* SDL refused the swap interval, or SDL_GPU's present mode: the game runs
+	 * on, so log it.
+	 */
 	std::optional<std::string> swap_interval_error;
 	window_state state{false};
 	[[nodiscard]]
@@ -198,37 +210,66 @@ void move_onto(const SDL_Rect &area, Window *const window, const pixel_size size
 		ops.set_window_position(window, to);
 }
 
+/* Claims d's window for its device and applies the VSync setting; false when
+ * SDL gives the window no swapchain.
+ */
+template <typename Ops>
+[[nodiscard]]
+bool claim_for_gpu(display<Ops> &d, const bool vsync, Ops ops)
+{
+	d.claim = ops.claim_window(*d.gpu, d.window.get());
+	if (d.claim && !ops.set_gpu_vsync(*d.gpu, vsync))
+	{
+		/* The window may have no swapchain now.  A new claim starts with
+		 * VSync on, which every window has, and stays there: asking again
+		 * would lose the swapchain again.
+		 */
+		d.swap_interval_error = ops.last_error();
+		d.claim = {};
+		d.claim = ops.claim_window(*d.gpu, d.window.get());
+	}
+	return static_cast<bool>(d.claim);
+}
+
 template <typename Ops>
 [[nodiscard]]
 display<Ops> open_display(const display_request &r, Ops ops)
 {
 	display<Ops> d;
+	/* What was made for SDL_GPU goes, the window too: a window is made for
+	 * one renderer.
+	 */
+	const auto fall_back{[&](const char *const what) {
+		d.fallback_reason = std::string{what} + " (" + ops.last_error() + "), using OpenGL";
+		d.chosen = renderer::gl;
+		d.swap_interval_error.reset();
+		d.claim = {};
+		d.window = {};
+		d.gpu = {};
+	}};
 	if (r.preferred == renderer::sdl_gpu)
 	{
-		d.gpu = ops.create_gpu_device(r.gpu_driver);
-		if (d.gpu)
-			d.chosen = renderer::sdl_gpu;
-		else
-			d.fallback_reason =
-			    std::string{"no SDL_GPU device ("} + ops.last_error() + "), using OpenGL";
+		d.chosen = renderer::sdl_gpu;
+		d.gpu = ops.create_gpu_device(r);
+		if (!d.gpu)
+			fall_back("no SDL_GPU device");
 	}
 	d.hidden = r.hidden;
 	d.borderless = r.borderless;
 	d.configured = r.size;
 	const auto size{windowed_size(r.size, d.hidden, d.borderless, d.window.get(), ops)};
 	d.window = ops.create_window(r.title, size, window_flags(r, d.chosen));
+	if (d.window && d.chosen == renderer::sdl_gpu && !claim_for_gpu(d, r.vsync, ops))
+	{
+		fall_back("cannot claim the window for SDL_GPU");
+		d.window = ops.create_window(r.title, size, window_flags(r, d.chosen));
+	}
 	if (!d.window)
 	{
 		d.error = std::string{"cannot create the window: "} + ops.last_error();
 		return d;
 	}
-	if (d.chosen == renderer::sdl_gpu)
-	{
-		d.claim = ops.claim_window(d.gpu.get(), d.window.get());
-		if (!d.claim)
-			d.error = std::string{"cannot claim the window for SDL_GPU: "} + ops.last_error();
-	}
-	else
+	if (d.chosen == renderer::gl)
 	{
 		d.gl = ops.create_gl_context(d.window.get());
 		if (!d.gl || !ops.make_current(d.window.get(), d.gl.get()))
@@ -362,59 +403,61 @@ inline constexpr bool gpu_debug_mode{true};
 /* SDL's side of open_display. */
 struct sdl_display_ops
 {
-	using gpu_device_ptr = sdl_unique_ptr<SDL_GPUDevice, SDL_DestroyGPUDevice>;
+	/* The game's renderer (ADR 2), which the game draws through as well. */
+	using gpu_device = render::fatal_device<render::sdlgpu::device>;
+	using gpu_device_ptr = std::unique_ptr<gpu_device>;
 	using window_ptr = sdl_unique_ptr<SDL_Window, SDL_DestroyWindow>;
+	using claim_ptr = render::sdlgpu::window_claim;
 	using gl_context_ptr = sdl_unique_ptr<SDL_GLContextState, SDL_GL_DestroyContext>;
-	/* A window claimed by an SDL_GPU device; destroying it releases the
-	 * window from the device.
-	 */
-	class claim_ptr
-	{
-		SDL_GPUDevice *device{nullptr};
-		SDL_Window *window{nullptr};
 
-	  public:
-		claim_ptr() = default;
-		claim_ptr(SDL_GPUDevice *const d, SDL_Window *const w) : device{d}, window{w}
-		{}
-		claim_ptr(claim_ptr &&o) noexcept
-		    : device{std::exchange(o.device, nullptr)}, window{std::exchange(o.window, nullptr)}
-		{}
-		claim_ptr &operator=(claim_ptr &&o) noexcept
-		{
-			std::swap(device, o.device);
-			std::swap(window, o.window);
-			return *this;
-		}
-		claim_ptr(const claim_ptr &) = delete;
-		claim_ptr &operator=(const claim_ptr &) = delete;
-		~claim_ptr()
-		{
-			if (device)
-				SDL_ReleaseWindowFromGPUDevice(device, window);
-		}
-		explicit operator bool() const
-		{
-			return device != nullptr;
-		}
-	};
-
-	static gpu_device_ptr create_gpu_device(const char *const driver)
+	/* Makes last_error say what e does; false. */
+	static bool set_error(const std::exception &e)
 	{
-		return gpu_device_ptr{SDL_CreateGPUDevice(
-		    SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL,
-		    gpu_debug_mode, driver)};
+		// NOLINTNEXTLINE(clang-diagnostic-unsafe-buffer-usage-in-format-attr-call): a C string
+		return SDL_SetError("%s", e.what());
+	}
+	/* Null when the device, its probe or its first targets fail. */
+	static gpu_device_ptr create_gpu_device(const display_request &r)
+	{
+		try
+		{
+			return std::make_unique<gpu_device>(
+			    render::sdlgpu::device::create({
+			        .target = {.width = static_cast<std::uint32_t>(r.size.width),
+					           .height = static_cast<std::uint32_t>(r.size.height)},
+			        .debug_mode = gpu_debug_mode,
+			        .driver = r.gpu_driver ? r.gpu_driver : "",
+			        .samples = r.samples,
+			    }),
+			    r.gpu_failed);
+		}
+		catch (const std::exception &e)
+		{
+			set_error(e);
+			return nullptr;
+		}
+	}
+	static claim_ptr claim_window(const gpu_device &device, SDL_Window *const window)
+	{
+		return device.inner().claim(window);
+	}
+	/* False when the claimed window may have lost its swapchain. */
+	static bool set_gpu_vsync(const gpu_device &device, const bool vsync)
+	{
+		try
+		{
+			device.inner().set_vsync(vsync);
+			return true;
+		}
+		catch (const std::exception &e)
+		{
+			return set_error(e);
+		}
 	}
 	static window_ptr create_window(const char *const title, const pixel_size size,
 	                                const SDL_WindowFlags flags)
 	{
 		return window_ptr{SDL_CreateWindow(title, size.width, size.height, flags)};
-	}
-	static claim_ptr claim_window(SDL_GPUDevice *const device, SDL_Window *const window)
-	{
-		if (!SDL_ClaimWindowForGPUDevice(device, window))
-			return {};
-		return {device, window};
 	}
 	static gl_context_ptr create_gl_context(SDL_Window *const window)
 	{
