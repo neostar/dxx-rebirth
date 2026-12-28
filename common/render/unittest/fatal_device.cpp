@@ -86,7 +86,7 @@ class fake_device final : public render::device
 std::array<std::uint8_t, 3> pixel;
 
 /* Every call the game makes to a device. */
-constexpr std::array<void (*)(render::device &), 7> every_call{
+constexpr auto every_call{std::to_array<void (*)(render::device &)>({
     [](render::device &d) { d.draw({}); },
     [](render::device &d) { d.texture({1}, nullptr); },
     [](render::device &d) { d.clear({.color = true, .depth = true}); },
@@ -97,7 +97,7 @@ constexpr std::array<void (*)(render::device &), 7> every_call{
     },
     [](render::device &d) { d.select_eye(render::eye::left); },
     [](render::device &d) { d.copy_region({}, false); },
-};
+})};
 
 }
 
