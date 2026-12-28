@@ -492,7 +492,7 @@ BOOST_AUTO_TEST_CASE(text_survives_a_handler_that_pumps_events)
 {
 	const sdl_events sdl;
 	::dcx::key_text_input_open();
-	reused_memory = {'B', '\0'};
+	reused_memory = {{'B', '\0'}};
 	push_key(SDLK_A, true);
 	push_text("A");
 	push_key(SDLK_BACKSPACE, true);
@@ -561,7 +561,7 @@ BOOST_AUTO_TEST_CASE(sub_pixel_motion_adds_up_to_whole_pixels_in_the_game)
 	for (int i{0}; i != 8; ++i)
 		push_motion(0.25f, -0.375f);
 	::dcx::event_poll();
-	const std::array<int, 3> expected{2, -3, 0};
+	const std::array<int, 3> expected{{2, -3, 0}};
 	BOOST_TEST(moved() == expected, boost::test_tools::per_element());
 	const auto [x1, y1, z1]{::dcx::mouse_get_pos()};
 	BOOST_TEST(x1 - x0 == 2);
