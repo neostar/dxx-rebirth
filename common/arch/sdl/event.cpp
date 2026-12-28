@@ -449,7 +449,7 @@ void event_poll_state::process_event_batch(const std::ranges::subrange<const SDL
 			case SDL_EVENT_AUDIO_DEVICE_ADDED:
 			case SDL_EVENT_AUDIO_DEVICE_REMOVED:
 			case SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED:
-				dcx::sdl::audio_device_event(event.adevice);
+				sdl::audio_device_event(event.adevice);
 				continue;
 #endif
 			case SDL_JOYBUTTONDOWN:
@@ -538,7 +538,7 @@ window_event_result event_process(void)
 
 	timer_update();
 #if SDL_MAJOR_VERSION == 3
-	dcx::sdl::audio_commit_frame();
+	sdl::audio_commit_frame();
 #endif
 #if DXX_USE_DBG_HARNESS
 	harness_push_input();

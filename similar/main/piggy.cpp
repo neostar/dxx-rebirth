@@ -1389,7 +1389,7 @@ void piggy_bitmap_page_in(GameBitmaps_array &GameBitmaps, const bitmap_index ent
 		pause_game_world_time p;
 #if SDL_MAJOR_VERSION == 3
 		/* A level load pages in its bitmaps here. */
-		dcx::sdl::pump_during_load();
+		::dcx::sdl::pump_during_load();
 #endif
 
 	ReDoIt:

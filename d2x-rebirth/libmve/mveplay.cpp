@@ -366,7 +366,7 @@ MVESTREAM::handle_result MVESTREAM::handle_mve_segment_initaudiobuffers(unsigned
 	if (mve_audio_enabled == MVE_play_sounds::silent || mve_audio_spec)
 		return MVESTREAM::handle_result::step_again;
 
-	const auto mixer{dcx::mix_effect_mixer()};
+	const auto mixer{::dcx::mix_effect_mixer()};
 	if (!mixer)
 		/* Audio did not open. */
 		return MVESTREAM::handle_result::step_again;
@@ -587,18 +587,18 @@ MVESTREAM::handle_result MVESTREAM::handle_mve_segment_audioframedata(const mve_
 			}
 
 #if SDL_MAJOR_VERSION == 3 && DXX_USE_SDLMIXER
-			if (const auto mixer{dcx::mix_effect_mixer()})
+			if (const auto mixer{::dcx::mix_effect_mixer()})
 			{
 				const auto bytes{std::as_bytes(p.span())};
 				switch (mixer->put_movie(bytes.first(std::min<std::size_t>(nsamp, bytes.size()))))
 				{
-					case dcx::sdl::movie_audio_put::queued:
+					case ::dcx::sdl::movie_audio_put::queued:
 						break;
-					case dcx::sdl::movie_audio_put::full:
+					case ::dcx::sdl::movie_audio_put::full:
 						if (!std::exchange(mve_audio_drop_logged, true))
-							con_printf(CON_URGENT, "Movie audio is %u s ahead: dropping what exceeds it", dcx::sdl::movie_audio_lead_seconds);
+							con_printf(CON_URGENT, "Movie audio is %u s ahead: dropping what exceeds it", ::dcx::sdl::movie_audio_lead_seconds);
 						break;
-					case dcx::sdl::movie_audio_put::failed:
+					case ::dcx::sdl::movie_audio_put::failed:
 						con_printf(CON_URGENT, "Cannot queue movie audio: %s", SDL_GetError());
 						break;
 				}
@@ -840,7 +840,7 @@ void MVE_rmEndMovie(std::unique_ptr<MVESTREAM> stream)
 #if SDL_MAJOR_VERSION == 3
 #if DXX_USE_SDLMIXER
 	if (stream->mve_audio_spec)
-		if (const auto mixer{dcx::mix_effect_mixer()})
+		if (const auto mixer{::dcx::mix_effect_mixer()})
 			mixer->close_movie();
 #else
 	static_cast<void>(stream);

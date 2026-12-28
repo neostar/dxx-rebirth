@@ -117,7 +117,7 @@ void log_device(const char *const what, const SDL_AudioDeviceID id)
 		con_printf(CON_NORMAL, "SDL audio: %s device %u: no format: %s", what, id, SDL_GetError());
 		return;
 	}
-	con_printf(CON_NORMAL, "SDL audio: %s %s, %d frames", what, dcx::sdl::audio_device_text(SDL_GetAudioDeviceName(id), spec).c_str(), frames);
+	con_printf(CON_NORMAL, "SDL audio: %s %s, %d frames", what, ::dcx::sdl::audio_device_text(SDL_GetAudioDeviceName(id), spec).c_str(), frames);
 }
 
 void log_device_event(const SDL_AudioDeviceEvent &e)
@@ -311,7 +311,7 @@ namespace {
 /* Effect i as SDL3_mixer audio, loaded on its first use as the game holds
  * it: U8 mono at the sounds' rate (area 2).
  */
-MIX_Audio *effect_audio(dcx::sdl3_effects &e, const sound_effect i)
+MIX_Audio *effect_audio(::dcx::sdl3_effects &e, const sound_effect i)
 {
 	const std::size_t n{underlying_value(i)};
 	if (e.sounds.size() <= n)
@@ -332,7 +332,7 @@ MIX_Audio *effect_audio(dcx::sdl3_effects &e, const sound_effect i)
 		 * step of the effect volume (digi_policy.h).
 		 */
 		std::vector<int16_t> samples(data.size());
-		std::ranges::transform(data, samples.begin(), dcx::sdl::effect_sample);
+		std::ranges::transform(data, samples.begin(), ::dcx::sdl::effect_sample);
 		const SDL_AudioSpec spec{.format = SDL_AUDIO_S16, .channels = 1, .freq = underlying_value(freq)};
 		a.reset(MIX_LoadRawAudio(e.mixer.mixer(), samples.data(), samples.size() * sizeof(int16_t), &spec));
 		if (!a)
@@ -345,24 +345,24 @@ MIX_Audio *effect_audio(dcx::sdl3_effects &e, const sound_effect i)
 
 sound_channel digi_mixer_start_sound(const sound_effect soundnum, const fix volume, const sound_pan pan, const int looping, const int loop_start, const int loop_end, sound_object *const soundobj)
 {
-	if (!dcx::effects || soundnum == sound_effect::None)
+	if (!::dcx::effects || soundnum == sound_effect::None)
 		return sound_channel::None;
-	auto &e{*dcx::effects};
+	auto &e{*::dcx::effects};
 	MIX_Audio *const audio{effect_audio(e, soundnum)};
 	if (!audio)
 		return sound_channel::None;
 	const auto v{e.voices.choose([&e](const std::size_t i) {
-		const auto t{dcx::sdl::effect_mixer::track_of(i)};
+		const auto t{::dcx::sdl::effect_mixer::track_of(i)};
 		return !t || !e.mixer.available(*t);
-	}, dcx::sdl::effect_track_count)};
+	}, ::dcx::sdl::effect_track_count)};
 	if (!v)
 		return sound_channel::None;
-	const auto ot{dcx::sdl::effect_mixer::track_of(*v)};
+	const auto ot{::dcx::sdl::effect_mixer::track_of(*v)};
 	if (!ot)
 		return sound_channel::None;
 	const auto t{*ot};
-	const dcx::sdl3_effects::level l{.volume = volume, .pan = static_cast<fix>(pan)};
-	e.mixer.start_on(t, audio, dcx::sdl::effect_gains(l.volume, l.pan), looping != 0, digi_loop_points(looping, loop_start, loop_end, GameSounds[soundnum].span().size()));
+	const ::dcx::sdl3_effects::level l{.volume = volume, .pan = static_cast<fix>(pan)};
+	e.mixer.start_on(t, audio, ::dcx::sdl::effect_gains(l.volume, l.pan), looping != 0, digi_loop_points(looping, loop_start, loop_end, GameSounds[soundnum].span().size()));
 	e.voices.start(t, digi_sound_is_protected(soundobj, looping, volume));
 	e.levels[t] = l;
 	return sound_channel{t};

@@ -612,7 +612,7 @@ static int main(int argc, char *argv[])
 			con_printf(CON_VERBOSE, "D" DXX_NAME_NUMBER "X-Rebirth built with PhysFS %u.%u.%u; loaded with PhysFS %u.%u.%u", vc.major, vc.minor, vc.patch, vl.major, vl.minor, vl.patch);
 		}
 #if SDL_MAJOR_VERSION == 3
-		con_printf(CON_VERBOSE, "D" DXX_NAME_NUMBER "X-Rebirth built with %s", dcx::sdl::versions_text("libSDL", SDL_VERSION, SDL_GetVersion()).c_str());
+		con_printf(CON_VERBOSE, "D" DXX_NAME_NUMBER "X-Rebirth built with %s", ::dcx::sdl::versions_text("libSDL", SDL_VERSION, SDL_GetVersion()).c_str());
 #else
 		{
 			SDL_version vc;
@@ -629,7 +629,7 @@ static int main(int argc, char *argv[])
 #endif
 #if DXX_USE_SDLIMAGE
 #if SDL_MAJOR_VERSION == 3
-		con_printf(CON_VERBOSE, "D" DXX_NAME_NUMBER "X-Rebirth built with %s", dcx::sdl::versions_text("SDL_image", SDL_IMAGE_VERSION, IMG_Version()).c_str());
+		con_printf(CON_VERBOSE, "D" DXX_NAME_NUMBER "X-Rebirth built with %s", ::dcx::sdl::versions_text("SDL_image", SDL_IMAGE_VERSION, IMG_Version()).c_str());
 #else
 		{
 			SDL_version vc;
@@ -641,7 +641,7 @@ static int main(int argc, char *argv[])
 #endif
 #if DXX_USE_SDLMIXER
 #if SDL_MAJOR_VERSION == 3
-		con_printf(CON_VERBOSE, "D" DXX_NAME_NUMBER "X-Rebirth built with %s", dcx::sdl::versions_text("SDL_mixer", SDL_MIXER_VERSION, MIX_Version()).c_str());
+		con_printf(CON_VERBOSE, "D" DXX_NAME_NUMBER "X-Rebirth built with %s", ::dcx::sdl::versions_text("SDL_mixer", SDL_MIXER_VERSION, MIX_Version()).c_str());
 #else
 		{
 			SDL_version vc;

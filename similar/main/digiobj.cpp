@@ -591,7 +591,7 @@ static int was_recording = 0;
 void digi_sync_sounds()
 {
 #if SDL_MAJOR_VERSION == 3
-	const dcx::sdl::audio_frame_commit commit_at_return;
+	const ::dcx::sdl::audio_frame_commit commit_at_return;
 #endif
 	int oldvolume;
 

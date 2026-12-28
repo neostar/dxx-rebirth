@@ -1696,7 +1696,7 @@ void ogl_loadbmtexture_f(grs_bitmap &rbm, const opengl_texture_filter texfilt, b
 		return;
 #if SDL_MAJOR_VERSION == 3
 	/* A level load uploads its textures here. */
-	dcx::sdl::pump_during_load();
+	::dcx::sdl::pump_during_load();
 #endif
 	grs_bitmap *bm = &rbm;
 	while (const auto bm_parent = bm->bm_parent)

@@ -92,10 +92,10 @@ unsigned press(const SDL_Keycode key)
 {
 	sent_keys.clear();
 	const auto e{key_event(key, true)};
-	dcx::key_handler(&e);
+	::dcx::key_handler(&e);
 	const auto code{sent_keys.empty() ? 0u : sent_keys.back()};
 	const auto r{key_event(key, false)};
-	dcx::key_handler(&r);
+	::dcx::key_handler(&r);
 	return code;
 }
 
@@ -111,7 +111,7 @@ BOOST_AUTO_TEST_CASE(keycodes_reach_the_game_key_codes_sdl2_gave)
 		SDL_Keycode key;
 		unsigned game;
 	};
-	const std::array pairs{
+	const auto pairs{std::to_array<pair>({
 	    pair{SDLK_A, KEY_A},
 	    pair{SDLK_Z, KEY_Z},
 	    pair{SDLK_0, KEY_0},
@@ -133,7 +133,7 @@ BOOST_AUTO_TEST_CASE(keycodes_reach_the_game_key_codes_sdl2_gave)
 	    pair{SDLK_MINUS, KEY_MINUS},
 	    pair{SDLK_EQUALS, KEY_EQUAL},
 	    pair{SDLK_PAUSE, KEY_PAUSE},
-	};
+	})};
 	for (const auto &p : pairs)
 		BOOST_TEST((press(p.key) & 0xffu) == p.game, "keycode " << p.key);
 }
@@ -148,7 +148,7 @@ BOOST_AUTO_TEST_CASE(command_keys_are_the_gui_keys)
 	BOOST_TEST((press(SDLK_RGUI) & 0xffu) == KEY_RMETA);
 	BOOST_TEST(press(SDLK_LMETA) == 0u);
 	const auto cmd{key_event(SDLK_LGUI, true)};
-	dcx::key_handler(&cmd);
+	::dcx::key_handler(&cmd);
 	sent_other_events = 0;
 	BOOST_TEST(press(SDLK_Q) == static_cast<unsigned>(KEY_Q + KEY_COMMAND));
 	/* Cmd-Q in play shows the game's quit dialog, which SDL_EVENT_QUIT from the app menu asks for
@@ -156,7 +156,7 @@ BOOST_AUTO_TEST_CASE(command_keys_are_the_gui_keys)
 	 */
 	BOOST_TEST(sent_other_events == 0u);
 	const auto up{key_event(SDLK_LGUI, false)};
-	dcx::key_handler(&up);
+	::dcx::key_handler(&up);
 	BOOST_TEST(press(SDLK_Q) == KEY_Q);
 }
 #else
@@ -169,10 +169,10 @@ BOOST_AUTO_TEST_CASE(gui_keys_are_no_game_key)
 	BOOST_TEST(press(SDLK_RGUI) == 0u);
 	BOOST_TEST(press(SDLK_LMETA) == 0u);
 	const auto super{key_event(SDLK_LGUI, true)};
-	dcx::key_handler(&super);
+	::dcx::key_handler(&super);
 	BOOST_TEST(press(SDLK_P) == KEY_P);
 	const auto up{key_event(SDLK_LGUI, false)};
-	dcx::key_handler(&up);
+	::dcx::key_handler(&up);
 }
 #endif
 
@@ -184,10 +184,10 @@ BOOST_AUTO_TEST_CASE(shift_alt_and_ctrl_modify_the_next_key)
 	for (const auto &[key, flag] : mods)
 	{
 		const auto d{key_event(key, true)};
-		dcx::key_handler(&d);
+		::dcx::key_handler(&d);
 		BOOST_TEST(press(SDLK_A) == static_cast<unsigned>(KEY_A + flag));
 		const auto u{key_event(key, false)};
-		dcx::key_handler(&u);
+		::dcx::key_handler(&u);
 		BOOST_TEST(press(SDLK_A) == KEY_A);
 	}
 }
@@ -201,17 +201,17 @@ BOOST_AUTO_TEST_CASE(key_flush_restores_the_lock_keys_by_game_key_code)
 	fake_keyboard[SDL_SCANCODE_CAPSLOCK] = true;
 	fake_keyboard[SDL_SCANCODE_SCROLLLOCK] = true;
 	fake_keyboard[SDL_SCANCODE_NUMLOCKCLEAR] = true;
-	dcx::CGameArg.CtlNoStickyKeys = false;
-	dcx::key_flush();
-	BOOST_TEST(dcx::keyd_pressed[KEY_CAPSLOCK]);
-	BOOST_TEST(dcx::keyd_pressed[KEY_SCROLLOCK]);
-	BOOST_TEST(dcx::keyd_pressed[KEY_NUMLOCK]);
-	BOOST_TEST(!dcx::keyd_pressed[KEY_SPACEBAR]);
-	BOOST_TEST(!dcx::keyd_pressed[KEY_PAD7]);
-	BOOST_TEST(!dcx::keyd_pressed[KEY_PADPERIOD]);
+	::dcx::CGameArg.CtlNoStickyKeys = false;
+	::dcx::key_flush();
+	BOOST_TEST(::dcx::keyd_pressed[KEY_CAPSLOCK]);
+	BOOST_TEST(::dcx::keyd_pressed[KEY_SCROLLOCK]);
+	BOOST_TEST(::dcx::keyd_pressed[KEY_NUMLOCK]);
+	BOOST_TEST(!::dcx::keyd_pressed[KEY_SPACEBAR]);
+	BOOST_TEST(!::dcx::keyd_pressed[KEY_PAD7]);
+	BOOST_TEST(!::dcx::keyd_pressed[KEY_PADPERIOD]);
 	fake_keyboard = {};
-	dcx::key_flush();
-	BOOST_TEST(!dcx::keyd_pressed[KEY_CAPSLOCK]);
+	::dcx::key_flush();
+	BOOST_TEST(!::dcx::keyd_pressed[KEY_CAPSLOCK]);
 }
 
 namespace {
@@ -219,14 +219,14 @@ namespace {
 /* A hidden window on SDL's dummy video driver, which text input needs. */
 struct dummy_window
 {
-	dcx::sdl::sdl_unique_ptr<SDL_Window, SDL_DestroyWindow> window;
+	::dcx::sdl::sdl_unique_ptr<SDL_Window, SDL_DestroyWindow> window;
 	dummy_window()
 	{
 		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
 		BOOST_REQUIRE(SDL_Init(SDL_INIT_VIDEO));
 		window.reset(SDL_CreateWindow("key test", 64, 64, SDL_WINDOW_HIDDEN));
 		BOOST_REQUIRE(window);
-		dcx::g_pRebirthSDLMainWindow = window.get();
+		::dcx::g_pRebirthSDLMainWindow = window.get();
 	}
 	dummy_window(const dummy_window &) = delete;
 	dummy_window &operator=(const dummy_window &) = delete;
@@ -234,8 +234,8 @@ struct dummy_window
 	dummy_window &operator=(dummy_window &&) = delete;
 	~dummy_window()
 	{
-		dcx::key_text_input_close();
-		dcx::g_pRebirthSDLMainWindow = nullptr;
+		::dcx::key_text_input_close();
+		::dcx::g_pRebirthSDLMainWindow = nullptr;
 		window.reset();
 		SDL_Quit();
 	}
@@ -258,10 +258,10 @@ unsigned key_down_with_text(const SDL_Keycode key, const std::vector<SDL_Event> 
 	SDL_Event down{};
 	down.key = key_event(key, true);
 	down.key.repeat = repeat;
-	const auto taken{dcx::key_take_text(down.key, after)};
-	dcx::key_handler(&down.key);
+	const auto taken{::dcx::key_take_text(down.key, after)};
+	::dcx::key_handler(&down.key);
 	const auto up{key_event(key, false)};
-	dcx::key_handler(&up);
+	::dcx::key_handler(&up);
 	return taken;
 }
 
@@ -273,16 +273,16 @@ unsigned key_down_with_text(const SDL_Keycode key, const std::vector<SDL_Event> 
 BOOST_AUTO_TEST_CASE(open_text_input_gives_shifted_text_from_the_text_event)
 {
 	const dummy_window window;
-	dcx::key_flush();
-	dcx::key_text_input_open();
-	BOOST_TEST(SDL_TextInputActive(dcx::g_pRebirthSDLMainWindow));
+	::dcx::key_flush();
+	::dcx::key_text_input_open();
+	BOOST_TEST(SDL_TextInputActive(::dcx::g_pRebirthSDLMainWindow));
 	sent_keys.clear();
 	BOOST_TEST(key_down_with_text(SDLK_A, {text_event("A")}) == 1u);
 	BOOST_TEST(!sent_keys.empty());
-	BOOST_TEST(dcx::key_ascii() == 'A');
-	BOOST_TEST(dcx::key_ascii() == 255);
-	dcx::key_text_input_close();
-	BOOST_TEST(!SDL_TextInputActive(dcx::g_pRebirthSDLMainWindow));
+	BOOST_TEST(::dcx::key_ascii() == 'A');
+	BOOST_TEST(::dcx::key_ascii() == 255);
+	::dcx::key_text_input_close();
+	BOOST_TEST(!SDL_TextInputActive(::dcx::g_pRebirthSDLMainWindow));
 }
 
 /* Test that closed text input leaves key_ascii as on SDL2: the unshifted keycode, and a text event
@@ -291,10 +291,10 @@ BOOST_AUTO_TEST_CASE(open_text_input_gives_shifted_text_from_the_text_event)
 BOOST_AUTO_TEST_CASE(closed_text_input_gives_the_keycode_as_on_sdl2)
 {
 	const dummy_window window;
-	dcx::key_flush();
+	::dcx::key_flush();
 	BOOST_TEST(key_down_with_text(SDLK_A, {text_event("A")}) == 0u);
-	BOOST_TEST(dcx::key_ascii() == 'a');
-	BOOST_TEST(dcx::key_ascii() == 255);
+	BOOST_TEST(::dcx::key_ascii() == 'a');
+	BOOST_TEST(::dcx::key_ascii() == 255);
 }
 
 /* Test that the text of a repeat the game drops is dropped with it, so it does not come back
@@ -303,15 +303,15 @@ BOOST_AUTO_TEST_CASE(closed_text_input_gives_the_keycode_as_on_sdl2)
 BOOST_AUTO_TEST_CASE(text_of_a_dropped_repeat_is_dropped)
 {
 	const dummy_window window;
-	dcx::key_flush();
-	dcx::key_toggle_repeat0();
-	dcx::key_text_input_open();
+	::dcx::key_flush();
+	::dcx::key_toggle_repeat0();
+	::dcx::key_text_input_open();
 	BOOST_TEST(key_down_with_text(SDLK_A, {text_event("a")}, true) == 1u);
-	BOOST_TEST(dcx::key_ascii() == 255);
-	dcx::key_toggle_repeat1();
+	BOOST_TEST(::dcx::key_ascii() == 255);
+	::dcx::key_toggle_repeat1();
 	BOOST_TEST(key_down_with_text(SDLK_A, {text_event("a")}, true) == 1u);
-	BOOST_TEST(dcx::key_ascii() == 'a');
-	dcx::key_text_input_close();
+	BOOST_TEST(::dcx::key_ascii() == 'a');
+	::dcx::key_text_input_close();
 }
 
 /* Test that a text event that arrives alone sends a key command for no key, with its text in the
@@ -320,17 +320,17 @@ BOOST_AUTO_TEST_CASE(text_of_a_dropped_repeat_is_dropped)
 BOOST_AUTO_TEST_CASE(a_lone_text_event_is_a_key_command_with_its_text)
 {
 	const dummy_window window;
-	dcx::key_flush();
-	dcx::key_text_input_open();
+	::dcx::key_flush();
+	::dcx::key_text_input_open();
 	sent_keys.clear();
 	const auto e{text_event("Z")};
-	BOOST_TEST((dcx::key_text_command(e.text) == window_event_result::handled));
+	BOOST_TEST((::dcx::key_text_command(e.text) == window_event_result::handled));
 	const std::vector<unsigned> expected{0};
 	BOOST_TEST(sent_keys == expected, boost::test_tools::per_element());
-	BOOST_TEST(dcx::key_ascii() == 'Z');
-	dcx::key_text_input_close();
+	BOOST_TEST(::dcx::key_ascii() == 'Z');
+	::dcx::key_text_input_close();
 	sent_keys.clear();
-	BOOST_TEST((dcx::key_text_command(e.text) == window_event_result::ignored));
+	BOOST_TEST((::dcx::key_text_command(e.text) == window_event_result::ignored));
 	BOOST_TEST(sent_keys.empty());
 }
 
@@ -339,9 +339,9 @@ BOOST_AUTO_TEST_CASE(a_lone_text_event_is_a_key_command_with_its_text)
  */
 BOOST_AUTO_TEST_CASE(no_window_leaves_text_input_closed)
 {
-	dcx::key_flush();
-	dcx::key_text_input_open();
-	BOOST_TEST(!dcx::key_text_input_active());
+	::dcx::key_flush();
+	::dcx::key_text_input_open();
+	BOOST_TEST(!::dcx::key_text_input_active());
 	BOOST_TEST(key_down_with_text(SDLK_B, {}) == 0u);
-	BOOST_TEST(dcx::key_ascii() == 'b');
+	BOOST_TEST(::dcx::key_ascii() == 'b');
 }

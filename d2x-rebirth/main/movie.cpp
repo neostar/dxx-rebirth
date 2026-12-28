@@ -164,7 +164,7 @@ movie_play_status PlayMovie(const std::span<const char> subtitles, const char *c
 	 * than at the next frame.
 	 */
 #if DXX_USE_SDLMIXER
-	if (const auto mixer{dcx::mix_effect_mixer()})
+	if (const auto mixer{::dcx::mix_effect_mixer()})
 		mixer->stop_all();
 #endif
 #else

@@ -81,12 +81,12 @@ arch_atexit arch_init()
 	/* The identifier is the bundle identifier of common/arch/cocoa/Info.plist
 	 * and, on Wayland, the application id.
 	 */
-	const dcx::sdl::app_metadata metadata{
+	const ::dcx::sdl::app_metadata metadata{
 		.name = "D" DXX_STRINGIZE(DXX_BUILD_DESCENT) "X-Rebirth",
 		.version = DXX_VERSION_STR,
 		.identifier = "com.dxx-rebirth.d" DXX_STRINGIZE(DXX_BUILD_DESCENT) "x-rebirth",
 	};
-	const auto report{dcx::sdl::init_video(metadata)};
+	const auto report{::dcx::sdl::init_video(metadata)};
 	if (report.metadata_error)
 		con_printf(CON_NORMAL, "SDL refused the application metadata: %s", report.metadata_error->c_str());
 	for (const auto name : report.refused_hints)
