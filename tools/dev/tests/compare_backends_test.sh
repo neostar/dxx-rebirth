@@ -514,27 +514,47 @@ test_default_program_paths()
 	assert_contains "$out" "sample: PASS"
 }
 
-# Test that without the programs, Linux SKIPs the GL replay naming #81 and
-# Vulkan naming #25, Windows SKIPs both naming #49, and each SKIP is a
-# visible line with no verdict (exit 0).
+# Test that on Linux the GL replay is the sdl3=1 build's, offscreen (SDL 1.2,
+# build/dev's default there, has no hidden windows), and that without it the
+# run fails, saying how to build it.
+test_linux_gl_replay_is_the_sdl3_build()
+{
+	local r f out rc u
+	r=$(make_scratch) || die "make_scratch failed"
+	f=$(fake_bins)
+	u=$(fake_uname Linux)
+	mkdir -p "$r/tools" "$r/build/dev-sdl3/common"
+	cp -R "$DEV_DIR" "$r/tools/dev"
+	out=$(PATH=$u:$PATH "$r/tools/dev/compare-backends.sh" --gpu-frames "$(frames_dir "$f" 100 100)" \
+		"$TRACE" metal 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "build.sh dev sdl3=1 build/dev-sdl3/common/rtrace builds it"
+	printf '#!/bin/sh\necho "video=$SDL_VIDEO_DRIVER" >> "%s/video"\nexec "%s/fake-GL" "$@"\n' \
+		"$r" "$f" > "$r/build/dev-sdl3/common/rtrace"
+	chmod +x "$r/build/dev-sdl3/common/rtrace"
+	out=$(env -u SDL_VIDEO_DRIVER PATH="$u:$PATH" "$r/tools/dev/compare-backends.sh" \
+		--gpu-frames "$(FAKE_FILLS_GL='100 100' frames_dir "$f" 100 100)" "$TRACE" metal 2>&1) &&
+		rc=0 || rc=$?
+	assert_contains "$(cat "$r/video")" "video=offscreen"
+	assert_contains "$out" "sample: "
+}
+
+# Test that without the programs, Linux SKIPs Vulkan naming #25, Windows
+# SKIPs both naming #49, and each SKIP is a visible line with no verdict
+# (exit 0).
 test_missing_pieces_skip_naming_their_tickets()
 {
 	local f out u cb2
 	f=$(fake_bins)
 	cb2=$(bare_script)
 	u=$(fake_uname Linux)
-	out=$(PATH=$u:$PATH "$cb2" --rtrace-gpu "$f/fake-GPU" \
-		"$TRACE" vulkan 2>&1)
-	assert_eq "$?" 0 "$out"
-	assert_contains "$out" "SKIP the GL replay"
-	assert_contains "$out" "#81"
-	assert_contains "$out" "SKIP: no verdict"
-	assert_not_contains "$out" "PASS"
 	out=$(PATH=$u:$PATH "$cb2" --rtrace "$f/fake-GL" \
 		"$TRACE" vulkan 2>&1)
 	assert_eq "$?" 0 "$out"
 	assert_contains "$out" "SKIP the Vulkan replay"
 	assert_contains "$out" "#25"
+	assert_contains "$out" "SKIP: no verdict"
+	assert_not_contains "$out" "PASS"
 	u=$(fake_uname MINGW64_NT-10.0)
 	out=$(PATH=$u:$PATH "$cb2" "$TRACE" d3d12 2>&1)
 	assert_eq "$?" 0 "$out"
@@ -576,6 +596,7 @@ test_backend_off_its_platform_skips_despite_a_built_program()
 	mkdir -p "$r/tools" "$r/build/dev/common" "$r/build/dev-sdl3/common"
 	cp -R "$DEV_DIR" "$r/tools/dev"
 	cp "$f/fake-GL" "$r/build/dev/common/rtrace"
+	cp "$f/fake-GL" "$r/build/dev-sdl3/common/rtrace"
 	cp "$f/fake-GPU" "$r/build/dev-sdl3/common/rtrace-gpu"
 	u=$(fake_uname Darwin)
 	out=$(PATH=$u:$PATH "$r/tools/dev/compare-backends.sh" "$TRACE" vulkan 2>&1)
@@ -743,7 +764,7 @@ test_require_verdict()
 	f=$(fake_bins)
 	cb2=$(bare_script)
 	u=$(fake_uname Linux)
-	out=$(PATH=$u:$PATH "$cb2" --require-verdict --rtrace-gpu "$f/fake-GPU" \
+	out=$(PATH=$u:$PATH "$cb2" --require-verdict --rtrace "$f/fake-GL" \
 		"$TRACE" vulkan 2>&1; echo "status $?")
 	assert_contains "$out" "SKIP: no verdict"
 	assert_contains "$out" "--require-verdict"

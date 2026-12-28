@@ -50,11 +50,14 @@ git ignores.
 
 ### Linux
 
-The Linux pieces are not all there yet, and the script says so with a `SKIP` line instead of
-passing.
+The GL replay runs; the Vulkan one is not all there yet, and the script says so with a `SKIP` line
+instead of passing.
 
-- The GL replay on Linux comes with ticket #81, and Vulkan on lavapipe (a software Vulkan) with
-  ticket #25. Until then, take the frames from elsewhere (see "Frames from another machine").
+- GL draws offscreen, without a display, from an SDL 3 build:
+  `tools/dev/build.sh dev sdl3=1 build/dev-sdl3/common/rtrace` (the default SDL 1.2 build has no
+  hidden windows). Its frames are Linux's own: compare them with frames drawn on the same machine.
+- Vulkan on lavapipe (a software Vulkan) comes with ticket #25. Until then, take the Vulkan frames
+  from elsewhere (see "Frames from another machine").
 - The reference container (`tools/dev/container.sh build`, then `container.sh run ...`) holds all
   the pinned tools. You need Docker and nothing else from the list above.
 - Outside the container, frames that differ from GL's need Python 3.13 with numpy and flip-evaluator, at the versions pinned in

@@ -41,16 +41,19 @@
 #                     directory, removed at the end)
 #   --rtrace PATH     the GL replay program (default
 #                     build/dev/common/rtrace; build.sh dev
-#                     build/dev/common/rtrace builds it)
+#                     build/dev/common/rtrace builds it; on Linux
+#                     build/dev-sdl3/common/rtrace, built with sdl3=1: the
+#                     SDL 1.2 build there has no hidden windows)
 #   --rtrace-gpu PATH the SDL_GPU replay program (default
 #                     build/dev-sdl3/common/rtrace-gpu; build.sh dev sdl3=1
 #                     build/dev-sdl3/common/rtrace-gpu builds it)
 # Each replay has COMPARE_BACKENDS_TIMEOUT seconds (default 300); one that
 # runs out is killed and fails.
 #
-# Platforms: macOS runs Metal on its own.  Missing defaults are SKIPs, each
-# naming the ticket that adds the piece: the GL replay on Linux (#81), the
-# Vulkan replay (Linux, lavapipe, #25; off Linux always), and on Windows
+# Platforms: macOS runs Metal on its own; Linux replays GL offscreen
+# (SDL_VIDEO_DRIVER=offscreen unless set).  Missing defaults are SKIPs, each
+# naming the ticket that adds the piece: the Vulkan replay (Linux, lavapipe,
+# #25; off Linux always), and on Windows
 # (Git Bash) the GL replay (#49) and the D3D12 replay (#49; off Windows
 # always).  A program named with --rtrace or --rtrace-gpu
 # that is missing fails everywhere; Metal off macOS fails (give
@@ -198,14 +201,14 @@ if [[ -z $gl_frames ]]; then
 		[[ -x $rtrace ]] ||
 			{ echo "compare-backends: no rtrace at $rtrace" >&2; fail=1; }
 	else
-		rtrace=$root/build/dev/common/rtrace$exe
+		rtrace=$root/build/dev/common/rtrace$exe build_with=""
+		[[ $platform != linux ]] ||
+			rtrace=$root/build/dev-sdl3/common/rtrace build_with="sdl3=1 "
 		if [[ ! -x $rtrace ]]; then
 			case $platform in
-				macos)
-					echo "compare-backends: no rtrace at $rtrace; build.sh dev build/dev/common/rtrace builds it" >&2
+				macos|linux)
+					echo "compare-backends: no rtrace at $rtrace; build.sh dev $build_with${rtrace#"$root"/} builds it" >&2
 					fail=1 ;;
-				linux)
-					skip "the GL replay: no rtrace at $rtrace; Linux needs #81's GL replay (--gl-frames DIR takes frames recorded elsewhere)" ;;
 				windows)
 					skip "the GL replay: no rtrace$exe at $rtrace; Windows needs #49's Windows rtrace (--gl-frames DIR takes frames recorded elsewhere)" ;;
 			esac
@@ -256,6 +259,9 @@ if [[ -z $out ]]; then
 	trap 'rm -rf "${tmp:?}"' EXIT
 	out=$tmp
 fi
+# A caller's video driver wins; Linux may have no display.
+[[ $platform != linux ]] ||
+	export SDL_VIDEO_DRIVER=${SDL_VIDEO_DRIVER:-offscreen} SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-offscreen}
 if [[ -z $gl_frames ]]; then
 	replayed=1
 	gl_frames=$out/gl
