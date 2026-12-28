@@ -5906,14 +5906,14 @@ class DXXProgram(DXXCommon):
 			resfile = env.RES(target=j(program.user_settings.builddir, rcdir, f'{program.target}.res{env["OBJSUFFIX"]}'), source=j(rcdir, 'dxx-rebirth.rc'))
 			Depends = env.Depends
 			File = env.File
-			sdl_major = program.user_settings._sdl_major
-			# dxx-rebirth.rc chooses the same manifest by SDL_MAJOR_VERSION.
-			Depends(resfile, File(j(rcdir, 'dxx-rebirth-sdl3.manifest' if sdl_major == 3 else 'dxx-rebirth.manifest')))
+			Depends(resfile, File(j(rcdir, 'dxx-rebirth.manifest')))
+			# dxx-rebirth.rc chooses between the two by SDL_MAJOR_VERSION.
+			Depends(resfile, File(j(rcdir, 'dxx-rebirth-sdl3.manifest')))
 			Depends(resfile, File(j(rcdir, f'{program.target}.ico')))
 			self.platform_objects = [resfile]
 			env.Prepend(
 				CXXFLAGS = ['-fno-omit-frame-pointer'],
-				RCFLAGS = [f'-D{d[0]}={d[1]}' for d in program.env_CPPDEFINES] + ['-D' f'DXX_VERSION_SEQ={program.DXX_VERSION_SEQ}', f'-DSDL_MAJOR_VERSION={sdl_major}'],
+				RCFLAGS = [f'-D{d[0]}={d[1]}' for d in program.env_CPPDEFINES] + ['-D' f'DXX_VERSION_SEQ={program.DXX_VERSION_SEQ}', f'-DSDL_MAJOR_VERSION={program.user_settings._sdl_major}'],
 			)
 			env.Append(
 				LIBS = ['wsock32', 'ws2_32', 'winmm', 'mingw32'],

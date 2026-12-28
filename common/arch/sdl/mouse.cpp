@@ -207,14 +207,12 @@ window_event_result mouse_wheel_handler(const SDL_MouseWheelEvent *const mwe)
 window_event_result mouse_motion_handler(const SDL_MouseMotionEvent *const mme)
 {
 	Mouse.cursor_time = timer_query();
+	Mouse.x += mme->xrel;
+	Mouse.y += mme->yrel;
 #if SDL_MAJOR_VERSION == 3
 	const auto [xrel, yrel]{Mouse.motion.take(mme->xrel, mme->yrel)};
-	Mouse.x += mme->xrel;
-	Mouse.y += mme->yrel;
 	const d_event_mouse_moved event{event_type::mouse_moved, xrel, yrel, 0};
 #else
-	Mouse.x += mme->xrel;
-	Mouse.y += mme->yrel;
 	
 	// z handled in mouse_button_handler
 	const d_event_mouse_moved event{event_type::mouse_moved, mme->xrel, mme->yrel, 0};
@@ -229,14 +227,7 @@ void mouse_flush()	// clears all mice events...
 {
 //	event_poll();
 	static_cast<flushable_mouseinfo &>(Mouse) = {};
-#if SDL_MAJOR_VERSION == 3
-	/* The flush emptied the accumulator, and the position's fraction stays out
-	 * of it: it is where the cursor is, not motion still to report.
-	 */
 	SDL_GetMouseState(&Mouse.x, &Mouse.y); // necessary because polling only gives us the delta.
-#else
-	SDL_GetMouseState(&Mouse.x, &Mouse.y); // necessary because polling only gives us the delta.
-#endif
 }
 
 //========================================================================

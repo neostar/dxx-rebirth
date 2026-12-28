@@ -56,9 +56,9 @@ reachable topology=fan blend=normal depth=off alpha_ref=off,default wrap=clamp a
 
 reachable topology=fan blend=none depth=off alpha_ref=off,default wrap=clamp aniso=off format=rgba8 : movies, d2x-rebirth/main/movie.cpp:240 `ogl_ubitblt_i(`.
 
-reachable topology=fan blend=normal depth=off alpha_ref=off,default format=none : boxes and disks, similar/arch/ogl/gr.cpp:1131 `render::topology::fan`, similar/arch/ogl/ogl.cpp:931 `render::topology::fan`.
+reachable topology=fan blend=normal depth=off alpha_ref=off,default format=none : boxes and disks, similar/arch/ogl/gr.cpp:1126 `render::topology::fan`, similar/arch/ogl/ogl.cpp:931 `render::topology::fan`.
 
-reachable topology=lines,points blend=normal depth=off alpha_ref=default format=none : 2D lines and pixels, similar/arch/ogl/gr.cpp:1152 `render::topology::lines`, similar/arch/ogl/gr.cpp:1095 `render::topology::points`.
+reachable topology=lines,points blend=normal depth=off alpha_ref=default format=none : 2D lines and pixels, similar/arch/ogl/gr.cpp:1147 `render::topology::lines`, similar/arch/ogl/gr.cpp:1090 `render::topology::points`.
 
 reachable topology=strip,lines,line_loop blend=normal depth=off alpha_ref=default format=none : the vertex reticle and circles, similar/arch/ogl/ogl.cpp:792 `render::topology::lines`, similar/arch/ogl/ogl.cpp:823 `render::topology::strip`, similar/arch/ogl/ogl.cpp:848 `render::topology::line_loop`, similar/arch/ogl/ogl.cpp:912 `render::topology::line_loop`.
 
@@ -66,7 +66,7 @@ reachable topology=fan,lines blend=normal depth=test_and_write alpha_ref=default
 
 reachable topology=fan blend=normal depth=test_and_write alpha_ref=wall format=none : cloaked walls in the first pass (Descent 2), similar/main/render.cpp:266 `g3_draw_poly`.
 
-reachable topology=fan blend=palfx_neg,additive_c depth=off alpha_ref=default format=none : the palette flash, similar/arch/ogl/gr.cpp:1161 `render::draw_palette_flash`.
+reachable topology=fan blend=palfx_neg,additive_c depth=off alpha_ref=default format=none : the palette flash, similar/arch/ogl/gr.cpp:1156 `render::draw_palette_flash`.
 
 # Neither: counted as reachable, so missing coverage until a trace hits it or
 # a rule above settles it.

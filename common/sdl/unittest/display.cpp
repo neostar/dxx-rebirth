@@ -411,7 +411,7 @@ struct running_game
 	explicit running_game(const fake_sdl &initial = {.pixel_density = 2})
 	    : sdl{initial}, display{dcx::sdl::open_display(gl_request(), fake_ops{&sdl})}
 	{
-		dcx::sdl::cover_window(display, configured, fake_ops{&sdl}, game);
+		set_mode(configured);
 	}
 	void send(const SDL_EventType type, const SDL_WindowID id = main_window)
 	{
@@ -426,8 +426,7 @@ struct running_game
 	void set_mode(const pixel_size size)
 	{
 		configured = size;
-		dcx::sdl::set_windowed_size(display, configured, fake_ops{&sdl});
-		dcx::sdl::cover_window(display, configured, fake_ops{&sdl}, game);
+		dcx::sdl::set_mode(display, configured, fake_ops{&sdl}, game);
 	}
 	/* The player's toggle, which SDL takes and has not answered yet. */
 	void request_fullscreen_toggle()

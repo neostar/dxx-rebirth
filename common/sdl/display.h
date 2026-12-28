@@ -146,6 +146,18 @@ inline pixel_size scaled_window_size(const pixel_size configured, const float sc
 	return {.width = scaled(configured.width), .height = scaled(configured.height)};
 }
 
+/* The size to give a windowed game's window, in window coordinates.  `window`
+ * is the window, or null before SDL makes it: the scale is then the display's
+ * that SDL will open it on.
+ */
+template <typename Ops, typename Window>
+[[nodiscard]]
+pixel_size windowed_size(const pixel_size configured, const bool hidden, Window *const window,
+                         Ops ops)
+{
+	return hidden ? configured : scaled_window_size(configured, ops.content_scale(window));
+}
+
 template <typename Ops>
 [[nodiscard]]
 display<Ops> open_display(const display_request &r, Ops ops)
@@ -162,10 +174,8 @@ display<Ops> open_display(const display_request &r, Ops ops)
 	}
 	d.hidden = r.hidden;
 	d.configured = r.size;
-	/* No window yet: the scale is the display's that SDL will open it on. */
-	d.window = ops.create_window(
-	    r.title, r.hidden ? r.size : scaled_window_size(r.size, ops.content_scale(nullptr)),
-	    window_flags(r, d.chosen));
+	d.window = ops.create_window(r.title, windowed_size(r.size, r.hidden, d.window.get(), ops),
+	                             window_flags(r, d.chosen));
 	if (!d.window)
 	{
 		d.error = std::string{"cannot create the window: "} + ops.last_error();
@@ -221,8 +231,7 @@ void set_windowed_size(display<Ops> &d, const pixel_size configured, Ops ops)
 	if (d.state.requested_fullscreen())
 		return;
 	d.configured = configured;
-	ops.set_window_size(
-	    window, d.hidden ? configured : scaled_window_size(configured, ops.content_scale(window)));
+	ops.set_window_size(window, windowed_size(configured, d.hidden, window, ops));
 	ops.sync_window(window);
 }
 
@@ -238,12 +247,14 @@ void set_windowed_size(display<Ops> &d, const pixel_size configured, Ops ops)
  * `configured` is the configured resolution at the time of the call.
  */
 
-/* Make the canvas cover the window at its own pixels.  A window without any,
- * as a minimised one can be, leaves the canvas the configured size.
+/* Set the configured resolution: size the window, then make the canvas cover it
+ * at its own pixels.  A window without any, as a minimised one can be, leaves
+ * the canvas the configured size.
  */
 template <typename Ops, typename Game>
-void cover_window(display<Ops> &d, const pixel_size configured, Ops ops, Game &&game)
+void set_mode(display<Ops> &d, const pixel_size configured, Ops ops, Game &&game)
 {
+	set_windowed_size(d, configured, ops);
 	const auto pixels{ops.window_pixels(d.window.get())};
 	game.set_canvas(pixels.width > 0 && pixels.height > 0 ? pixels : configured);
 }

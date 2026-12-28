@@ -47,12 +47,6 @@ manifest_named()
 		sed -n 's/.*RT_MANIFEST[[:space:]]*"\([^"]*\)".*/\1/p'
 }
 
-# Print the manifests SCons rebuilds the resources of dry run $1 for.
-manifests_watched()
-{
-	grep -oE "$rc_dir/[^ ]*\.manifest" <<< "$1" | sort -u
-}
-
 # Fail unless both games' resources for SDL major version $1 embed manifest $2
 # and are rebuilt when it changes.
 assert_manifest()
@@ -62,7 +56,7 @@ assert_manifest()
 		out=$(resource_dry_run "$program" "$1")
 		assert_contains "$out" 'windres ' "$program, SDL $1"
 		assert_eq "$(manifest_named "$out")" "$2" "$program, SDL $1: the embedded manifest"
-		assert_eq "$(manifests_watched "$out")" "$rc_dir/$2" "$program, SDL $1: the dependency"
+		assert_contains "$out" "+-$rc_dir/$2" "$program, SDL $1: the dependency"
 	done
 }
 

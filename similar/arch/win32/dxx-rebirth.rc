@@ -14,7 +14,7 @@
 #elif DXX_BUILD_DESCENT == 2
 #define DXX_ICON_NUMBER	"2"
 #endif
-/* From SConstruct, which has the same choice in the resource's dependencies. */
+/* SDL_MAJOR_VERSION comes from SConstruct: a resource script sees no SDL header. */
 #if SDL_MAJOR_VERSION == 3
 1	RT_MANIFEST	"dxx-rebirth-sdl3.manifest"
 #else

@@ -370,7 +370,7 @@ Interface (what a caller must know):
   window's pixel size now (`SDL_GetWindowSizeInPixels`) differs from the canvas, sets the canvas
   and sends the game's existing `d_window_size_event`. `gr_window_visibility` gives the pacer the
   visibility.
-- `set_windowed_size`, `cover_window` and `handle_window_event` (`common/sdl/display.h`) — how
+- `set_mode` and `handle_window_event` (`common/sdl/display.h`) — how
   points, pixels and events change window and canvas, over `Ops` and a `Game` that owns the canvas:
   `canvas_follower` in `gr.cpp`, a fake in the unit tests. `gr.cpp` only forwards, so a rule about
   sizes goes here, with its test.

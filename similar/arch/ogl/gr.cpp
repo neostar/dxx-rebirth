@@ -184,8 +184,7 @@ sdl::pixel_size pixel_size_of(const screen_mode mode)
 
 void gr_set_mode_from_window_size()
 {
-	if (main_display)
-		sdl::cover_window(*main_display, pixel_size_of(Game_screen_mode), sdl::sdl_display_ops{}, canvas_follower{});
+	gr_set_mode(Game_screen_mode);
 }
 #endif
 
@@ -759,11 +758,7 @@ static int gr_check_mode(const screen_mode mode)
 int gr_set_mode(const screen_mode mode)
 {
 	if (main_display)
-	{
-		const auto configured{pixel_size_of(mode)};
-		sdl::set_windowed_size(*main_display, configured, sdl::sdl_display_ops{});
-		sdl::cover_window(*main_display, configured, sdl::sdl_display_ops{}, canvas_follower{});
-	}
+		sdl::set_mode(*main_display, pixel_size_of(mode), sdl::sdl_display_ops{}, canvas_follower{});
 	return 0;
 }
 
