@@ -339,11 +339,6 @@ void gl_device::texture(const texture_slot slot, const texture_image *const imag
 	upload(*image, front_end_.max_anisotropy);
 }
 
-std::uint32_t gl_device::gl_name(const texture_slot slot) const
-{
-	return names_.find(slot);
-}
-
 void gl_device::take_textures(gl_device &from)
 {
 	names_.take(from.names_);

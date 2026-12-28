@@ -135,10 +135,14 @@ class gl_device final : public device
 	 */
 	void texture(texture_slot slot, const texture_image *image) override;
 	/* The GL texture name of slot, 0 when it holds none: the front end binds
-	 * it for the code not yet drawing through the device.
+	 * it for the code not yet drawing through the device, on every textured
+	 * draw.
 	 */
 	[[nodiscard]]
-	std::uint32_t gl_name(texture_slot slot) const;
+	std::uint32_t gl_name(const texture_slot slot) const
+	{
+		return names_.find(slot);
+	}
 	/* Takes the textures of from, a device of the same GL context that
 	 * this one replaces, as upstream keeps them across an SDL2 mode change;
 	 * from is left with none.  Throws std::logic_error when this device

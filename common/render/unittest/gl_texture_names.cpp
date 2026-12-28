@@ -64,3 +64,19 @@ BOOST_AUTO_TEST_CASE(take_into_held_names_is_refused)
 	BOOST_CHECK_THROW(a.take(b), std::logic_error);
 	BOOST_TEST(b.find({2}) == 8u);
 }
+
+/* Test that a slot past the last the names keep is refused, so a trace that
+ * names one cannot make the table fill the memory; it holds no name.
+ */
+BOOST_AUTO_TEST_CASE(slot_past_the_last_is_refused)
+{
+	gl::texture_names names;
+	const render::texture_slot last{gl::texture_names::max_slot};
+	const render::texture_slot past{gl::texture_names::max_slot + 1};
+	(void)names.exchange(last, 7);
+	BOOST_TEST(names.find(last) == 7u);
+	BOOST_CHECK_THROW((void)names.exchange(past, 8), std::length_error);
+	BOOST_TEST(names.find(past) == 0u);
+	BOOST_TEST(names.exchange(past, 0) == 0u);
+	BOOST_TEST(names.size() == 1u);
+}
