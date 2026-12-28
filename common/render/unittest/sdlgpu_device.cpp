@@ -44,6 +44,7 @@
 #include "common/render/rtrace/lines_colours.h"
 #include "common/render/rtrace/lines_coverage.h"
 #include "common/render/rtrace/sample_trace.h"
+#include "common/render/sdlgpu_canvas.h"
 #include "common/render/sdlgpu_clears.h"
 #include "common/render/sdlgpu_window.h"
 #include "common/render/trace.h"
@@ -2098,6 +2099,62 @@ BOOST_AUTO_TEST_CASE(a_resize_to_no_pixels_logs_no_sample_count)
 	const logged_lines log;
 	BOOST_CHECK_THROW(d->resize({.width = 0, .height = 48}), std::runtime_error);
 	BOOST_TEST(logged_lines::with("samples") == 0u);
+}
+
+/* Test that a canvas too large for the player's sample count draws with
+ * fewer, and that the next one that has room for them gets them back.
+ */
+BOOST_AUTO_TEST_CASE(a_canvas_gets_its_samples_back)
+{
+	constexpr render::extent large{.width = 128, .height = 96};
+	auto c{multisampled_config(4)};
+	c.refuse_targets = [&large](const render::extent size, const std::uint32_t n) {
+		return size == large && n > 1;
+	};
+	const auto d{sdlgpu::device::create(c)};
+	BOOST_TEST(!sdlgpu::fit_canvas(*d, large, 4).has_value());
+	BOOST_TEST(d->samples() == 1u);
+	BOOST_TEST(!sdlgpu::fit_canvas(*d, target, 4).has_value());
+	BOOST_TEST(d->samples() == 4u);
+}
+
+/* Test that a refused canvas says why and leaves the device drawing at the
+ * size it had.
+ */
+BOOST_AUTO_TEST_CASE(a_refused_canvas_keeps_the_size)
+{
+	constexpr render::extent large{.width = 128, .height = 96};
+	auto c{multisampled_config(4)};
+	c.refuse_targets = [&large](const render::extent size, std::uint32_t) { return size == large; };
+	const auto d{sdlgpu::device::create(c)};
+	const auto refused{sdlgpu::fit_canvas(*d, large, 4)};
+	BOOST_REQUIRE(refused.has_value());
+	BOOST_TEST(refused.value().contains("refuses the targets"));
+	BOOST_TEST(d->samples() == 4u);
+	d->draw(quad{{{1, 0, 0, 1}}}.call);
+	BOOST_TEST(pixels_other_than(drawing(*d), red) == 0u);
+}
+
+/* Test that the texture count is the slots with an image: a released one is
+ * out of it although its texture stays for a while.
+ */
+BOOST_AUTO_TEST_CASE(texture_count_leaves_released_slots_out)
+{
+	const auto d{sdlgpu::device::create(test_config(target))};
+	const std::vector<std::uint8_t> rgba(4, 255);
+	const render::texture_image white{{.size = {.width = 1, .height = 1},
+	                                   .format = render::texture_format::rgba8,
+	                                   .filter = render::filter::nearest,
+	                                   .anisotropic = false,
+	                                   .has_transparency = false},
+	                                  rgba};
+	d->texture({1}, &white);
+	d->texture({2}, &white);
+	BOOST_TEST(d->texture_count() == 2u);
+	d->texture({1}, nullptr);
+	BOOST_TEST(d->texture_count() == 1u);
+	d->texture({1}, &white);
+	BOOST_TEST(d->texture_count() == 2u);
 }
 
 /* Test that a device created where 4 and 2 samples cannot be had takes 1,

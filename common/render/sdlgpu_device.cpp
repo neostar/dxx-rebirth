@@ -1391,6 +1391,11 @@ void device::texture(const texture_slot slot, const texture_image *const image)
 	std::erase_if(s.spares, [&](const spare_slot &p) { return p.slot == slot.index; });
 }
 
+std::size_t device::texture_count() const
+{
+	return state_->textures.size() - state_->spares.size();
+}
+
 void device::clear(const clear_targets targets)
 {
 	state_->record.clear(targets);

@@ -315,6 +315,9 @@ class device final : public render::device
 	const device_caps &probed() const;
 	[[nodiscard]]
 	std::shared_ptr<const resource_ledger> ledger() const;
+	/* The slots that hold an image. */
+	[[nodiscard]]
+	std::size_t texture_count() const;
 	/* The samples per pixel of the targets and pipelines. */
 	[[nodiscard]]
 	std::uint32_t samples() const;
