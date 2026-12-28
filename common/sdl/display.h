@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "common/sdl/dxx-sdl.h"
@@ -131,48 +132,41 @@ constexpr SDL_WindowFlags window_flags(const display_request &r, const renderer 
 	return flags;
 }
 
-/* The window size, in window coordinates, for the configured size on a
- * display of content scale `scale` (section 4): 1 on macOS, the desktop's
- * scaling on Windows and X11, whose window coordinates are pixels.  A scale
- * SDL could not report (0) counts as 1.
- */
-[[nodiscard]]
-inline pixel_size scaled_window_size(const pixel_size configured, const float scale)
+/* The height of a window's frame above and below its content. */
+struct frame_height
 {
-	if (!(scale > 0.f))
-		return configured;
-	const auto scaled{[scale](const int n) {
-		return static_cast<int>(std::lround(static_cast<float>(n) * scale));
-	}};
-	return {.width = scaled(configured.width), .height = scaled(configured.height)};
-}
+	int top{0};
+	int bottom{0};
+};
 
-/* The content scale to size a window of the configured size with, on a display
- * with `usable` room for windows: `scale`, or the largest that fits, but at
- * least 1, since the player chose the configured size itself.  Size 0x0, when
- * SDL cannot say, limits nothing.
+/* The size, in window coordinates, for the content of a window of the
+ * configured size on a display of content scale `scale` (section 4): 1 on
+ * macOS, the desktop's scaling on Windows and X11, whose window coordinates
+ * are pixels.  A scale SDL could not report (0) counts as 1.  It fits `area`,
+ * if there is one, both sides alike, even below the configured size: the
+ * game's window cannot be resized, so its title bar has to be in reach.
  *
- * SDL centres a new window's content, not its frame, so content as high as the
- * room would push the title bar off the top, and the game's window cannot be
- * resized.  The frame's size is known only once the window exists; an eighth
- * of the height, half of it above, holds a title bar at 150% on a 1080 pixel
- * display.
+ * An eighth of the area's height stays free for the frame, whose size is known
+ * only once the window exists.  That is an estimate: Windows' frame at 200% on
+ * a 1080 pixel display takes about two thirds of it.
  */
 [[nodiscard]]
-constexpr float fitting_scale(const pixel_size configured, const float scale,
-                              const pixel_size usable)
+inline pixel_size fitting_size(const pixel_size configured, const float scale,
+                               const std::optional<SDL_Rect> &area)
 {
-	if (!(scale > 1.f) || usable.width <= 0 || usable.height <= 0)
-		return scale;
-	const float width{static_cast<float>(usable.width) / static_cast<float>(configured.width)};
-	const float height{static_cast<float>(usable.height) * 0.875f /
-	                   static_cast<float>(configured.height)};
-	return std::max(1.f, std::min({scale, width, height}));
+	const auto width{static_cast<float>(configured.width)};
+	const auto height{static_cast<float>(configured.height)};
+	float fit{scale > 0.f ? scale : 1.f};
+	if (area)
+		fit = std::min({fit, static_cast<float>(area->w) / width,
+		                static_cast<float>(area->h) * 0.875f / height});
+	return {.width = static_cast<int>(std::lround(width * fit)),
+	        .height = static_cast<int>(std::lround(height * fit))};
 }
 
 /* The size to give a windowed game's window, in window coordinates.  `window`
- * is the window, or null before SDL makes it: the scale is then the display's
- * that SDL will open it on.
+ * is the window, or null before SDL makes it: the display is then the one that
+ * SDL will open it on.
  */
 template <typename Ops, typename Window>
 [[nodiscard]]
@@ -181,8 +175,24 @@ pixel_size windowed_size(const pixel_size configured, const bool hidden, Window 
 {
 	if (hidden)
 		return configured;
-	return scaled_window_size(
-	    configured, fitting_scale(configured, ops.content_scale(window), ops.usable_size(window)));
+	return fitting_size(configured, ops.content_scale(window), ops.window_area(window));
+}
+
+/* Move a window whose content is `size` onto `area`, as far as it has to go;
+ * the title bar comes first.  SDL_SyncWindow then waits for it.
+ */
+template <typename Ops, typename Window>
+void move_onto(const SDL_Rect &area, Window *const window, const pixel_size size, Ops ops)
+{
+	const SDL_Point at{ops.window_position(window)};
+	const frame_height frame{ops.window_frame(window)};
+	const SDL_Point to{
+	    .x = std::max(area.x, std::min(at.x, area.x + area.w - size.width)),
+	    .y = std::max(area.y + frame.top,
+		              std::min(at.y, area.y + area.h - frame.bottom - size.height)),
+	};
+	if (to.x != at.x || to.y != at.y)
+		ops.set_window_position(window, to);
 }
 
 template <typename Ops>
@@ -201,8 +211,8 @@ display<Ops> open_display(const display_request &r, Ops ops)
 	}
 	d.hidden = r.hidden;
 	d.configured = r.size;
-	d.window = ops.create_window(r.title, windowed_size(r.size, r.hidden, d.window.get(), ops),
-	                             window_flags(r, d.chosen));
+	const auto size{windowed_size(r.size, r.hidden, d.window.get(), ops)};
+	d.window = ops.create_window(r.title, size, window_flags(r, d.chosen));
 	if (!d.window)
 	{
 		d.error = std::string{"cannot create the window: "} + ops.last_error();
@@ -229,15 +239,31 @@ display<Ops> open_display(const display_request &r, Ops ops)
 		 * What SDL then reports, a hidden window's pending flag included,
 		 * is where toggles start: the request may have been refused.
 		 */
-		ops.sync_window(d.window.get());
-		d.state = window_state{ops.fullscreen(d.window.get())};
+		const auto window{d.window.get()};
+		ops.sync_window(window);
+		d.state = window_state{ops.fullscreen(window)};
+		/* SDL centres the content, not the frame, so the title bar can be
+		 * off screen (on X11 the window manager places the window).
+		 */
+		if (const auto area{ops.window_area(window)}; area && !r.hidden)
+		{
+			if (d.state.requested_fullscreen())
+				/* Leaving fullscreen then does all of it. */
+				d.configured = {};
+			else
+			{
+				move_onto(*area, window, size, ops);
+				ops.sync_window(window);
+			}
+		}
 	}
 	return d;
 }
 
 /* Make a windowed game's window the size `configured` asks for, as
- * open_display did.  It has that size on return, or the nearest the window
- * manager allows: the canvas takes its size from the window.
+ * open_display did, and keep it on its display.  It has that size on return,
+ * or the nearest the window manager allows: the canvas takes its size from the
+ * window.
  *
  * Two windows are left alone.  One that already has this configured size:
  * after a move to a display of another content scale SDL keeps its pixels, and
@@ -259,7 +285,12 @@ void set_windowed_size(display<Ops> &d, const pixel_size configured, Ops ops)
 	if (d.state.requested_fullscreen() || ops.fullscreen(window))
 		return;
 	d.configured = configured;
-	ops.set_window_size(window, windowed_size(configured, d.hidden, window, ops));
+	/* Before the window grows, and may lie more on another display. */
+	const auto area{ops.window_area(window)};
+	const auto size{windowed_size(configured, d.hidden, window, ops)};
+	ops.set_window_size(window, size);
+	if (area && !d.hidden)
+		move_onto(*area, window, size, ops);
 	ops.sync_window(window);
 }
 
@@ -403,15 +434,37 @@ struct sdl_display_ops
 	{
 		return SDL_GetDisplayContentScale(display_of(window));
 	}
-	/* The display's size without the taskbar, menu bar and dock, in window
-	 * coordinates; 0x0 if SDL cannot say.
+	/* The display without the taskbar, on Windows and X11, where window
+	 * coordinates are pixels and the game keeps its window on the display.
+	 * Nothing on macOS and Wayland, whose windows it leaves alone.
 	 */
-	static pixel_size usable_size(SDL_Window *const window)
+	static std::optional<SDL_Rect> window_area(SDL_Window *const window)
 	{
+		const char *const driver{SDL_GetCurrentVideoDriver()};
+		if (!driver || (std::string_view{driver} != "windows" && std::string_view{driver} != "x11"))
+			return std::nullopt;
 		SDL_Rect r;
-		if (!SDL_GetDisplayUsableBounds(display_of(window), &r))
-			return {};
-		return {.width = r.w, .height = r.h};
+		if (!SDL_GetDisplayUsableBounds(display_of(window), &r) || r.w <= 0 || r.h <= 0)
+			return std::nullopt;
+		return r;
+	}
+	/* Where the window's content is, its frame outside. */
+	static SDL_Point window_position(SDL_Window *const window)
+	{
+		SDL_Point p{0, 0};
+		SDL_GetWindowPosition(window, &p.x, &p.y);
+		return p;
+	}
+	static void set_window_position(SDL_Window *const window, const SDL_Point at)
+	{
+		SDL_SetWindowPosition(window, at.x, at.y);
+	}
+	/* 0 if SDL cannot say. */
+	static frame_height window_frame(SDL_Window *const window)
+	{
+		frame_height f;
+		SDL_GetWindowBordersSize(window, &f.top, nullptr, &f.bottom, nullptr);
+		return f;
 	}
 	/* 0x0 if SDL cannot say. */
 	static pixel_size window_pixels(SDL_Window *const window)

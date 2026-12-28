@@ -142,9 +142,12 @@ Retina display draws 2048x1536. `common/sdl/display.h` holds the rules and
   under `__APPLE__`.
 - Window size = configured size times `SDL_GetDisplayContentScale` (1.0 on macOS [S10]), so that a
   640x480 window is not tiny at 200% on Windows: a query, not a platform `#if`.
-- That size has to fit the display (`fitting_scale`): 1024x768 at 150% on a 1920x1080 display would
-  put the title bar off screen, on a window that cannot be resized. The scale gives way to the width
-  and seven eighths of the height of `SDL_GetDisplayUsableBounds`, and never drops below 1.
+- On Windows and X11 the window always fits its display (owner, 2026-12-28), because it cannot be
+  resized and a title bar off screen is out of reach. `fitting_size` limits it to the width and seven
+  eighths of the height of `SDL_GetDisplayUsableBounds`, below the configured size if need be, and
+  `move_onto` moves it, frame included, after opening and after a new resolution. So the canvas can be
+  smaller than the configured resolution, which the config file and the menu keep. macOS and Wayland
+  windows are left alone (`window_area` gives none).
 - `gr_set_mode` takes the configured mode: it sizes the window and waits for it
   (`set_windowed_size`), then makes the canvas the window's `SDL_GetWindowSizeInPixels`. A size
   event sets only the canvas (`gr_set_canvas_mode`): sizing the window from pixels would double it

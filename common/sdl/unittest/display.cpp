@@ -42,15 +42,21 @@ struct fake_sdl
 	bool sync_times_out{false};
 	/* The display's content scale: 1 on macOS, 1.5 for 150% on Windows, 0 when SDL cannot say. */
 	float content_scale{1.f};
-	/* The display's room for windows; 0x0 when SDL cannot say. */
-	pixel_size usable_size{};
+	/* The display's room for windows, on Windows and X11. */
+	std::optional<SDL_Rect> area{};
+	/* The height of the window's frame above and below its content. */
+	int frame_top{0};
+	int frame_bottom{0};
 	/* Pixels per point: 2 on a Retina display, 1 on Windows and X11. */
 	int pixel_density{1};
 	/* What SDL ended up with. */
 	std::optional<SDL_WindowFlags> window_flags{};
 	pixel_size window_size{};
-	/* A new size waits for SDL_SyncWindow, as on X11 and Wayland. */
+	/* Where the window's content is. */
+	SDL_Point position{};
+	/* A new size or position waits for SDL_SyncWindow, as on X11. */
 	std::optional<pixel_size> requested_size{};
+	std::optional<SDL_Point> requested_position{};
 	bool window_claimed{false};
 	bool context_current{false};
 	std::optional<int> swap_interval{};
@@ -82,9 +88,21 @@ struct fake_ops
 	{
 		return sdl->content_scale;
 	}
-	pixel_size usable_size(fake_handle *) const
+	std::optional<SDL_Rect> window_area(fake_handle *) const
 	{
-		return sdl->usable_size;
+		return sdl->area;
+	}
+	SDL_Point window_position(fake_handle *) const
+	{
+		return sdl->position;
+	}
+	dcx::sdl::frame_height window_frame(fake_handle *) const
+	{
+		return {.top = sdl->frame_top, .bottom = sdl->frame_bottom};
+	}
+	void set_window_position(fake_handle *, const SDL_Point at) const
+	{
+		sdl->requested_position = at;
 	}
 	pixel_size window_pixels(fake_handle *) const
 	{
@@ -112,6 +130,9 @@ struct fake_ops
 		}
 		sdl->window_flags = flags;
 		sdl->window_size = size;
+		if (sdl->area)
+			sdl->position = {sdl->area->x + (sdl->area->w - size.width) / 2,
+			                 sdl->area->y + (sdl->area->h - size.height) / 2};
 		return std::make_unique<fake_handle>();
 	}
 	claim_ptr claim_window(fake_handle *, fake_handle *) const
@@ -164,6 +185,9 @@ struct fake_ops
 		if (sdl->requested_size)
 			sdl->window_size = sdl->requested_size.value();
 		sdl->requested_size.reset();
+		if (sdl->requested_position)
+			sdl->position = sdl->requested_position.value();
+		sdl->requested_position.reset();
 		return true;
 	}
 	bool fullscreen(fake_handle *) const
@@ -262,17 +286,14 @@ BOOST_AUTO_TEST_CASE(window_opens_at_the_configured_size_times_the_content_scale
 	BOOST_TEST((opened_at(0.f) == pixel_size{640, 480}));
 }
 
-/* Test that a scaled window fits its display, title bar included, whether it
- * opens or gets a new resolution: 1024x768 at 150% would be 1152 pixels high
- * on a 1080 pixel display.  The scale gives way, both sides alike, but never
- * below the configured size.
+/* Test that a window fits its display's room, whether it opens or gets a new
+ * resolution, with an eighth of the height left for its frame: 1024x768 at
+ * 150% would be 1152 pixels high on a 1080 pixel display, and at 100% its
+ * title bar would not fit a 1366x768 one.  Both sides give way alike.
  */
-BOOST_AUTO_TEST_CASE(a_scaled_window_fits_its_display)
+BOOST_AUTO_TEST_CASE(a_window_fits_its_display)
 {
 	fake_sdl sdl;
-	sdl.content_scale = 1.5f;
-	/* 1920x1080 less the taskbar at 150%. */
-	sdl.usable_size = {1920, 1008};
 	auto r{gl_request()};
 	const auto size_for{[&](const pixel_size configured) {
 		r.size = configured;
@@ -284,14 +305,77 @@ BOOST_AUTO_TEST_CASE(a_scaled_window_fits_its_display)
 		BOOST_TEST((sdl.window_size == at_opening));
 		return at_opening;
 	}};
-	/* Seven eighths of 1008 is 882: the rest is the title bar's. */
+	/* 1920x1080 at 150%, less the taskbar: 882 pixels of height for content. */
+	sdl.content_scale = 1.5f;
+	sdl.area = SDL_Rect{0, 0, 1920, 1008};
 	BOOST_TEST((size_for({1024, 768}) == pixel_size{1176, 882}));
+	BOOST_TEST((size_for({1920, 1080}) == pixel_size{1568, 882}));
 	/* A wide one is held by the width. */
 	BOOST_TEST((size_for({1600, 400}) == pixel_size{1920, 480}));
 	BOOST_TEST((size_for({640, 480}) == pixel_size{960, 720}));
+	/* 1366x768 at 100%, or at a scale SDL cannot tell. */
+	sdl.area = SDL_Rect{0, 0, 1366, 728};
+	for (const float scale : {1.f, 0.f})
+	{
+		sdl.content_scale = scale;
+		BOOST_TEST((size_for({1024, 768}) == pixel_size{849, 637}));
+		BOOST_TEST((size_for({640, 480}) == pixel_size{640, 480}));
+	}
+	/* macOS and Wayland windows are left alone. */
+	sdl.area.reset();
 	BOOST_TEST((size_for({1920, 1080}) == pixel_size{1920, 1080}));
-	sdl.usable_size = {};
-	BOOST_TEST((size_for({1024, 768}) == pixel_size{1536, 1152}));
+}
+
+/* Test that a window grown by a new resolution moves back onto its display, as
+ * far as it has to, frame included, and that one that fits stays put.  The
+ * display is the right one of two, its taskbar at the top.
+ */
+BOOST_AUTO_TEST_CASE(a_grown_window_moves_onto_its_display)
+{
+	fake_sdl sdl;
+	sdl.content_scale = 1.5f;
+	sdl.area = SDL_Rect{1920, 72, 1920, 1008};
+	sdl.frame_top = 47;
+	sdl.frame_bottom = 12;
+	auto d{dcx::sdl::open_display(gl_request(), fake_ops{&sdl})};
+	/* 960x720, in the middle. */
+	BOOST_TEST(sdl.position.x == 2400);
+	BOOST_TEST(sdl.position.y == 216);
+	dcx::sdl::set_windowed_size(d, {800, 480}, fake_ops{&sdl});
+	BOOST_TEST(sdl.position.x == 2400);
+	BOOST_TEST(sdl.position.y == 216);
+	/* 1568x882: right edge at 3840, and 12 pixels of frame above 1080. */
+	dcx::sdl::set_windowed_size(d, {1280, 720}, fake_ops{&sdl});
+	BOOST_TEST(sdl.position.x == 3840 - 1568);
+	BOOST_TEST(sdl.position.y == 1080 - 12 - 882);
+	/* The player had moved it beyond the other edges. */
+	sdl.position = {1000, 0};
+	dcx::sdl::set_windowed_size(d, {640, 480}, fake_ops{&sdl});
+	BOOST_TEST(sdl.position.x == 1920);
+	BOOST_TEST(sdl.position.y == 72 + 47);
+}
+
+/* Test that a new window whose title bar SDL put off screen, by centring the
+ * content, moves down, and that one opened fullscreen does so on leaving it.
+ */
+BOOST_AUTO_TEST_CASE(a_new_window_shows_its_title_bar)
+{
+	fake_sdl sdl;
+	/* 1920x1080 at 200%: 861 pixels of height for content. */
+	sdl.content_scale = 2.f;
+	sdl.area = SDL_Rect{0, 0, 1920, 984};
+	sdl.frame_top = 70;
+	sdl.frame_bottom = 16;
+	auto r{gl_request()};
+	const auto windowed{dcx::sdl::open_display(r, fake_ops{&sdl})};
+	BOOST_TEST(sdl.position.y == 70);
+	r.fullscreen = true;
+	auto d{dcx::sdl::open_display(r, fake_ops{&sdl})};
+	BOOST_TEST(sdl.position.y == 61);
+	sdl.window_flags = SDL_WINDOW_OPENGL;
+	(void)d.state.handle(dcx::sdl::window_event::leave_fullscreen, {}, {});
+	dcx::sdl::set_windowed_size(d, r.size, fake_ops{&sdl});
+	BOOST_TEST(sdl.position.y == 70);
 }
 
 /* Test that a hidden window has the configured size on every display: its
@@ -301,6 +385,7 @@ BOOST_AUTO_TEST_CASE(hidden_window_ignores_the_content_scale)
 {
 	fake_sdl sdl;
 	sdl.content_scale = 2.f;
+	sdl.area = SDL_Rect{0, 0, 320, 240};
 	auto r{gl_request()};
 	r.hidden = true;
 	auto d{dcx::sdl::open_display(r, fake_ops{&sdl})};
@@ -628,6 +713,21 @@ BOOST_AUTO_TEST_CASE(a_new_resolution_waits_for_a_slow_leave)
 	g.confirm_fullscreen(false);
 	BOOST_TEST((g.sdl.window_size == pixel_size{800, 600}));
 	BOOST_TEST((g.game.canvas == pixel_size{1600, 1200}));
+}
+
+/* Test that the canvas covers a window smaller than the configured size, and
+ * that setting the mode or a size event leaves both as they are.
+ */
+BOOST_AUTO_TEST_CASE(the_canvas_covers_a_window_smaller_than_configured)
+{
+	running_game g{{.area = SDL_Rect{0, 0, 1366, 728}}};
+	for (int i{0}; i < 2; ++i)
+	{
+		g.set_mode({1024, 768});
+		g.send(SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED);
+		BOOST_TEST((g.sdl.window_size == pixel_size{849, 637}));
+		BOOST_TEST((g.game.canvas == pixel_size{849, 637}));
+	}
 }
 
 /* Test that a request SDL carried out by the time a resolution is chosen, its
