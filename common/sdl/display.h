@@ -23,6 +23,7 @@
 #include "common/sdl/load_pump.h"
 #include "common/sdl/sdl_deleter.h"
 #include "common/sdl/window_state.h"
+#include "dxxsconf.h"
 
 #if SDL_MAJOR_VERSION == 3
 
@@ -394,11 +395,15 @@ void handle_window_event(display<Ops> &d, const SDL_Event &e, const pixel_size c
 	}
 }
 
-/* SDL_GPU's debug mode, on as GPU validation needs (ADR 5); a release
- * build may define it false, and #50, which gives the game this device,
- * decides whether release builds do.
+/* SDL_GPU's debug mode, on in the builds the checks run, as GPU validation
+ * needs (ADR 5), and off in the ones that are played: it checks every call.
+ * NDEBUG does not tell them apart, since every build.sh profile sets it.
  */
+#if DXX_USE_DBG_HARNESS
 inline constexpr bool gpu_debug_mode{true};
+#else
+inline constexpr bool gpu_debug_mode{false};
+#endif
 
 /* SDL's side of open_display. */
 struct sdl_display_ops
