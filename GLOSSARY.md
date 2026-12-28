@@ -68,7 +68,8 @@ Terms used in code, tickets, ADRs and agent prompts for the SDL3 + SDL_GPU port.
   the harness clock replaces the wall clock (each `timer_update` advances it 1/fps of
   `DXX_DBG_FIXED_FRAMETIME`, which it needs), so timed screens repeat too, and its `end` line
   ends the run. `DXX_DBG_HIDDEN=1` creates the window hidden, so nothing shows on screen;
-  on macOS its frames hash the same as a shown window's. `DXX_DBG_TRACE=path` with
+  on macOS its frames hash the same as a shown window's of the same pixel size (an SDL3 build's
+  hidden window has density 1, `docs/agents/sdl-window.md` section 4). `DXX_DBG_TRACE=path` with
   `DXX_DBG_TRACE_FRAMES=FIRST-LAST` records a trace of those frames through the recording
   adapter (`common/render/recording_device.h`), frames counted by presents from the run's start.
   `DXX_DBG_RECORD_INPUT=path` records the input the run consumed as an input script, at the

@@ -66,7 +66,7 @@ on screen. Then create the window with `SDL_WINDOW_OPENGL` for GL, no graphics f
 and claim it. For GL: create the context, then set the swap interval. Today
 `gr_set_attributes` calls `SDL_GL_SetSwapInterval` before `SDL_GL_CreateContext` (#41 calls
 it an existing bug; SDL3 rejects the call [S7:5598]); the graphics menu calls it again with a
-context (`similar/main/menu.cpp`). Window flags: `HIGH_PIXEL_DENSITY` off until #48, then on
+context (`similar/main/menu.cpp`). Window flags: `HIGH_PIXEL_DENSITY` unless hidden
 (section 4), `HIDDEN` for hidden runs (section 7), fullscreen from the config. The size passed
 to `SDL_CreateWindow` is in window coordinates (section 4).
 
@@ -105,7 +105,8 @@ already does (`SDL_WINDOW_FULLSCREEN_DESKTOP`); the game's resolution then becom
 resolution scaled to the window's pixel size, which Microsoft's advice and Wayland's emulation
 both favour. Offer exclusive modes once someone needs them. Toggle with
 `SDL_SetWindowFullscreen(bool)` and act on the `ENTER/LEAVE_FULLSCREEN` and
-`PIXEL_SIZE_CHANGED` events that confirm it; `SDL_SyncWindow` belongs at startup and in tests.
+`PIXEL_SIZE_CHANGED` events that confirm it; `SDL_SyncWindow` belongs at startup, at a
+resolution change and in tests.
 Keep Spaces on: SDL then enters fullscreen through `toggleFullScreen:` [S15:951-953], the path
 for which Apple keeps content in the notch's safe area [S33]. Menu visibility stays `auto`. The
 game sets no `SDL_WINDOW_RESIZABLE`, so its title bar has no fullscreen button; adding one is a
@@ -132,22 +133,32 @@ without it the compositor scales a blurry buffer [S23]. `SDL_GL_GetDrawableSize`
 **Left to us.** Whether to opt in; which size the config means; mouse coordinates; what to
 redo when the pixel size or display changes.
 
-**Recommendation.** `SDL_WINDOW_HIGH_PIXEL_DENSITY` off until #48, then on every platform (the
-SDL2 build sets `ALLOW_HIGHDPI` only under `__APPLE__`). Off first, because with density 2
-`SDL_SetWindowSize` takes window coordinates while the `PIXEL_SIZE_CHANGED` handler feeds pixel
-sizes into `gr_set_mode`, so each event would double the window (#41's review); #48 turns it on
-once sizes are converted (pixel size ÷ `SDL_GetWindowPixelDensity`) and #43 converts mouse
-positions. The canvas and viewport are always
-`SDL_GetWindowSizeInPixels`; one handler for `PIXEL_SIZE_CHANGED` calls
-`gr_set_mode_from_window_size` (it replaces `SIZE_CHANGED`, which also covers a move to a
-display with another density). Mouse positions arrive in window coordinates; multiply by
-`SDL_GetWindowPixelDensity` [S10] (one tested conversion, #48, mouse side in #43). The
-configured windowed size is in window coordinates; to keep a 640x480 window from being tiny at
-200% on Windows, multiply the initial size by `SDL_GetDisplayContentScale` of the target display
-(1.0 on macOS [S10]) — a design choice, made through a query rather than a platform `#if`. The
-game draws no OS-scaled UI, so `DISPLAY_SCALE_CHANGED` needs no handler. Remove the
-`NSHighResolutionCapable=false` workaround in SDL3 builds (#48); Apple: that key says whether
-"the Cocoa app supports high-resolution displays" [S31].
+**The game (#48).** The configured resolution is the window's size in points, and the game renders
+at the window's own pixels (owner, 2026-12-28), in fullscreen the display's. So 1024x768 on a
+Retina display draws 2048x1536. `common/sdl/display.h` holds the rules and
+`similar/arch/ogl/gr.cpp` applies them:
+
+- `SDL_WINDOW_HIGH_PIXEL_DENSITY` on every platform. The SDL2 build sets `ALLOW_HIGHDPI` only
+  under `__APPLE__`.
+- Window size = configured size times `SDL_GetDisplayContentScale` (1.0 on macOS [S10]), so that a
+  640x480 window is not tiny at 200% on Windows: a query, not a platform `#if`. The game does not
+  cap it: a configured size chosen to fill a scaled Windows display now asks for more than fits.
+- `gr_set_mode` takes the configured mode: it sizes the window and waits for it
+  (`set_windowed_size`), then makes the canvas the window's `SDL_GetWindowSizeInPixels`. A size
+  event sets only the canvas (`gr_set_canvas_mode`): sizing the window from pixels would double it
+  at each event. `Game_screen_mode` is points; code that needs pixels reads `grd_curscreen`.
+- One handler for `PIXEL_SIZE_CHANGED`, which also covers a move to a display with another density.
+  The game draws no OS-scaled UI, so `DISPLAY_SCALE_CHANGED` needs none.
+- Mouse positions are window coordinates, fractions included; `window_to_pixels`
+  (`common/sdl/window_coords.h`) is the one conversion.
+- **A hidden harness window has density 1** (owner, 2026-12-28), and content scale 1 for the same
+  reason: its frames are the configured size and compare with earlier runs and other machines. So
+  no hidden run shows a density bug. To look for one, add the flag to the hidden case of `window_flags` for a throwaway
+  build: a hidden Cocoa window on a Retina display then reports density 2.
+
+An app bundle's `NSHighResolutionCapable=false` [S31] would hold SDL3 at density 1 (inferred). This
+repository sets the key nowhere; the installer in its own repository does, and has to drop it when
+it ships SDL3.
 
 **Informs** #48, #43, #41. **Sources** S8, S9, S10, S14, S19, S23, S29, S31, S38.
 
@@ -267,7 +278,7 @@ headers' one new hint is a PS2 one, and `SDL_video.h` adds no property):
 | Property or hint (R/sdl3 file:line) | Scope | Default | The game sets | Owner |
 |---|---|---|---|---|
 | `SDL_PROP_WINDOW_CREATE_WAYLAND_CREATE_EGL_WINDOW_BOOLEAN` (`SDL_video.h:1356`), `..._WIN32_PIXEL_FORMAT_HWND_POINTER` (`:1368`) | Wayland, Windows | unset | default: both exist for windows without `SDL_WINDOW_OPENGL` or for sharing a GL pixel format between windows; neither applies | #41 |
-| `SDL_WINDOW_HIGH_PIXEL_DENSITY` / `SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN` (`SDL_video.h:1428`; `README-highdpi.md:7,16-21`; cocoa `SDL_cocoawindow.m:1263,2566`; wayland `SDL_waylandwindow.c:58,2999`) | macOS, Wayland only; no code path in the windows or x11 drivers | off: macOS renders at window size, Wayland at scale 1.0 [`SDL_waylandwindow.c:58`] | off until #48 converts window sizes and #43 mouse positions (section 4), then on every platform; on Windows and X11 it changes nothing, so the Windows and Linux runs cannot show a missing flag | #48 |
+| `SDL_WINDOW_HIGH_PIXEL_DENSITY` / `SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN` (`SDL_video.h:1428`; `README-highdpi.md:7,16-21`; cocoa `SDL_cocoawindow.m:1263,2566`; wayland `SDL_waylandwindow.c:58,2999`) | macOS, Wayland only; no code path in the windows or x11 drivers | off: macOS renders at window size, Wayland at scale 1.0 [`SDL_waylandwindow.c:58`] | on for every visible window, off for hidden harness runs (section 4); on Windows and X11 it changes nothing, so the Windows and Linux runs cannot show a missing flag | #48 |
 | `SDL_HINT_VIDEO_X11_SCALING_FACTOR` (`SDL_hints.h:4205`; chain in `src/video/x11/SDL_x11modes.c:51-139`) | X11 | unset; content scale comes from `Xft.dpi` in the X resource database (`:64-101`), then XSETTINGS `Gdk/WindowScalingFactor` and `Xft/DPI` (`:113-121`), then `GDK_SCALE` (`:126-130`), else 1.0 (`:135`) | default; the initial window size multiplies by `SDL_GetDisplayContentScale` (section 4), so a headless or bare X server (scale 1.0) yields an unscaled window. Tests that need a scale set the hint | #48 |
 | `SDL_WINDOWS_DPI_AWARENESS` (no `SDL_HINT_` macro; `src/video/windows/SDL_windowsvideo.c:585-597`) | Windows | unset means Per-Monitor V2 (`:587`) | default; the hint is undocumented in `SDL_hints.h`. `unaware`, `system` or `permonitor` would make Windows bitmap-scale or skip `WM_DPICHANGED`, which section 4's conversions assume | #48 |
 | `SDL_HINT_MOUSE_DPI_SCALE_CURSORS` (`SDL_hints.h:2828`) | Windows ("currently implemented on Windows", `:2822`) | `"0"`, cursors keep their size at 200% | `"1"`: the game shows SDL's system cursor in its menus, so `pre_init_hints` (`common/sdl/sdl_init.h`) sets it before `SDL_Init` (#43) | #43 |
@@ -295,14 +306,14 @@ exclusive modes and decorations, outside the borderless-only decision. `VIDEO_DI
 (`:3730`) and `VIDEO_DOUBLE_BUFFER` (`:3753`, Wayland, default off): a user or measurement
 choice. X11 visual, override-redirect and XSync hints, KMSDRM, Vivante, OpenVR, Emscripten
 properties: other targets. `SDL_GL_SetSwapInterval(-1)` (adaptive, glX and WGL drivers only,
-`SDL_video.h:3438-3450`): the game passes only 0 or 1 (`similar/arch/ogl/gr.cpp:774`).
+`SDL_video.h:3438-3450`): the game passes only 0 or 1 (`gr_set_attributes` in `similar/arch/ogl/gr.cpp`).
 `SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT` (`:1512`, differs on Windows and Apple): HDR is unused.
 
 **Recommendation.** A later ticket that touches window creation, fullscreen, DPI or the event
 loop opens this table first and sets or leaves each row as written. The two rows that already
-behave differently from macOS are tested rather than trusted: a unit test pins "initial window
-size equals configured size times `SDL_GetDisplayContentScale`" with a fake scale (#48), and the
-Windows run logs `SDL_GetWindowPixelDensity` and `SDL_GetDisplayContentScale` once so a
+behave differently from macOS are tested rather than trusted: a unit test (`display.cpp`) pins "initial window
+size equals configured size times `SDL_GetDisplayContentScale`" with a fake scale (#48), and every
+SDL3 run logs `SDL_GetWindowPixelDensity` and `SDL_GetDisplayContentScale` once so a Windows run's
 density of 1.0 against a scale of 2.0 reads as expected rather than as a bug. Never read the
 absence of an effect on macOS as proof for Windows or X11. On an SDL pin bump, re-read the
 platform-scoped lists in `SDL_video.h` (the property list and "On Windows/Wayland/X11" blocks)
@@ -336,7 +347,7 @@ Interface (what a caller must know):
 
 - `open_display(display_request, ops) -> display` (`common/sdl/display.h`) — the request holds
   renderer preference (GL, or SDL_GPU with a driver name), fullscreen, borderless, windowed size
-  in window coordinates, `hidden` and vsync. It creates the GPU device first, falls back to GL
+  in points, `hidden` and vsync. It creates the GPU device first, falls back to GL
   with a logged reason (#52), creates the window with the matching flag, claims it or makes the
   GL context current, then sets the swap interval and syncs the window. The result owns device,
   window, claim and context (RAII) and the window's `window_state`. `ops` is SDL
@@ -349,7 +360,7 @@ Interface (what a caller must know):
   side. The toggle asks SDL for the opposite of the last request. `event_poll` hands every window
   event to the handler, the one place they go: for the game's own window it updates
   `window_state`, follows a confirmed fullscreen change into `CGameCfg.WindowMode`, and, when the
-  window's pixel size now (`SDL_GetWindowSizeInPixels`) differs from the canvas, sets the mode
+  window's pixel size now (`SDL_GetWindowSizeInPixels`) differs from the canvas, sets the canvas
   and sends the game's existing `d_window_size_event` (`react_to_window_event` is its testable
   part). `gr_window_visibility` gives the pacer the visibility.
 - `frame_pacer` (`common/sdl/frame_pacer.h`) — a pure kernel: given now, the target period,

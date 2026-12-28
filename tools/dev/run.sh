@@ -27,9 +27,11 @@
 # starts: a caller that signals the binary alone, not run.sh, gets the
 # binary's own exit status back.
 #
-# SDL_VIDEO_HIGHDPI_DISABLED=1 renders at 1x on Retina: a bare dev binary
-# has no Info.plist with NSHighResolutionCapable=false, so the game's
-# SDL_WINDOW_ALLOW_HIGHDPI would otherwise draw into a quarter of the window.
+# SDL_VIDEO_HIGHDPI_DISABLED=1 renders an SDL2 build at 1x on Retina: a bare
+# dev binary has no Info.plist with NSHighResolutionCapable=false, so the
+# game's SDL_WINDOW_ALLOW_HIGHDPI would otherwise draw into a quarter of the
+# window.  SDL3 ignores it: that build renders at the display's density, and
+# at 1x in a hidden game run (docs/agents/sdl-window.md section 4).
 #
 # SDL_JOYSTICK_HIDAPI, SDL_JOYSTICK_IOKIT and SDL_JOYSTICK_MFI are 0, set
 # over the caller's: SDL reads hints from the environment, so a run opens
