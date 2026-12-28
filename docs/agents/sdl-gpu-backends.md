@@ -280,6 +280,11 @@ size, in a second command buffer, so that the wait for the display holds up no d
   change when it makes the swapchain again. `SDL_BlitGPUTexture` sets the full-target viewport that
   its pass already has, and Metal's validation reports "redundant setViewport.", which
   `gpu-validate.sh` fails on.
+- In the game, `open_display` makes the device and the claim, and a new canvas size goes through
+  `fit_canvas` (`sdlgpu_canvas.h`), which asks for the player's sample count again after a size
+  that had to do with fewer. A front end lets go of a device that ends before it
+  (`device_watcher`, `device.h`): `Error` exits without `gr_close`, and static objects of
+  different files end in no fixed order.
 - `choose_present_mode` maps the VSync setting; on macOS off stays VSYNC until the caller passes
   `macos_immediate::allow`. No run has presented with IMMEDIATE or MAILBOX, or to a Vulkan or D3D12
   window.
@@ -334,6 +339,12 @@ tests and `gpu-validate.sh` (R6), off in the game. Pass the driver option as the
 and log the chosen backend and `SDL_GetGPUDeviceProperties`' names (#50). The game requires
 hardware Vulkan and falls back to GL (#52) when creation or the probe fails; container tests
 allow lavapipe. Leave `preferLowPower` false.
+
+**Built (#50).** `-renderer sdl_gpu` chooses SDL_GPU, `-gpu_driver` its driver; the log's
+`SDL3: renderer` line names what runs. A driver name SDL does not know falls back to GL. The game's
+debug mode is on in `dbg_harness=1` builds alone (`gpu_debug_mode`, `common/sdl/display.h`):
+`NDEBUG` cannot tell them apart, since every `build.sh` profile sets it. Not yet: the
+hardware-only property for Vulkan (#52), and a run of the game on Vulkan or D3D12.
 
 ## 9. Backend-only properties and their defaults
 

@@ -119,7 +119,8 @@ device is created as `SDL_CreateGPUDevice(formats, DEBUG, name)`, or by
 `SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN` to `DEBUG` with `SDL_SetBooleanProperty`, where
 `DEBUG` is `true`, a configuration's `.debug_mode` or `->debug_mode` field
 (`sdlgpu::config::debug_mode` defaults to true), or the constant `gpu_debug_mode`
-(namespace-qualified or not), which a release build may define `false` to turn validation off. A
+(namespace-qualified or not), which a release build may define `false` to turn validation off; the
+game's is `true` in `dbg_harness=1` builds alone. A
 `gpu_debug_mode` declared in the scanned file must be `constexpr bool`: a local copied from run time
 configuration fails. Any other `SDL_CreateGPUDevice*` fails as unknown. The step also fails on a GPU
 program `check.sh` runs outside the wrapper (`tools/dev/gpu_wrapper.py`, which checks the programs

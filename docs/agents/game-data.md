@@ -184,6 +184,20 @@ DXX_DBG_HIDDEN=1 DXX_DBG_FIXED_FRAMETIME=30 DXX_DBG_FRAMEHASH=$PWD/traces/local/
 - To write a scene, play a draft script with `press PRSCR` lines and look at the screenshots in
   the home's `screenshots/`; they are derived from the licensed data and stay there.
 
+## Playing on SDL_GPU
+
+An SDL3 build draws through SDL_GPU with `-renderer sdl_gpu`; every hidden run above works with it.
+Build it with `sdl3=1 dbg_harness=1` into a `builddir` of its own (`build/harness-sdl3` here):
+
+- Read the run's `SDL3: renderer` line before its frames: a device or claim that fails falls back to
+  GL, and the run then passes on GL.
+- Validate a run with `tools/dev/gpu-validate.sh tools/dev/run.sh <game> ...`.
+- Compare the game with the replay: record the run's trace (`DXX_DBG_TRACE`,
+  `DXX_DBG_TRACE_FRAMES`) beside its frame hash log, replay it with
+  `RTRACE_GAME_LOG=<log> tools/dev/no-window.sh build/harness-sdl3/common/rtrace-gpu <trace> <top log>`
+  (`RTRACE_SAMPLES=4` for a run with 4x multisampling), and compare the two logs with
+  `r2_compare.py frames`. On Metal every frame is identical.
+
 ## Recording input, and replaying it
 
 A `dbg_harness=1` build records the input a run consumed into the input script `DXX_DBG_RECORD_INPUT`

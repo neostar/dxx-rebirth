@@ -360,11 +360,15 @@ Interface (what a caller must know):
 
 - `open_display(display_request, ops) -> display` (`common/sdl/display.h`) — the request holds
   renderer preference (GL, or SDL_GPU with a driver name), fullscreen, borderless, windowed size
-  in points, `hidden` and vsync. It creates the GPU device first, falls back to GL
-  with a logged reason (#52), creates the window with the matching flag, claims it or makes the
-  GL context current, then sets the swap interval and syncs the window. The result owns device,
+  in points, `hidden`, vsync and SDL_GPU's sample count. It creates the GPU device first, creates
+  the window with the matching flag, claims it or makes the GL context current, then sets the swap
+  interval and syncs the window. A device, probe or claim that fails falls back to GL with a reason
+  for the log (#52): what was made for SDL_GPU goes, and GL gets a window of its own. A refused
+  VSync setting costs the claim, which is made again with VSync on. The result owns device,
   window, claim and context (RAII) and the window's `window_state`. `ops` is SDL
-  (`sdl_display_ops`) or a fake for unit tests.
+  (`sdl_display_ops`) or a fake for unit tests. The device is the game's renderer itself, the
+  SDL_GPU adapter inside a `fatal_device` (`common/render/fatal_device.h`), which ends the run
+  through `Error` when a call fails; `gr_gpu_device` gives it to the game, null on GL.
 - `window_state` (`common/sdl/window_state.h`) — a pure kernel of the window's visibility and
   fullscreen, fed translated events (`window_event_of`). Fullscreen is a request: it keeps the
   last request, which toggles flip and SDL's ENTER/LEAVE_FULLSCREEN move, and starts from
@@ -379,7 +383,8 @@ Interface (what a caller must know):
 - `set_mode` and `handle_window_event` (`common/sdl/display.h`) — how
   points, pixels and events change window and canvas, over `Ops` and a `Game` that owns the canvas:
   `canvas_follower` in `gr.cpp`, a fake in the unit tests. `gr.cpp` only forwards, so a rule about
-  sizes goes here, with its test.
+  sizes goes here, with its test. `Game::set_canvas` answers false for a size the renderer cannot
+  have; the canvas and the game's windows then stay as they were.
 - `frame_pacer` (`common/sdl/frame_pacer.h`) — a pure kernel: given now, the target period,
   visibility and whether multiplayer needs polling, it returns how long to sleep. Clock and sleep
   are injected; adapters are SDL (`SDL_GetTicksNS`, `SDL_DelayNS`/`SDL_DelayPrecise`) and a fake
