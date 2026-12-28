@@ -401,6 +401,18 @@ class frame
 	explicit frame(const extent target, const bool multisampled = false)
 	    : target_{target}, multisampled_{multisampled}
 	{}
+	/* Makes the frame one for target.  The slots keep their textures and
+	 * their waiting uploads, and the fixes their counts.  Encode first:
+	 * throws std::logic_error while a draw or a clear is recorded, which
+	 * was made for the old target.
+	 */
+	void retarget(const extent target, const bool multisampled)
+	{
+		if (!records_.empty())
+			throw std::logic_error("sdlgpu: a new target under a recorded frame");
+		target_ = target;
+		multisampled_ = multisampled;
+	}
 	/* Records call.  Throws std::invalid_argument on a textured draw of a
 	 * slot that holds no texture.  Lines come as quads, points as squares
 	 * or, into a multisampled target, discs (line_quads.h), all drawn

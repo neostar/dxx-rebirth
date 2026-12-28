@@ -1041,3 +1041,85 @@ BOOST_AUTO_TEST_CASE(line_in_a_clamped_viewport_keeps_its_width)
 	}
 	BOOST_TEST(bottom - top == 1.f, boost::test_tools::tolerance(1e-4f));
 }
+
+/* Test that retarget gives later draws the new target, whose GL viewports
+ * count their origin from its bottom, and keeps the description of every
+ * slot's texture: a draw of slot 1, given its image before the change,
+ * still finds its sampler.  The fixes go on counting.
+ */
+BOOST_AUTO_TEST_CASE(retarget_moves_the_viewports_and_keeps_the_textures)
+{
+	sdlgpu::frame f{target};
+	const auto image{image_of({2, 2}, two_by_two, render::filter::trilinear, true)};
+	f.texture({1}, &image, 2);
+	quad past;
+	past.call.viewport = {.x = 0, .y = 0, .size = {.width = 128, .height = 96}};
+	f.draw(past.call);
+	counting_commands before;
+	BOOST_TEST(f.encode(before, none));
+	BOOST_TEST(f.viewport_fixes().clamped == 1u);
+	f.retarget({.width = 128, .height = 96}, false);
+	past.call.texture = {1};
+	f.draw(past.call);
+	quad low;
+	low.call.viewport = {.x = 0, .y = 0, .size = {.width = 32, .height = 24}};
+	f.draw(low.call);
+	counting_commands c;
+	BOOST_TEST(f.encode(c, both));
+	BOOST_REQUIRE(c.draws.size() == 2u);
+	BOOST_TEST((c.draws[0].viewport ==
+	            sdlgpu::gpu_viewport{
+	                .x = 0, .y = 0, .w = 128, .h = 96, .min_depth = 0.5f, .max_depth = 1}));
+	BOOST_TEST((c.draws[0].slot == render::texture_slot{1}));
+	BOOST_TEST((c.draws[0].sampler.filter == render::filter::trilinear));
+	BOOST_TEST(c.draws[0].sampler.anisotropic);
+	BOOST_TEST((c.draws[1].viewport ==
+	            sdlgpu::gpu_viewport{
+	                .x = 0, .y = 72, .w = 32, .h = 24, .min_depth = 0.5f, .max_depth = 1}));
+	BOOST_TEST(f.viewport_fixes().clamped == 1u);
+}
+
+/* Test that retarget to a multisampled target draws points as discs, more
+ * than a square's 6 vertices, and back to one sample as squares.
+ */
+BOOST_AUTO_TEST_CASE(retarget_takes_the_sample_count_of_points)
+{
+	sdlgpu::frame f{target};
+	quad point;
+	point.call.topology = render::topology::points;
+	point.call.vertices = std::span{point.vertices}.first(1);
+	const auto vertices_drawn{[&] {
+		f.draw(point.call);
+		counting_commands c;
+		BOOST_TEST(f.encode(c, none));
+		BOOST_REQUIRE(c.draws.size() == 1u);
+		return c.draws.front().count;
+	}};
+	f.retarget(target, true);
+	BOOST_TEST(vertices_drawn() > 6u);
+	f.retarget(target, false);
+	BOOST_TEST(vertices_drawn() == 6u);
+}
+
+/* Test that an image not yet uploaded survives retarget, and that retarget
+ * is refused while a draw or a clear waits, whose viewport or target is
+ * the old one.
+ */
+BOOST_AUTO_TEST_CASE(retarget_keeps_uploads_and_refuses_recorded_work)
+{
+	sdlgpu::frame f{target};
+	const auto image{image_of({2, 2}, two_by_two)};
+	f.texture({1}, &image, 1);
+	f.retarget({.width = 16, .height = 16}, false);
+	counting_commands c;
+	BOOST_TEST(f.encode(c, none));
+	BOOST_REQUIRE(c.texture_rows.size() == 1u);
+	BOOST_TEST(c.texture_rows.front().rgba == two_by_two, boost::test_tools::per_element());
+	f.clear(both);
+	BOOST_CHECK_THROW(f.retarget(target, false), std::logic_error);
+	counting_commands after;
+	BOOST_TEST(f.encode(after, none));
+	const quad q;
+	f.draw(q.call);
+	BOOST_CHECK_THROW(f.retarget(target, false), std::logic_error);
+}
