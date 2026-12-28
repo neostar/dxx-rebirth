@@ -26,8 +26,8 @@ import framehash_diff
 
 NOTE = re.compile(r'DXX_DBG_TRACE: recorded frames ([0-9]+)-([0-9]+) of [0-9]+-[0-9]+')
 # What in the run's output says the trace is not the whole run's.
-# The last four are run.sh's and no-window.sh's failures: r1.sh ignores a
-# demo run's status, which is TERM's.
+# The last four are run.sh's and no-window.sh's failures, which fail r1.sh
+# demo's status too: a second net.
 BAD_OUTPUT = ('DXX_DBG_TRACE: recording ended:', 'killing it', 'no-window.sh:', 'crash report',
 	'hidden run', 'stderr')
 RECORD = re.compile(r'([0-9]+) ([0-9]+) ([0-9a-f]{16}) (.+)')

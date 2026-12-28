@@ -447,4 +447,83 @@ test_demo_refuses_a_build_without_the_harness()
 	[[ ! -e $d/launched ]] || fail "the binary was launched"
 }
 
+# Write into setup $1 a demo game that shows a whole demo after $2 seconds
+# and, on TERM, runs $3; its pid goes to bin/pid.
+demo_game()
+{
+	cat > "$1/bin/demo-game" <<GAME
+#!/usr/bin/env bash
+# DXX_DBG_HIDDEN
+echo \$\$ >> "$1/bin/pids"
+echo \$\$ > "$1/bin/pid"
+quit() { $3
+}
+trap quit TERM
+sleep $2
+printf '# demo playback d.dem\\n0 1x1 0000000000000001\\n# no demo\\n' > "\$DXX_DBG_FRAMEHASH"
+while :; do sleep 0.2; done
+GAME
+	chmod +x "$1/bin/demo-game"
+}
+
+# Run demo with setup $1's demo game and check that it fails with status 1,
+# its output or the run's holding $2.
+assert_demo_fails()
+{
+	local out rc
+	out=$(r1_run "$1" demo "$1/bin/demo-game" "$1/demo.log" 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out$(cat "$1/demo.out")" "$2"
+}
+
+# Test that demo fails a game that ends otherwise than with status 0 on
+# TERM, though its demo is whole: a fatal error's exit 1 and a kill.
+test_demo_fails_on_an_unclean_end()
+{
+	local d
+	r1_mac_only
+	d=$(r1_setup)
+	demo_game "$d" 0 'exit 1'
+	assert_demo_fails "$d" "(run status 1)"
+	demo_game "$d" 0 'kill -KILL $$'
+	assert_demo_fails "$d" "(run status 137)"
+}
+
+# Test that demo fails a game that leaves a crash report, takes focus, or
+# opens an audio driver that sounds, though it quits with status 0.
+test_demo_fails_on_what_run_sh_finds()
+{
+	local d
+	r1_mac_only
+	d=$(r1_setup)
+	demo_game "$d" 0 'echo "{\"procName\":\"demo-game\",\"pid\": $$}" > '"$d"'/reports/x.ips; exit 0'
+	assert_demo_fails "$d" "crash report"
+	d=$(r1_setup)
+	demo_game "$d" 0 'echo "DXX_DBG_HIDDEN: audio driver coreaudio" >&2; exit 0'
+	assert_demo_fails "$d" "opened audio driver 'coreaudio'"
+	d=$(r1_setup)
+	run_sampler "$d/bin" >/dev/null
+	demo_game "$d" 3 'exit 0'
+	assert_demo_fails "$d" "became the frontmost app"
+}
+
+# Test that demo ends a game that does not quit on TERM, and fails it, and
+# refuses a R1_QUIT_TIMEOUT that is no number of seconds.
+test_demo_ends_a_game_that_does_not_quit()
+{
+	local d pid out rc
+	r1_mac_only
+	d=$(r1_setup)
+	demo_game "$d" 0 ':'
+	R1_QUIT_TIMEOUT=2 assert_demo_fails "$d" "still runs 2 s after TERM"
+	pid=$(cat "$d/bin/pid")
+	if kill -0 "$pid" 2>/dev/null; then
+		kill -KILL "$pid"
+		fail "the game still runs"
+	fi
+	out=$(R1_QUIT_TIMEOUT=soon r1_run "$d" demo "$d/bin/demo-game" "$d/demo.log" 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 2 "$out"
+	assert_contains "$out" "R1_QUIT_TIMEOUT=soon is not a positive number"
+}
+
 run_tests --parallel

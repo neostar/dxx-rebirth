@@ -14,8 +14,13 @@
 #                                build, into the frame hash log LOG (an
 #                                absolute path ending .log, its output
 #                                beside it in .out) and have the game quit
-#                                by itself; builds and compares nothing
-#                                (r2.sh)
+#                                by itself, on TERM to the game alone; fail
+#                                unless it then ends with status 0, so also
+#                                on a fatal error, a kill, a crash report,
+#                                focus taken, an audio driver that sounds
+#                                or no quit within R1_QUIT_TIMEOUT seconds
+#                                (default 30);
+#                                builds and compares nothing (r2.sh)
 #
 # REV defaults to the branch point, the merge-base of HEAD and
 # sdl-gpu-port.  check fails, before it builds, on a baseline of another
@@ -65,8 +70,6 @@ usage() { echo "usage: $0 capture|check [--base REV] | replay SCRIPT LOG | demo 
 mode=${1-}
 shift || true
 base='' replay_script='' replay_log='' demo_bin='' demo_log=''
-# The seconds run.sh waits after TERM before it kills the demo run.
-demo_kill_after=3
 case $mode in
 capture|check) [[ $# -eq 0 ]] || { [[ $# -eq 2 && $1 == --base ]] && base=$2; } || usage ;;
 replay)
@@ -79,7 +82,10 @@ replay)
 	;;
 demo)
 	[[ $# -eq 2 && $1 == /* && $2 == /*.log ]] || usage
-	demo_bin=$1 demo_log=$2 demo_kill_after=30
+	demo_bin=$1 demo_log=$2
+	quit_limit=${R1_QUIT_TIMEOUT:-30}
+	[[ $quit_limit =~ ^[1-9][0-9]*$ ]] ||
+		{ echo "r1.sh: R1_QUIT_TIMEOUT=$quit_limit is not a positive number of seconds" >&2; exit 2; }
 	# A game without the harness ignores DXX_DBG_HIDDEN and opens a window.
 	[[ -x $demo_bin && $(strings "$demo_bin" | grep -c DXX_DBG_HIDDEN) -gt 0 ]] ||
 		{ echo "r1.sh: $demo_bin is not a dbg_harness build" >&2; exit 2; }
@@ -122,6 +128,29 @@ demo_closed()
 	awk -v p="$demo_section" 'index($0, p) == 1 { d = 1; next } d && /^# / { f = 1 } END { exit !f }' "$1" 2>/dev/null
 }
 
+# Have the game of run.sh $1, whose pid is in file $2, quit by itself: TERM
+# to the game, again each second, since a quit that arrives while a demo
+# loads is dropped.  A game that still runs after quit_limit seconds is
+# ended through run.sh, which kills it, as is a run without a pid: its
+# status is then TERM's, which fails demo.
+quit_game()
+{
+	local game i
+	game=$(cat "$2" 2>/dev/null)
+	if [[ ! $game =~ ^[1-9][0-9]*$ ]]; then
+		echo "r1.sh: run.sh named no game pid; ending the run" >&2
+		kill -TERM "$1"
+		return
+	fi
+	for ((i = 0; i < quit_limit; i++)); do
+		kill -TERM "$game" 2>/dev/null || return 0
+		sleep 1
+	done
+	kill -0 "$game" 2>/dev/null || return 0
+	echo "r1.sh: the game still runs $quit_limit s after TERM; ending the run" >&2
+	kill -TERM "$1"
+}
+
 # Play scene $2 (a script name, an input script's absolute path, or demo)
 # at -maxfps $3 with binary $1 into log $4.  A demo run ends by TERM once
 # its first demo is whole.
@@ -135,7 +164,7 @@ play()
 	if [[ $scene == demo ]]; then
 		# The demo goes on after TERM; its frames are written by then.
 		args+=(-autodemo)
-		env+=(RUN_KILL_AFTER="$demo_kill_after")
+		env+=(RUN_KILL_AFTER=3)
 	elif [[ $scene == /* ]]; then
 		env+=(DXX_DBG_INPUT_SCRIPT="$scene")
 	else
@@ -145,17 +174,16 @@ play()
 	if [[ -n $cfg ]]; then
 		printf '%s\n' "${cfg_list[@]}" > "$home/descent.cfg" || return 1
 	fi
+	[[ $mode != demo ]] || env+=(RUN_PID_FILE="$home.pid")
 	env "${env[@]}" "$dev_dir/run.sh" "$bin" "${args[@]}" > "${log%.log}.out" 2>&1 &
 	pid=$!
 	while kill -0 "$pid" 2>/dev/null; do
 		if [[ $scene == demo ]] && demo_closed "$log"; then
-			kill -TERM "$pid"
-			# A quit that arrives while a demo loads is dropped; mode
-			# demo's caller needs the game to quit by itself, so TERM goes
-			# again each second until run.sh, which kills what stays, ends.
-			while [[ $mode == demo ]] && sleep 1 && kill -0 "$pid" 2>/dev/null; do
-				kill -TERM "$pid" 2>/dev/null
-			done
+			if [[ $mode == demo ]]; then
+				quit_game "$pid" "$home.pid"
+			else
+				kill -TERM "$pid"
+			fi
 			break
 		fi
 		if ((SECONDS - start >= limit)); then
@@ -170,6 +198,12 @@ play()
 	rc=$?
 	if [[ $scene == demo ]]; then
 		demo_closed "$log" || { echo "r1.sh: demo at $fps fps: no whole demo, see ${log%.log}.out" >&2; return 1; }
+		# Mode demo's run.sh got no signal, so its status is the game's,
+		# or 1 for what run.sh and no-window.sh found.
+		if [[ $mode == demo && $rc -ne 0 ]]; then
+			echo "r1.sh: demo: the game did not end with status 0 (run status $rc), see ${log%.log}.out" >&2
+			return 1
+		fi
 	elif [[ $rc -ne 0 ]]; then
 		echo "r1.sh: $scene at $fps fps exited $rc, see ${log%.log}.out" >&2
 		return 1
