@@ -10,6 +10,12 @@
 #                                script SCRIPT (a recording, #99) and
 #                                compare its frames with LOG, the frame
 #                                hash log of the run it was recorded in
+#   r1.sh demo BIN LOG           play S2's demo with BIN, a dbg_harness
+#                                build, into the frame hash log LOG (an
+#                                absolute path ending .log, its output
+#                                beside it in .out) and have the game quit
+#                                by itself; builds and compares nothing
+#                                (r2.sh)
 #
 # REV defaults to the branch point, the merge-base of HEAD and
 # sdl-gpu-port.  check fails, before it builds, on a baseline of another
@@ -55,10 +61,12 @@ source "$dev_dir/env.sh"
 # (CLAUDE.md): an abort leaves a crash report.
 export ASAN_OPTIONS=$ASAN_OPTIONS:abort_on_error=0 UBSAN_OPTIONS=$UBSAN_OPTIONS:abort_on_error=0
 
-usage() { echo "usage: $0 capture|check [--base REV] | replay SCRIPT LOG" >&2; exit 2; }
+usage() { echo "usage: $0 capture|check [--base REV] | replay SCRIPT LOG | demo BIN LOG" >&2; exit 2; }
 mode=${1-}
 shift || true
-base='' replay_script='' replay_log=''
+base='' replay_script='' replay_log='' demo_bin='' demo_log=''
+# The seconds run.sh waits after TERM before it kills the demo run.
+demo_kill_after=3
 case $mode in
 capture|check) [[ $# -eq 0 ]] || { [[ $# -eq 2 && $1 == --base ]] && base=$2; } || usage ;;
 replay)
@@ -69,13 +77,20 @@ replay)
 	replay_script=$(cd "$(dirname "$1")" && pwd)/$(basename "$1") || exit 2
 	replay_log=$(cd "$(dirname "$2")" && pwd)/$(basename "$2") || exit 2
 	;;
+demo)
+	[[ $# -eq 2 && $1 == /* && $2 == /*.log ]] || usage
+	demo_bin=$1 demo_log=$2 demo_kill_after=30
+	# A game without the harness ignores DXX_DBG_HIDDEN and opens a window.
+	[[ -x $demo_bin && $(strings "$demo_bin" | grep -c DXX_DBG_HIDDEN) -gt 0 ]] ||
+		{ echo "r1.sh: $demo_bin is not a dbg_harness build" >&2; exit 2; }
+	;;
 *) usage ;;
 esac
 data=${DXX_D2_DATA-}
 [[ -n $data && -f $data/DESCENT2.HOG ]] || { echo "r1.sh: DXX_D2_DATA must name the directory of DESCENT2.HOG" >&2; exit 2; }
 r1=${R1_DIR:-$root/traces/local/r1}
 mkdir -p "$r1" && r1=$(cd "$r1" && pwd)
-if [[ $mode == replay ]]; then
+if [[ $mode == replay || $mode == demo ]]; then
 	read -r -a fps_list <<<"${R1_FPS:-60}"
 	[[ ${#fps_list[@]} -eq 1 ]] ||
 		{ echo "r1.sh: replay plays at the recorded run's one -maxfps; R1_FPS='${R1_FPS-}' holds ${#fps_list[@]}" >&2; exit 2; }
@@ -120,7 +135,7 @@ play()
 	if [[ $scene == demo ]]; then
 		# The demo goes on after TERM; its frames are written by then.
 		args+=(-autodemo)
-		env+=(RUN_KILL_AFTER=3)
+		env+=(RUN_KILL_AFTER="$demo_kill_after")
 	elif [[ $scene == /* ]]; then
 		env+=(DXX_DBG_INPUT_SCRIPT="$scene")
 	else
@@ -135,6 +150,12 @@ play()
 	while kill -0 "$pid" 2>/dev/null; do
 		if [[ $scene == demo ]] && demo_closed "$log"; then
 			kill -TERM "$pid"
+			# A quit that arrives while a demo loads is dropped; mode
+			# demo's caller needs the game to quit by itself, so TERM goes
+			# again each second until run.sh, which kills what stays, ends.
+			while [[ $mode == demo ]] && sleep 1 && kill -0 "$pid" 2>/dev/null; do
+				kill -TERM "$pid" 2>/dev/null
+			done
 			break
 		fi
 		if ((SECONDS - start >= limit)); then
@@ -213,6 +234,10 @@ compare_fps()
 	return $rc
 }
 
+if [[ $mode == demo ]]; then
+	play "$demo_bin" demo "${fps_list[0]}" "$demo_log"
+	exit
+fi
 if [[ $mode == replay ]]; then
 	build "$root"
 	fps=${fps_list[0]}

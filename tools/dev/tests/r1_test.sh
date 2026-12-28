@@ -14,7 +14,7 @@ test_bad_arguments_exit_2()
 {
 	local out rc a
 	for a in '' 'frob' 'check --frob x' 'check x' 'capture --base' 'capture x y' \
-		'replay' 'replay x' 'replay x y z'; do
+		'replay' 'replay x' 'replay x y z' 'demo' 'demo x y' 'demo /x /y'; do
 		# shellcheck disable=SC2086  # split the arguments on purpose
 		out=$("$R1" $a 2>&1) && rc=0 || rc=$?
 		assert_eq "$rc" 2 "$a: $out"
@@ -405,6 +405,46 @@ test_replay_bad_inputs_exit_2()
 	assert_eq "$rc" 2 "$out"
 	assert_contains "$out" "holds 2"
 	assert_not_contains "$out" "building"
+}
+
+# Test that demo plays the demo with the binary it is given, without
+# building, and sends TERM again to a game that drops the first one until
+# the game has quit by itself.
+test_demo_plays_the_given_binary_until_it_quits()
+{
+	local d out rc
+	r1_mac_only
+	d=$(r1_setup)
+	cat > "$d/bin/demo-game" <<GAME
+#!/usr/bin/env bash
+# DXX_DBG_HIDDEN
+echo \$\$ >> "$d/bin/pids"
+terms=0
+quit() { ((++terms < 2)) && return; echo "quit after \$terms TERMs" >&2; exit 0; }
+trap quit TERM
+printf '# demo playback d.dem\\n0 1x1 0000000000000001\\n# no demo\\n' > "\$DXX_DBG_FRAMEHASH"
+while :; do sleep 0.2; done
+GAME
+	chmod +x "$d/bin/demo-game"
+	out=$(r1_run "$d" demo "$d/bin/demo-game" "$d/demo.log" 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	assert_contains "$(cat "$d/demo.out")" "quit after 2 TERMs"
+	[[ ! -e $d/bin/scons.args ]] || fail "demo built something"
+}
+
+# Test that demo never launches a binary without the harness's hidden runs,
+# which would open a window.
+test_demo_refuses_a_build_without_the_harness()
+{
+	local d out rc
+	r1_mac_only
+	d=$(r1_setup)
+	printf '#!/bin/sh\ntouch "%s/launched"\n' "$d" > "$d/bin/demo-game"
+	chmod +x "$d/bin/demo-game"
+	out=$(r1_run "$d" demo "$d/bin/demo-game" "$d/demo.log" 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 2 "$out"
+	assert_contains "$out" "is not a dbg_harness build"
+	[[ ! -e $d/launched ]] || fail "the binary was launched"
 }
 
 run_tests --parallel
