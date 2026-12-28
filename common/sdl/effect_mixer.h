@@ -358,9 +358,10 @@ class effect_mixer
 			close_movie();
 			return false;
 		}
-		movie_queue_limit_ = static_cast<std::size_t>(source.freq) *
-		                     static_cast<std::size_t>(SDL_AUDIO_FRAMESIZE(source)) *
-		                     movie_audio_lead_seconds;
+		movie_queue_limit_ =
+		    static_cast<std::size_t>(source.freq) *
+		    static_cast<std::size_t>(SDL_AUDIO_BYTESIZE(static_cast<unsigned>(source.format))) *
+		    static_cast<std::size_t>(source.channels) * movie_audio_lead_seconds;
 		return true;
 	}
 	/* Appends whole frames of the open movie's format to what it plays. */

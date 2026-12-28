@@ -184,9 +184,9 @@ namespace {
  * (DXX_KEY_TABLE_PRINT=1 test-key-oracle-sdl2), made in the reference container on Linux with
  * SDL 2.30.0.  No licensed data.
  */
-const std::array sdl2_table{
+const auto sdl2_table{std::to_array<key_row>({
 #include "common/sdl/unittest/key_oracle_sdl2.inc"
-};
+})};
 
 }
 

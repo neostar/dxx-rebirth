@@ -39,10 +39,10 @@ inline constexpr const char *fluidsynth_props_property{"SDL_mixer.decoder.fluids
 inline constexpr float fluidsynth_synth_gain{1.0f};
 
 /* The first bytes of a SoundFont (a RIFF file) and of a MIDI file. */
-inline constexpr std::array<uint8_t, 4> riff_magic{'R', 'I', 'F', 'F'};
-inline constexpr std::array<uint8_t, 4> midi_magic{'M', 'T', 'h', 'd'};
+inline constexpr std::array<uint8_t, 4> riff_magic{{'R', 'I', 'F', 'F'}};
+inline constexpr std::array<uint8_t, 4> midi_magic{{'M', 'T', 'h', 'd'}};
 /* A SoundFont's RIFF form type, bytes 8 to 11. */
-inline constexpr std::array<uint8_t, 4> sfbk_form{'s', 'f', 'b', 'k'};
+inline constexpr std::array<uint8_t, 4> sfbk_form{{'s', 'f', 'b', 'k'}};
 
 using io_stream_ptr = sdl_unique_ptr<SDL_IOStream, SDL_CloseIO>;
 

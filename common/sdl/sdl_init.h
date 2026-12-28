@@ -62,11 +62,13 @@ struct hint
  * SDL_HINT_ALLOW_ALT_TAB_WHILE_GRABBED, the player's way out of the keyboard
  * grab; the test pins the list.
  */
-inline constexpr std::array pre_init_hints{
-    hint{SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0"}, hint{SDL_HINT_WINDOWS_CLOSE_ON_ALT_F4, "0"},
-    hint{SDL_HINT_MAC_PRESS_AND_HOLD, "0"},           hint{SDL_HINT_MOUSE_DPI_SCALE_CURSORS, "1"},
+inline constexpr auto pre_init_hints{std::to_array<hint>({
+    hint{SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0"},
+    hint{SDL_HINT_WINDOWS_CLOSE_ON_ALT_F4, "0"},
+    hint{SDL_HINT_MAC_PRESS_AND_HOLD, "0"},
+    hint{SDL_HINT_MOUSE_DPI_SCALE_CURSORS, "1"},
     hint{SDL_HINT_JOYSTICK_ENHANCED_REPORTS, "auto"},
-};
+})};
 
 struct sdl_ops
 {
