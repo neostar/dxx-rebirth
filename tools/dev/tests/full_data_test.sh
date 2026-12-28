@@ -170,7 +170,8 @@ EOF_HANG
 	tgit -C "$r" commit -q -a -m hang || die "commit failed"
 	for sig in TERM:143 HUP:129; do
 		rm -f "$r/pids" "$r/stopped"
-		full_data "$r" > "$r/traces.out" 2>&1 &
+		# Not full_data: $! would be the function's subshell, not the run.
+		DXX_D1_DATA=$r/d1 DXX_D2_DATA=$r/d2 "$r/tools/dev/full-data.sh" > "$r/traces.out" 2>&1 &
 		job=$!
 		for _ in $(seq 100); do
 			[[ -s $r/pids ]] && break
