@@ -488,14 +488,14 @@ r1_baseline()
 		return 0
 	fi
 	echo "r1_baseline: capturing the baseline of $gate_rev, once, outside the budget"
-	R1_DIR=$r1_cache "$dev_dir/r1.sh" capture --base "$gate_rev" || return 1
+	R1_RENDERER=gl R1_DIR=$r1_cache "$dev_dir/r1.sh" capture --base "$gate_rev" || return 1
 	rm -rf "$r1_cache/src"
 }
 step_r1()
 {
 	local work=$root/traces/local/r1-gate
 	rm -rf "$work" && mkdir -p "$work" && ln -s "$r1_cache/baseline" "$work/baseline" || return 1
-	R1_DIR=$work "$dev_dir/r1.sh" check --base "$gate_rev" &&
+	R1_RENDERER=gl R1_DIR=$work "$dev_dir/r1.sh" check --base "$gate_rev" &&
 		foreground_game "$root/build/r1/d2x-rebirth/d2x-rebirth"
 }
 

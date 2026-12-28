@@ -14,7 +14,7 @@ source "$(dirname "$0")/lib.sh"
 # waits after writing its pid.
 stub_game='#!/usr/bin/env bash
 # The harness strings the scripts look for: DXX_DBG_HIDDEN DXX_DBG_TRACE
-echo "${DXX_DBG_INPUT_SCRIPT##*/} sound=${NO_WINDOW_SOUND-unset}" >> "@BIN@/games"
+echo "${DXX_DBG_INPUT_SCRIPT##*/} sound=${NO_WINDOW_SOUND-unset} renderer=${R1_RENDERER-unset}" >> "@BIN@/games"
 echo "DXX_DBG_TRACE: frames $DXX_DBG_TRACE_FRAMES to $DXX_DBG_TRACE" >&2
 [[ -z ${SP_STOPPED-} ]] || echo "DXX_DBG_TRACE: recording ended: a resize" >&2
 echo "${SP_FILLS-100 100}" > "$DXX_DBG_TRACE"
@@ -287,15 +287,16 @@ test_stale_trace_is_refused()
 	assert_contains "$out" "status 1"
 }
 
-# Test that a NO_WINDOW_SOUND left in the shell does not reach the game.
-test_sound_setting_is_not_passed_on()
+# Test that a NO_WINDOW_SOUND or R1_RENDERER left in the shell does not reach
+# the game.
+test_settings_of_the_shell_are_not_passed_on()
 {
 	sp_mac_only
 	local d out
 	d=$(sp_setup)
-	out=$(NO_WINDOW_SOUND=1 sp "$d" S1)
+	out=$(NO_WINDOW_SOUND=1 R1_RENDERER=sdl_gpu sp "$d" S1)
 	assert_contains "$out" "status 3"
-	assert_contains "$(cat "$d/bin/games")" "sound=unset"
+	assert_contains "$(cat "$d/bin/games")" "sound=unset renderer=unset"
 }
 
 # Test that TERM to the script ends the game it started and exits 143.
