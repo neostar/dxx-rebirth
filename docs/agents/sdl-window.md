@@ -361,8 +361,12 @@ Interface (what a caller must know):
   event to the handler, the one place they go: for the game's own window it updates
   `window_state`, follows a confirmed fullscreen change into `CGameCfg.WindowMode`, and, when the
   window's pixel size now (`SDL_GetWindowSizeInPixels`) differs from the canvas, sets the canvas
-  and sends the game's existing `d_window_size_event` (`react_to_window_event` is its testable
-  part). `gr_window_visibility` gives the pacer the visibility.
+  and sends the game's existing `d_window_size_event`. `gr_window_visibility` gives the pacer the
+  visibility.
+- `set_windowed_size`, `cover_window` and `handle_window_event` (`common/sdl/display.h`) — how
+  points, pixels and events change window and canvas, over `Ops` and a `Game` that owns the canvas:
+  `canvas_follower` in `gr.cpp`, a fake in the unit tests. `gr.cpp` only forwards, so a rule about
+  sizes goes here, with its test.
 - `frame_pacer` (`common/sdl/frame_pacer.h`) — a pure kernel: given now, the target period,
   visibility and whether multiplayer needs polling, it returns how long to sleep. Clock and sleep
   are injected; adapters are SDL (`SDL_GetTicksNS`, `SDL_DelayNS`/`SDL_DelayPrecise`) and a fake

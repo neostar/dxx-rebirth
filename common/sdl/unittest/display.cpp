@@ -508,3 +508,34 @@ BOOST_AUTO_TEST_CASE(another_density_changes_the_canvas_once)
 	BOOST_TEST((g.game.canvas == pixel_size{640, 480}));
 	BOOST_TEST((g.game.told == std::vector<pixel_size>{{640, 480}}));
 }
+
+/* Test that a window without pixels, as a minimised one can be, leaves the
+ * canvas the configured size.
+ */
+BOOST_AUTO_TEST_CASE(a_window_without_pixels_gets_the_configured_canvas)
+{
+	running_game g;
+	g.sdl.pixel_density = 0;
+	g.set_mode({800, 600});
+	BOOST_TEST((g.game.canvas == pixel_size{800, 600}));
+}
+
+/* Test fullscreen and back at density 2: the canvas is the display's pixels,
+ * then the window's, whose size is the resolution chosen in fullscreen.
+ */
+BOOST_AUTO_TEST_CASE(leaving_fullscreen_applies_the_resolution_chosen_there)
+{
+	running_game g;
+	g.request_fullscreen_toggle();
+	g.confirm_fullscreen(true);
+	BOOST_TEST((g.game.fullscreen == std::optional{true}));
+	BOOST_TEST((g.game.canvas == pixel_size{3840, 2160}));
+	g.set_mode({800, 600});
+	BOOST_TEST((g.sdl.window_size == pixel_size{1920, 1080}));
+	BOOST_TEST((g.game.canvas == pixel_size{3840, 2160}));
+	g.request_fullscreen_toggle();
+	g.confirm_fullscreen(false);
+	BOOST_TEST((g.game.fullscreen == std::optional{false}));
+	BOOST_TEST((g.sdl.window_size == pixel_size{800, 600}));
+	BOOST_TEST((g.game.canvas == pixel_size{1600, 1200}));
+}

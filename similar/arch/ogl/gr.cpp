@@ -152,16 +152,40 @@ void gr_set_mode_from_window_size()
 #elif SDL_MAJOR_VERSION == 3
 static int gr_set_canvas_mode(screen_mode mode);
 
+namespace {
+
+/* The game's side of the window's changes (common/sdl/display.h, `Game`). */
+struct canvas_follower
+{
+	static sdl::pixel_size canvas_size()
+	{
+		return grd_curscreen ? sdl::pixel_size{grd_curscreen->get_screen_width(), grd_curscreen->get_screen_height()} : sdl::pixel_size{};
+	}
+	static void set_canvas(const sdl::pixel_size size)
+	{
+		gr_set_canvas_mode(screen_mode(size.width, size.height));
+	}
+	static void canvas_resized(const sdl::pixel_size size)
+	{
+		event_send(d_window_size_event{size.width, size.height});
+	}
+	static void fullscreen_changed(const bool fullscreen)
+	{
+		CGameCfg.WindowMode = !fullscreen;
+	}
+};
+
+sdl::pixel_size pixel_size_of(const screen_mode mode)
+{
+	return {SM_W(mode), SM_H(mode)};
+}
+
+}
+
 void gr_set_mode_from_window_size()
 {
-	int w, h;
-	if (!SDL_GetWindowSizeInPixels(g_pRebirthSDLMainWindow, &w, &h))
-	{
-		con_printf(CON_URGENT, "SDL3: no window size (%s), using the configured mode", SDL_GetError());
-		gr_set_canvas_mode(Game_screen_mode);
-		return;
-	}
-	gr_set_canvas_mode(screen_mode(w, h));
+	if (main_display)
+		sdl::cover_window(*main_display, pixel_size_of(Game_screen_mode), sdl::sdl_display_ops{}, canvas_follower{});
 }
 #endif
 
@@ -735,8 +759,11 @@ static int gr_check_mode(const screen_mode mode)
 int gr_set_mode(const screen_mode mode)
 {
 	if (main_display)
-		sdl::set_windowed_size(*main_display, {SM_W(mode), SM_H(mode)}, sdl::sdl_display_ops{});
-	gr_set_mode_from_window_size();
+	{
+		const auto configured{pixel_size_of(mode)};
+		sdl::set_windowed_size(*main_display, configured, sdl::sdl_display_ops{});
+		sdl::cover_window(*main_display, configured, sdl::sdl_display_ops{}, canvas_follower{});
+	}
 	return 0;
 }
 
@@ -1238,29 +1265,8 @@ namespace dcx {
 
 void gr_handle_window_event(const SDL_Event &event)
 {
-	if (!main_display)
-		return;
-	const auto window{g_pRebirthSDLMainWindow};
-	const sdl::pixel_size canvas{grd_curscreen ? sdl::pixel_size{grd_curscreen->get_screen_width(), grd_curscreen->get_screen_height()} : sdl::pixel_size{}};
-	const auto reaction{sdl::react_to_window_event(main_display->state, event, SDL_GetWindowID(window), [window] {
-		sdl::pixel_size p;
-		SDL_GetWindowSizeInPixels(window, &p.width, &p.height);
-		return p;
-	}, canvas)};
-	if (!reaction)
-		return;
-	if (reaction->fullscreen)
-	{
-		CGameCfg.WindowMode = !*reaction->fullscreen;
-		/* The resolution may have changed since the window was last windowed. */
-		const auto mode{Game_screen_mode};
-		sdl::set_windowed_size(*main_display, {SM_W(mode), SM_H(mode)}, sdl::sdl_display_ops{});
-	}
-	if (const auto size{reaction->resize})
-	{
-		dsx::gr_set_canvas_mode(screen_mode(size->width, size->height));
-		event_send(d_window_size_event{size->width, size->height});
-	}
+	if (main_display)
+		sdl::handle_window_event(*main_display, event, dsx::pixel_size_of(Game_screen_mode), sdl::sdl_display_ops{}, dsx::canvas_follower{});
 }
 
 visibility gr_window_visibility()

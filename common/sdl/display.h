@@ -397,26 +397,6 @@ inline void pump_during_load()
 	step();
 }
 
-/* What the game does about one SDL event: nothing (nullopt) unless it is
- * a window event the game acts on, for its own window `main`.  A new pixel
- * size is the window's size now, from `current_size()`, not the event's,
- * which a burst of events makes stale (docs/agents/sdl-window.md section 4):
- * the first event of a burst sets the final size, the rest find the canvas
- * there.
- */
-template <typename CurrentSize>
-[[nodiscard]]
-std::optional<window_reaction>
-react_to_window_event(window_state &s, const SDL_Event &e, const SDL_WindowID main,
-                      CurrentSize &&current_size, const pixel_size canvas)
-{
-	const auto kind{window_event_of(e)};
-	if (!kind || e.window.windowID != main)
-		return std::nullopt;
-	return s.handle(
-	    *kind, *kind == window_event::pixel_size_changed ? current_size() : pixel_size{}, canvas);
-}
-
 }
 
 namespace dcx {
@@ -424,7 +404,7 @@ namespace dcx {
 /* The game's side, in similar/arch/ogl/gr.cpp.  event_poll hands it every
  * SDL window event; it keeps main_display's window_state, follows a
  * confirmed fullscreen change into CGameCfg.WindowMode and a new pixel
- * size into the mode, then sends d_window_size_event.
+ * size into the canvas, then sends d_window_size_event.
  */
 void gr_handle_window_event(const SDL_Event &event);
 
