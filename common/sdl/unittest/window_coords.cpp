@@ -18,7 +18,7 @@
 using dcx::sdl::pixel_point;
 using dcx::sdl::window_to_pixels;
 
-/* Test that at density 1, the window SDL3 creates until #48, a point is its own pixel. */
+/* Test that at density 1 a point is its own pixel. */
 BOOST_AUTO_TEST_CASE(density_one_keeps_the_point)
 {
 	BOOST_TEST((window_to_pixels({.x = 17, .y = 230}, 1.f) == pixel_point{.x = 17, .y = 230}));
@@ -28,6 +28,21 @@ BOOST_AUTO_TEST_CASE(density_one_keeps_the_point)
 BOOST_AUTO_TEST_CASE(density_two_doubles_the_point)
 {
 	BOOST_TEST((window_to_pixels({.x = 10, .y = 20}, 2.f) == pixel_point{.x = 20, .y = 40}));
+}
+
+/* Test that on a Retina window the cursor's half points reach every pixel: cut to whole points
+ * first, it would only ever land on the even ones.
+ */
+BOOST_AUTO_TEST_CASE(half_points_reach_the_odd_pixels_at_density_two)
+{
+	BOOST_TEST((window_to_pixels({.x = 10.5f, .y = 20.75f}, 2.f) == pixel_point{.x = 21, .y = 41}));
+}
+
+/* Test that a cursor just left of and above the window is on no pixel of it. */
+BOOST_AUTO_TEST_CASE(a_point_outside_the_window_is_not_its_first_pixel)
+{
+	BOOST_TEST(
+	    (window_to_pixels({.x = -0.25f, .y = -0.25f}, 2.f) == pixel_point{.x = -1, .y = -1}));
 }
 
 /* Test that a fractional density, 150% on Wayland, lands on the pixel the point starts in. */

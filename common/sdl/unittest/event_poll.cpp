@@ -545,20 +545,43 @@ void push_motion(const float dx, const float dy)
 }
 
 /* Test that SDL3's sub-pixel mouse motion reaches the game as whole pixels that add up, and
- * moves the game's cursor by them: five moves of 0.4 are two pixels, not five truncated zeros.
+ * moves the game's cursor by them: eight moves of a quarter are two pixels, not eight truncated
+ * zeros.
  */
 BOOST_AUTO_TEST_CASE(sub_pixel_motion_adds_up_to_whole_pixels_in_the_game)
 {
 	const sdl_events sdl;
 	const auto [x0, y0, z0]{::dcx::mouse_get_pos()};
-	for (int i{0}; i != 5; ++i)
-		push_motion(0.4f, -0.6f);
+	for (int i{0}; i != 8; ++i)
+		push_motion(0.25f, -0.375f);
 	::dcx::event_poll();
 	const std::array<int, 3> expected{2, -3, 0};
 	BOOST_TEST(moved() == expected, boost::test_tools::per_element());
 	const auto [x1, y1, z1]{::dcx::mouse_get_pos()};
 	BOOST_TEST(x1 - x0 == 2);
 	BOOST_TEST(y1 - y0 == -3);
+}
+
+/* Test that a flush takes the cursor where SDL has it, fraction included, and leaves no motion
+ * behind: a first small move after it is not a pixel of its own, and moves the cursor on from its
+ * exact place.
+ */
+BOOST_AUTO_TEST_CASE(a_flush_keeps_the_cursors_fraction_out_of_the_motion)
+{
+	const sdl_events sdl;
+	SDL_WarpMouseInWindow(::dcx::g_pRebirthSDLMainWindow, 10.75f, 20.5f);
+	SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+	::dcx::mouse_flush();
+	const auto [x0, y0, z0]{::dcx::mouse_get_pos()};
+	BOOST_TEST(x0 == 10);
+	BOOST_TEST(y0 == 20);
+	push_motion(0.5f, 0.75f);
+	::dcx::event_poll();
+	const std::array<int, 3> no_motion{};
+	BOOST_TEST(moved() == no_motion, boost::test_tools::per_element());
+	const auto [x1, y1, z1]{::dcx::mouse_get_pos()};
+	BOOST_TEST(x1 == 11);
+	BOOST_TEST(y1 == 21);
 }
 
 namespace {

@@ -7,11 +7,22 @@
 
 #pragma once
 
+#include <cmath>
+
 #include "common/sdl/dxx-sdl.h"
 
 namespace dcx::sdl {
 
-/* A point in window coordinates, or the pixel it lands on. */
+/* A point in window coordinates, as SDL3 reports the cursor: between two whole ones on a window
+ * with more than one pixel to each.
+ */
+struct window_point
+{
+	float x;
+	float y;
+};
+
+/* A pixel of a window. */
 struct pixel_point
 {
 	int x;
@@ -23,22 +34,21 @@ struct pixel_point
  * density `density` (pixels per window coordinate,
  * SDL_GetWindowPixelDensity; docs/agents/sdl-window.md section 4).  SDL
  * reports mouse positions in window coordinates, while the menus hit-test
- * canvases in pixels.  A density SDL could not report (0) keeps the point.
- * The one conversion #48 builds on when it turns on high pixel density.
+ * canvases in pixels.  A density SDL could not report (0) counts as 1.  A
+ * point left of or above the window is outside it, never on its first pixel.
  */
 [[nodiscard]]
-constexpr pixel_point window_to_pixels(const pixel_point p, const float density)
+inline pixel_point window_to_pixels(const window_point p, const float density)
 {
-	if (!(density > 0.f))
-		return p;
-	return {.x = static_cast<int>(static_cast<float>(p.x) * density),
-	        .y = static_cast<int>(static_cast<float>(p.y) * density)};
+	const float scale{density > 0.f ? density : 1.f};
+	return {.x = static_cast<int>(std::floor(p.x * scale)),
+	        .y = static_cast<int>(std::floor(p.y * scale))};
 }
 
 #if SDL_MAJOR_VERSION == 3
 /* The pixel `p` lands on in `window`. */
 [[nodiscard]]
-inline pixel_point window_to_pixels(SDL_Window *const window, const pixel_point p)
+inline pixel_point window_to_pixels(SDL_Window *const window, const window_point p)
 {
 	return window_to_pixels(p, window ? SDL_GetWindowPixelDensity(window) : 0.f);
 }

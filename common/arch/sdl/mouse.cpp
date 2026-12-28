@@ -52,7 +52,12 @@ struct flushable_mouseinfo
 
 struct mouseinfo : flushable_mouseinfo
 {
+#if SDL_MAJOR_VERSION == 3
+	/* In window coordinates; SDL3 reports fractions of them. */
+	float  x,y;
+#else
 	int    x,y;
+#endif
 	int    cursor_enabled;
 	fix64  cursor_time;
 	enumerated_array<fix64, MOUSE_MAX_BUTTONS, mbtn> time_lastpressed;
@@ -107,7 +112,7 @@ static window_event_result send_singleclick(const bool pressed, const mbtn butto
 {
 	const d_event_mousebutton event{pressed ? event_type::mouse_button_down : event_type::mouse_button_up, button};
 	con_printf(CON_DEBUG, "Sending event EVENT_MOUSE_BUTTON_%s, button %d, coords %d,%d,%d",
-			   pressed ? "DOWN" : "UP", underlying_value(event.button), Mouse.x, Mouse.y, Mouse.z);
+			   pressed ? "DOWN" : "UP", underlying_value(event.button), static_cast<int>(Mouse.x), static_cast<int>(Mouse.y), Mouse.z);
 	return event_send(event);
 }
 
@@ -119,7 +124,7 @@ static window_event_result maybe_send_doubleclick(const fix64 now, const mbtn bu
 	if (now > then + F1_0/5)
 		return window_event_result::ignored;
 	const d_event_mousebutton event{event_type::mouse_double_clicked, button};
-	con_printf(CON_DEBUG, "Sending event event_type::mouse_double_clicked, button %d, coords %d,%d", underlying_value(button), Mouse.x, Mouse.y);
+	con_printf(CON_DEBUG, "Sending event event_type::mouse_double_clicked, button %d, coords %d,%d", underlying_value(button), static_cast<int>(Mouse.x), static_cast<int>(Mouse.y));
 	return event_send(event);
 }
 
@@ -204,8 +209,8 @@ window_event_result mouse_motion_handler(const SDL_MouseMotionEvent *const mme)
 	Mouse.cursor_time = timer_query();
 #if SDL_MAJOR_VERSION == 3
 	const auto [xrel, yrel]{Mouse.motion.take(mme->xrel, mme->yrel)};
-	Mouse.x += xrel;
-	Mouse.y += yrel;
+	Mouse.x += mme->xrel;
+	Mouse.y += mme->yrel;
 	const d_event_mouse_moved event{event_type::mouse_moved, xrel, yrel, 0};
 #else
 	Mouse.x += mme->xrel;
@@ -225,14 +230,10 @@ void mouse_flush()	// clears all mice events...
 //	event_poll();
 	static_cast<flushable_mouseinfo &>(Mouse) = {};
 #if SDL_MAJOR_VERSION == 3
-	float x{}, y{};
-	SDL_GetMouseState(&x, &y); // necessary because polling only gives us the delta.
-	/* The flush emptied the accumulator: the position's fraction stays in it,
-	 * and the motion that follows adds to it.
+	/* The flush emptied the accumulator, and the position's fraction stays out
+	 * of it: it is where the cursor is, not motion still to report.
 	 */
-	const auto [px, py]{Mouse.motion.take(x, y)};
-	Mouse.x = px;
-	Mouse.y = py;
+	SDL_GetMouseState(&Mouse.x, &Mouse.y); // necessary because polling only gives us the delta.
 #else
 	SDL_GetMouseState(&Mouse.x, &Mouse.y); // necessary because polling only gives us the delta.
 #endif
