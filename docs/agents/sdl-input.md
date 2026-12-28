@@ -164,9 +164,16 @@ The monitor stops the key only while "Press Globe key to" shows the picker or wa
 player's input source switch or dictation still works. Local monitors run in no fixed order: a
 test cannot observe one with another.
 
-**Open.** HIToolbox also opens the picker from a message another process sends
-(`TSMMessagePortCallBack`), which neither part stops. Only a press of the physical key shows
-whether macOS uses it: the owner's check on #48.
+**Unverified.** No physical key was pressed; only the owner's check on #48 can settle these:
+
+- The Globe key itself. HIToolbox also opens the picker from a message another process sends
+  (`TSMMessagePortCallBack`), which neither part stops.
+- The picker's shortcuts, Globe+E and Ctrl-Cmd-Space, above all while a text field is open. AppKit
+  puts them on the Edit menu's "Emoji & Symbols" item, and SDL's menu bar has no Edit menu; whether
+  the system answers them without it was not tested. The monitor passes both: they are key
+  presses, not a modifier change.
+- The double press that starts dictation when "Press Globe key to" shows the picker. The monitor
+  stops both presses, so AppKit sees neither; a system process may still see them.
 
 ## Mouse motion: relative mode and acceleration (#43)
 

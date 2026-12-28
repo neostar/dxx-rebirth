@@ -14,10 +14,15 @@ namespace dcx::sdl {
 
 std::optional<int> globe_key_usage()
 {
+	return globe_key_usage([NSUserDefaults standardUserDefaults]);
+}
+
+std::optional<int> globe_key_usage(NSUserDefaults *const defaults)
+{
 	@autoreleasepool
 	{
-		const id value{[[NSUserDefaults standardUserDefaults]
-		    persistentDomainForName:@"com.apple.HIToolbox"][@"AppleFnUsageType"]};
+		const id value{
+		    [defaults persistentDomainForName:@"com.apple.HIToolbox"][@"AppleFnUsageType"]};
 		if (![value isKindOfClass:[NSNumber class]])
 			return std::nullopt;
 		return [value intValue];
@@ -49,9 +54,9 @@ void keep_emoji_picker_closed(std::optional<int> (*const usage)())
 		(void)[NSEvent
 		    addLocalMonitorForEventsMatchingMask:NSEventMaskFlagsChanged
 		                                 handler:^(NSEvent *event) {
-			                               return shows_emoji_picker([event keyCode], usage())
-			                                          ? static_cast<NSEvent *>(nil)
-													  : event;
+			                               if (shows_emoji_picker([event keyCode], usage))
+				                               return static_cast<NSEvent *>(nil);
+			                               return event;
 		                                 }];
 	}
 }

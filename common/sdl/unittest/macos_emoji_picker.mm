@@ -41,6 +41,18 @@ std::optional<unsigned short> handled;
 }
 @end
 
+/* User defaults that hold only the dictionary the test gives, by domain. */
+@interface fixed_defaults : NSUserDefaults
+@property(nonatomic, assign) NSDictionary *domains;
+@end
+
+@implementation fixed_defaults
+- (NSDictionary *)persistentDomainForName:(NSString *)name
+{
+	return self.domains[name];
+}
+@end
+
 @interface picker_counting_application : NSApplication
 @end
 
@@ -155,10 +167,52 @@ BOOST_AUTO_TEST_CASE(a_globe_press_for_another_action_passes)
 /* Test the filter: only the Globe key, and only under the picker's setting or none. */
 BOOST_AUTO_TEST_CASE(only_the_globe_key_shows_the_picker)
 {
-	BOOST_TEST(shows_emoji_picker(key_function, 2));
-	BOOST_TEST(shows_emoji_picker(key_function, std::nullopt));
-	BOOST_TEST(!shows_emoji_picker(key_function, 0));
-	BOOST_TEST(!shows_emoji_picker(key_function, 1));
-	BOOST_TEST(!shows_emoji_picker(key_function, 3));
-	BOOST_TEST(!shows_emoji_picker(key_shift, 2));
+	const auto shows{[](const unsigned short key_code, const std::optional<int> setting) {
+		usage = setting;
+		return shows_emoji_picker(key_code, [] { return usage; });
+	}};
+	BOOST_TEST(shows(key_function, 2));
+	BOOST_TEST(shows(key_function, std::nullopt));
+	BOOST_TEST(!shows(key_function, 0));
+	BOOST_TEST(!shows(key_function, 1));
+	BOOST_TEST(!shows(key_function, 3));
+	BOOST_TEST(!shows(key_shift, 2));
+}
+
+/* Test that another modifier key, pressed all through play, does not look the
+ * setting up.
+ */
+BOOST_AUTO_TEST_CASE(other_keys_do_not_read_the_setting)
+{
+	static int reads;
+	const auto count{[]() -> std::optional<int> {
+		++reads;
+		return 2;
+	}};
+	(void)shows_emoji_picker(key_shift, count);
+	BOOST_TEST(reads == 0);
+	(void)shows_emoji_picker(key_function, count);
+	BOOST_TEST(reads == 1);
+}
+
+/* Test that the setting is read under the names macOS keeps it, which
+ * `defaults read com.apple.HIToolbox AppleFnUsageType` shows, and that
+ * anything but a number there counts as never set.
+ */
+BOOST_AUTO_TEST_CASE(the_setting_is_read_where_macos_keeps_it)
+{
+	@autoreleasepool
+	{
+		fixed_defaults *const defaults{[[[fixed_defaults alloc] init] autorelease]};
+		const auto read{[defaults](NSDictionary *const domains) {
+			defaults.domains = domains;
+			return dcx::sdl::globe_key_usage(defaults);
+		}};
+		BOOST_TEST(
+		    (read(
+		         @{@"com.apple.HIToolbox" : @{@"AppleFnUsageType" : @3}}) == std::optional{3}));
+		BOOST_TEST(!read(@{@"com.apple.HIToolbox" : @{@"AppleFnUsageType" : @"3"}}).has_value());
+		BOOST_TEST(!read(@{@"com.apple.HIToolbox" : @{}}).has_value());
+		BOOST_TEST(!read(@{}).has_value());
+	}
 }
