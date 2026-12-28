@@ -29,7 +29,7 @@ namespace dcx::sdl {
 using mix_mixer_ptr = sdl_unique_ptr<MIX_Mixer, MIX_DestroyMixer>;
 using mix_audio_ptr = sdl_unique_ptr<MIX_Audio, MIX_DestroyAudio>;
 using mix_track_ptr = sdl_unique_ptr<MIX_Track, MIX_DestroyTrack>;
-using movie_stream_ptr = sdl_unique_ptr<SDL_AudioStream, SDL_DestroyAudioStream>;
+using audio_stream_ptr = sdl_unique_ptr<SDL_AudioStream, SDL_DestroyAudioStream>;
 
 /* SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, whose definition is a C cast. */
 #pragma GCC diagnostic push
@@ -344,14 +344,10 @@ class effect_mixer
 			return false;
 		close_movie();
 		movie_stream_.reset(SDL_CreateAudioStream(&source, &source));
-		if (!movie_stream_ || !MIX_SetTrackAudioStream(movie_.get(), movie_stream_.get()))
-		{
-			close_movie();
-			return false;
-		}
 		const sdl_properties options;
 		SDL_SetBooleanProperty(options.get(), MIX_PROP_PLAY_HALT_WHEN_EXHAUSTED_BOOLEAN, false);
-		if (!MIX_PlayTrack(movie_.get(), options.get()))
+		if (!movie_stream_ || !MIX_SetTrackAudioStream(movie_.get(), movie_stream_.get()) ||
+		    !MIX_PlayTrack(movie_.get(), options.get()))
 		{
 			close_movie();
 			return false;
@@ -592,7 +588,7 @@ class effect_mixer
 	std::array<mix_audio_ptr, 2> voice_audio_{};
 	mix_audio_ptr music_audio_;
 	/* Before its track: destroyed after it. */
-	movie_stream_ptr movie_stream_;
+	audio_stream_ptr movie_stream_;
 	std::array<mix_track_ptr, effect_track_count> tracks_{};
 	std::array<mix_track_ptr, 2> voices_{};
 	mix_track_ptr music_;
