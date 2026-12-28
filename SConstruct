@@ -5166,6 +5166,7 @@ class DXXArchive(DXXCommon):
 		RuntimeTest('test-trace-harness', (
 			'common/debug/unittest/trace_harness.cpp',
 			'common/debug/trace_harness.cpp',
+			'common/render/record_hashes.cpp',
 			'common/render/recording_device.cpp',
 			'common/render/trace.cpp',
 			)),
@@ -5256,6 +5257,10 @@ class DXXArchive(DXXCommon):
 			'common/render/unittest/trace.cpp',
 			'common/render/trace.cpp',
 			)),
+		RuntimeTest('test-record-hashes', (
+			'common/render/unittest/record_hashes.cpp',
+			'common/render/record_hashes.cpp',
+			)),
 		RuntimeTest('test-recording-device', (
 			'common/render/unittest/recording_device.cpp',
 			'common/render/recording_device.cpp',
@@ -5297,6 +5302,7 @@ class DXXArchive(DXXCommon):
 	_rtrace_sources = (
 		'common/render/rtrace/gl_host.cpp',
 		'common/render/rtrace/replay_file.cpp',
+		'common/render/record_hashes.cpp',
 		'common/render/replay.cpp',
 		'common/render/trace.cpp',
 		'common/render/gl_device.cpp',
@@ -5326,6 +5332,7 @@ class DXXArchive(DXXCommon):
 			'common/sdl/assertion_exit.cpp',
 			'common/render/rtrace/startup_options.cpp',
 			'common/render/rtrace/replay_file.cpp',
+			'common/render/record_hashes.cpp',
 			'common/render/sdlgpu_device.cpp',
 			'common/render/sdlgpu_frame.cpp',
 			'common/render/replay.cpp',
@@ -5522,6 +5529,7 @@ class DXXArchive(DXXCommon):
 	get_objects_arch_ogl_trace = DXXCommon.create_lazy_object_getter((
 'common/debug/trace_harness.cpp',
 'common/render/recording_device.cpp',
+'common/render/record_hashes.cpp',
 'common/render/trace.cpp',
 ))
 	# The input recorder (#99), linked into dbg_harness builds alone.

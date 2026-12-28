@@ -52,6 +52,18 @@ enum class frame_index : std::uint32_t
 {
 };
 
+/* A hash as the logs write it: 16 lower-case hex digits. */
+[[nodiscard]]
+inline std::string hash_digits(const std::uint64_t hash)
+{
+	constexpr std::string_view hex_digits{"0123456789abcdef"};
+	constexpr unsigned hex_digit_count{16};
+	std::string digits;
+	for (unsigned i{0}; i != hex_digit_count; ++i)
+		digits += hex_digits[(hash >> (4u * (hex_digit_count - 1u - i))) & 0xfu];
+	return digits;
+}
+
 /* One line of the frame hash log:
  * "<frame> <width>x<height> <hash as 16 hex digits>\n".
  */
@@ -65,10 +77,7 @@ inline std::string frame_hash_line(const frame_index frame, const frame_size siz
 	line += 'x';
 	line += std::to_string(size.height);
 	line += ' ';
-	constexpr std::string_view hex_digits{"0123456789abcdef"};
-	constexpr unsigned hex_digit_count{16};
-	for (unsigned i{0}; i != hex_digit_count; ++i)
-		line += hex_digits[(hash >> (4u * (hex_digit_count - 1u - i))) & 0xfu];
+	line += hash_digits(hash);
 	line += '\n';
 	return line;
 }
