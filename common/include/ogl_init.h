@@ -40,6 +40,9 @@ namespace dcx {
 /* we need to export ogl_texture for 2d/font.c */
 struct ogl_texture
 {
+	/* 0 while no texture is loaded, else its slot of the render device; the
+	 * GL device knows the texture's GL name.
+	 */
 	GLuint handle;
 	GLint internalformat;
 	GLenum format;

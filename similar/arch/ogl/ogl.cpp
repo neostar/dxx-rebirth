@@ -1331,10 +1331,11 @@ void ogl_create_device()
 		.untextured = []() { OGL_DISABLE(TEXTURE_2D); },
 		.textured = [](const render::texture_slot slot, const render::wrap wrap) {
 			const auto tex{ogl_texture_of(slot)};
-			if (!tex || !tex->handle) [[unlikely]]
+			const GLuint name{ogl_gl_device().gl_name(slot)};
+			if (!tex || !name) [[unlikely]]
 				throw std::logic_error("ogl_device: textured draw of a slot that holds no texture");
 			OGL_ENABLE(TEXTURE_2D);
-			OGL_BINDTEXTURE(tex->handle);
+			OGL_BINDTEXTURE(name);
 			ogl_texwrap(tex, wrap == render::wrap::repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE);
 		},
 		.max_anisotropy = ogl_maxanisotropy,
@@ -1654,7 +1655,8 @@ static int ogl_loadtexture(const palette_array_t &pal, const uint8_t *data, cons
 	/* Through the front device, so a recorder keeps the image too. */
 	auto &device{ogl_device_front.get()};
 	device.texture(slot, &image);
-	tex.handle = ogl_gl_device().gl_name(slot);
+	/* Loaded, whatever the renderer: no texture has slot 0. */
+	tex.handle = slot.index;
 
 	tex_set_size(tex);
 	r_texcount++;
