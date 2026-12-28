@@ -242,7 +242,8 @@ display<Ops> open_display(const display_request &r, Ops ops)
  * Two windows are left alone.  One that already has this configured size:
  * after a move to a display of another content scale SDL keeps its pixels, and
  * it changes only with the resolution.  And one that is fullscreen, or asked
- * to be: it covers its display; call this again when it leaves fullscreen.
+ * to be: it covers its display, and SDL drops the size of one that has not
+ * left it yet; call this again when it leaves fullscreen.
  */
 template <typename Ops>
 void set_windowed_size(display<Ops> &d, const pixel_size configured, Ops ops)
@@ -255,7 +256,7 @@ void set_windowed_size(display<Ops> &d, const pixel_size configured, Ops ops)
 	 */
 	if (d.state.fullscreen_unconfirmed() && ops.sync_window(window))
 		d.state.end_fullscreen_request(ops.fullscreen(window));
-	if (d.state.requested_fullscreen())
+	if (d.state.requested_fullscreen() || ops.fullscreen(window))
 		return;
 	d.configured = configured;
 	ops.set_window_size(window, windowed_size(configured, d.hidden, window, ops));

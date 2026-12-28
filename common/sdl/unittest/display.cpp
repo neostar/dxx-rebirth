@@ -97,7 +97,11 @@ struct fake_ops
 	}
 	void set_window_size(fake_handle *, const pixel_size size) const
 	{
-		sdl->requested_size = size;
+		/* SDL drops the size of a window that is fullscreen (SDL_windowswindow.c,
+		 * SDL_x11window.c).
+		 */
+		if (!(sdl->window_flags.value() & SDL_WINDOW_FULLSCREEN))
+			sdl->requested_size = size;
 	}
 	window_ptr create_window(const char *, const pixel_size size, const SDL_WindowFlags flags) const
 	{
@@ -329,6 +333,7 @@ BOOST_AUTO_TEST_CASE(a_new_resolution_leaves_a_fullscreen_window_alone)
 	sdl.window_size = {1920, 1080};
 	dcx::sdl::set_windowed_size(d, {800, 600}, fake_ops{&sdl});
 	BOOST_TEST((sdl.window_size == pixel_size{1920, 1080}));
+	sdl.window_flags = SDL_WINDOW_OPENGL;
 	(void)d.state.handle(dcx::sdl::window_event::leave_fullscreen, {}, {});
 	dcx::sdl::set_windowed_size(d, {800, 600}, fake_ops{&sdl});
 	BOOST_TEST((sdl.window_size == pixel_size{800, 600}));
@@ -605,6 +610,24 @@ BOOST_AUTO_TEST_CASE(a_new_resolution_waits_for_a_slow_fullscreen_request)
 	g.confirm_fullscreen(true);
 	g.confirm_fullscreen(false);
 	BOOST_TEST((g.sdl.window_size == pixel_size{800, 600}));
+}
+
+/* Test that a resolution chosen while SDL is still leaving fullscreen, when it
+ * drops a new size, applies once the window is windowed.
+ */
+BOOST_AUTO_TEST_CASE(a_new_resolution_waits_for_a_slow_leave)
+{
+	running_game g;
+	g.request_fullscreen_toggle();
+	g.confirm_fullscreen(true);
+	g.request_fullscreen_toggle();
+	g.sdl.sync_times_out = true;
+	g.set_mode({800, 600});
+	BOOST_TEST((g.sdl.window_size == pixel_size{1920, 1080}));
+	g.sdl.sync_times_out = false;
+	g.confirm_fullscreen(false);
+	BOOST_TEST((g.sdl.window_size == pixel_size{800, 600}));
+	BOOST_TEST((g.game.canvas == pixel_size{1600, 1200}));
 }
 
 /* Test that a request SDL carried out by the time a resolution is chosen, its
