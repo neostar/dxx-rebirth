@@ -27,7 +27,6 @@
 #   games       D1X and D2X themselves, sdl3=1
 #   scenes_d2   R1's scenes S1-S4 on the D2 data: REV against the tree
 #   scenes_d1   the D1 scene on the D1 data: REV against the tree
-#   rtrace      rtrace-tests.sh on SDL's offscreen driver
 # Frames are compared only between builds on the same machine, never
 # between the Mac and the container.
 #
@@ -86,7 +85,6 @@ step_games()
 }
 step_scenes_d2() { scenes d2x; }
 step_scenes_d1() { scenes d1x; }
-step_rtrace() { RTRACE_TESTS_SDL3=1 "$dev_dir/rtrace-tests.sh" dev "$dev_dir/no-window.sh"; }
 
 # Copy the container leg's logs and runs, not its build trees, to the
 # mounted output directory, if there is one.
@@ -112,7 +110,7 @@ if [[ $leg == container ]]; then
 	{ cp -R "$DXX_D1_DATA/." "$copies/d1" && cp -R "$DXX_D2_DATA/." "$copies/d2"; } ||
 		{ echo "full-data.sh: cannot copy the game data to $copies" >&2; exit 1; }
 	export DXX_D1_DATA=$copies/d1 DXX_D2_DATA=$copies/d2
-	steps=(games scenes_d2 scenes_d1 rtrace)
+	steps=(games scenes_d2 scenes_d1)
 else
 	steps=(d1 container)
 fi

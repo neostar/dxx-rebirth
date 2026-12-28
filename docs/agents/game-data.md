@@ -29,8 +29,9 @@ export DXX_D2_DATA=~/Developer/descent-installer/data/common/D2
 tools/dev/full-data.sh             # --base REV compares with another commit
 ```
 
-- The container leg is linux/amd64 under emulation on the Mac: allow hours, and run nothing else
-  heavy beside it.
+- The container leg is linux/amd64 under emulation on the Mac and builds everything anew: allow an
+  hour or more, and run nothing else heavy beside it. It does not run the rtrace tests yet (#81).
+- Until the Linux build fixes are in `sdl-gpu-port`, `--base` must name a commit that has them.
 - `container.sh run --data CMD` mounts both directories read-only, for a command of your own.
 
 ## Running the demo windowless

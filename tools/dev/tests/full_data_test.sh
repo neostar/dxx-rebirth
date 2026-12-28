@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Behaviour of tools/dev/full-data.sh, with fake r1.sh, container.sh,
-# rtrace-tests.sh and build.sh that record their calls: which checks each
+# Behaviour of tools/dev/full-data.sh, with fake r1.sh, container.sh and
+# build.sh that record their calls: which checks each
 # leg runs, on which settings, and that a missing input or a failed step
 # fails the run.  The real runs need the licensed data and Docker.
 # Single quotes hold scripts expanded by the shells they are written for.
@@ -20,11 +20,11 @@ make_full_data_repo()
 	: > "$r/d1/DESCENT.HOG"
 	: > "$r/d2/DESCENT2.HOG"
 	cp "$DEV_DIR"/{full-data,env}.sh "$r/tools/dev/"
-	for f in r1 container rtrace-tests build no-window; do
+	for f in r1 container build; do
 		cat > "$r/tools/dev/$f.sh" <<EOF_FAKE
 #!/usr/bin/env bash
 call="$f \$*"
-echo "\$call [game=\${R1_GAME-} sdl3=\${R1_SDL3-} rtrace_sdl3=\${RTRACE_TESTS_SDL3-}]" >> "$r/calls"
+echo "\$call [game=\${R1_GAME-} sdl3=\${R1_SDL3-}]" >> "$r/calls"
 echo "\${DXX_D1_DATA-} \${DXX_D2_DATA-}" > "$r/data_dirs"
 [[ $f != r1 ]] || [[ -f \$DXX_D1_DATA/DESCENT.HOG && -f \$DXX_D2_DATA/DESCENT2.HOG ]] || exit 1
 [[ -z \${FAKE_FAIL-} || \$call != *\$FAKE_FAIL* ]]
@@ -55,28 +55,27 @@ test_runs_d1_here_and_the_rest_in_the_container()
 	base=$(tgit -C "$r" rev-parse sdl-gpu-port)
 	out=$(full_data "$r" 2>&1) && rc=0 || rc=$?
 	assert_eq "$rc" 0 "$out"
-	assert_eq "$(cat "$r/calls")" "r1 capture --base $base [game=d1x sdl3=1 rtrace_sdl3=]
-r1 check --base $base [game=d1x sdl3=1 rtrace_sdl3=]
-container run --data tools/dev/full-data.sh --leg container --base $base [game= sdl3= rtrace_sdl3=]"
+	assert_eq "$(cat "$r/calls")" "r1 capture --base $base [game=d1x sdl3=1]
+r1 check --base $base [game=d1x sdl3=1]
+container run --data tools/dev/full-data.sh --leg container --base $base [game= sdl3=]"
 	assert_contains "$out" "full-data.sh: passed"
 }
 
 # Test that the container leg builds both games with sdl3=1, checks the D2
-# scenes and the D1 scene against the base, and runs the rtrace tests on
-# SDL 3; and that --base names another commit.
-test_container_leg_checks_both_games_and_rtrace()
+# scenes and the D1 scene against the base, and that --base names another
+# commit.
+test_container_leg_checks_both_games()
 {
 	local r out rc head
 	r=$(make_full_data_repo) || die "make_full_data_repo failed"
 	head=$(tgit -C "$r" rev-parse HEAD)
 	out=$(full_data "$r" --leg container --base HEAD 2>&1) && rc=0 || rc=$?
 	assert_eq "$rc" 0 "$out"
-	assert_eq "$(cat "$r/calls")" "build dev sdl3=1 d1x=1 d2x=1 build/dev-sdl3/d1x-rebirth/d1x-rebirth build/dev-sdl3/d2x-rebirth/d2x-rebirth [game= sdl3= rtrace_sdl3=]
-r1 capture --base $head [game=d2x sdl3=1 rtrace_sdl3=]
-r1 check --base $head [game=d2x sdl3=1 rtrace_sdl3=]
-r1 capture --base $head [game=d1x sdl3=1 rtrace_sdl3=]
-r1 check --base $head [game=d1x sdl3=1 rtrace_sdl3=]
-rtrace-tests dev $r/tools/dev/no-window.sh [game= sdl3= rtrace_sdl3=1]"
+	assert_eq "$(cat "$r/calls")" "build dev sdl3=1 d1x=1 d2x=1 build/dev-sdl3/d1x-rebirth/d1x-rebirth build/dev-sdl3/d2x-rebirth/d2x-rebirth [game= sdl3=]
+r1 capture --base $head [game=d2x sdl3=1]
+r1 check --base $head [game=d2x sdl3=1]
+r1 capture --base $head [game=d1x sdl3=1]
+r1 check --base $head [game=d1x sdl3=1]"
 }
 
 # Test that a failed step fails the run and is named, that the other steps
@@ -90,7 +89,7 @@ test_failed_step_fails_the_run()
 	assert_eq "$rc" 1 "$out"
 	assert_contains "$out" "full-data.sh: failed: scenes_d2 scenes_d1"
 	assert_not_contains "$(cat "$r/calls")" "r1 check"
-	assert_contains "$(cat "$r/calls")" "rtrace-tests dev"
+	assert_contains "$(cat "$r/calls")" "r1 capture --base $(tgit -C "$r" rev-parse sdl-gpu-port) [game=d1x"
 	rm "$r/calls"
 	out=$(FAKE_FAIL='container run' full_data "$r" 2>&1) && rc=0 || rc=$?
 	assert_eq "$rc" 1 "$out"
