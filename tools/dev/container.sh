@@ -30,7 +30,9 @@
 # checks that compare against upstream run (the default also fetches the
 # fork's branches, whose commits those checks look up); without it the run
 # fails rather than letting those checks SKIP.
-# Neither keeps a build cache.  The Docker daemon must be running (on the
+# Neither keeps a build cache.  The container is named and removed when
+# container.sh ends, on INT and TERM too: the client forwards those to the
+# container's first process, which ignores them.  The Docker daemon must be running (on the
 # Mac: `orb start`).
 set -eu
 dev_dir=$(cd "$(dirname "$0")" && pwd)
@@ -77,7 +79,20 @@ image_tag()
 		dev_sha256 | cut -c1-12)"
 }
 
+# The container of the run in progress and the pid of its docker client.
+container='' client=''
+# Remove that container, its client first, so that it cannot create it late.
+stop_container()
+{
+	[[ -n $container ]] || return 0
+	[[ -z $client ]] || kill -KILL "$client" 2>/dev/null || true
+	docker rm -f "$container" >/dev/null 2>&1 || true
+	container=
+}
 # Run the remaining arguments offline in the image, in /work (see above).
+# The client runs as a job, under an EXIT trap: a signal that reaches
+# container.sh while it waits for a job ends it, and runs the trap, at
+# once; after a foreground command it would act only when that ends.
 run_offline()
 {
 	local tag clean=0
@@ -85,9 +100,11 @@ run_offline()
 	tag=$(image_tag)
 	docker image inspect "$tag" >/dev/null 2>&1 ||
 		{ echo "container.sh: no image $tag; run tools/dev/container.sh build" >&2; exit 1; }
+	container=dxx-rebirth-ref-$$-$RANDOM
+	trap stop_container EXIT
 	if [[ $clean -eq 1 ]]; then
 		echo "container.sh: --clean checks commit $(git -C "$root" rev-parse --short HEAD); uncommitted changes are excluded"
-		docker run --rm --network none --platform linux/amd64 \
+		docker run --rm --name "$container" --network none --platform linux/amd64 \
 			-v "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir):/src.git:ro" \
 			-e CI_COMMIT="$(git -C "$root" rev-parse HEAD)" \
 			"$tag" bash -c '
@@ -97,12 +114,12 @@ run_offline()
 			git fetch -q /src.git "+refs/remotes/upstream/master:refs/remotes/upstream/master" ||
 				{ echo "container.sh: no upstream/master in the clone; fetch upstream" >&2; exit 1; }
 			tools/dev/setup.sh >/dev/null
-			exec "$@"' bash "$@" < /dev/null
+			exec "$@"' bash "$@" < /dev/null &
 	else
 		# No extended attributes: Linux tar warns on macOS ones.
 		(cd "$root" && git ls-files -z -co --exclude-standard |
 			COPYFILE_DISABLE=1 tar --no-xattrs --null -T - -cf -) |
-			docker run --rm -i --network none --platform linux/amd64 \
+			docker run --rm --name "$container" -i --network none --platform linux/amd64 \
 			-v "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir):/src.git:ro" \
 			"$tag" bash -c '
 			set -e
@@ -113,8 +130,13 @@ run_offline()
 				"+refs/heads/*:refs/remotes/origin/*" ||
 				{ echo "container.sh: no upstream/master in the copy; fetch upstream" >&2; exit 1; }
 			tools/dev/setup.sh >/dev/null
-			exec "$@"' bash "$@"
+			exec "$@"' bash "$@" &
 	fi
+	local rc=0
+	client=$!
+	wait "$client" || rc=$?
+	client=
+	return "$rc"
 }
 
 case "${1-}" in

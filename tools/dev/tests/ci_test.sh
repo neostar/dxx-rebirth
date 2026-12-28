@@ -29,7 +29,7 @@ make_ci_repo()
 #!/usr/bin/env bash
 echo "\$*" >> "$bin/docker.log"
 case "\$1 \${2-}" in
-'image inspect') exit 0 ;;
+'image inspect'|'rm -f') exit 0 ;;
 'image ls') printf '%s\n' \${FAKE_IMAGES-}; exit 0 ;;
 'run '*) sleep "\${FAKE_DOCKER_DELAY:-0}"; touch "$bin/container-started" ;;
 'save '*) echo image-bytes; exit 0 ;;
@@ -506,7 +506,7 @@ while [[ \$1 == -* ]]; do
 	case \$1 in
 	-v) src=\${2%%:/src.git:ro} ;;
 	-e) envs+=("\$2") ;;
-	--network|--platform) ;;
+	--network|--platform|--name) ;;
 	*) shift; continue ;;
 	esac
 	shift 2

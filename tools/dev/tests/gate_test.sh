@@ -40,7 +40,7 @@ make_gate_repo()
 	cat > "$bin/docker" <<DOCKER
 #!/usr/bin/env bash
 case "\$1 \${2-}" in
-'image inspect') exit 0 ;;
+'image inspect'|'rm -f') exit 0 ;;
 esac
 printf '%s\n' "\$@" > "$bin/docker.args"
 echo "container ran"

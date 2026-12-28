@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Smoke test of the Linux reference container (tools/dev/container.sh):
-# check.sh passes in it without a network.  It takes minutes, so it runs
+# tools/dev/container.sh: with a fake docker, that a run ends with its
+# container; and a smoke test of the real Linux reference container:
+# check.sh passes in it without a network.  That takes minutes, so it runs
 # only with DXX_CONTAINER_TESTS=1 (ci.sh's container leg runs the same
 # check); it also needs a running Docker daemon and the image for the
 # current inputs (container.sh build).  Otherwise it is a SKIP, as it is
@@ -62,6 +63,113 @@ test_clean_clone_has_upstream()
 	# raw git: the container's clone
 	out=$("$CONTAINER" run --clean git rev-parse --verify -q upstream/master 2>&1)
 	assert_eq "$out" "$(real_git rev-parse upstream/master)"
+}
+
+# Make a throwaway repository holding container.sh, with upstream/master,
+# and a fake docker in its bin/: `run` makes a container, a file under
+# containers/ named after --name, and its client ignores INT and TERM, as
+# the real one does when the container's first process does (it forwards
+# them); `rm -f NAME` removes the container, which ends the client.  Print
+# the repository's path.
+make_container_repo()
+{
+	local r
+	r=$(make_repo) || die "make_repo failed"
+	mkdir -p "$r/tools/dev" "$r/bin" "$r/containers"
+	cp "$DEV_DIR"/{container,env,deps}.sh "$DEV_DIR"/{toolchain.pins,requirements.lock} "$r/tools/dev/"
+	cp -R "$DEV_DIR/container" "$r/tools/dev/"
+	cat > "$r/bin/docker" <<DOCKER
+#!/usr/bin/env bash
+case \$1 in
+image) exit 0 ;;
+rm) rm -f "$r/containers/\${!#}"; exit 0 ;;
+run) ;;
+*) exit 9 ;;
+esac
+trap '' INT TERM
+name=unnamed
+while [[ \$# -gt 0 ]]; do
+	[[ \$1 != --name ]] || name=\$2
+	shift
+done
+: > "$r/containers/\$name"
+: > "$r/started"
+# 20 s at most, so that a failing test ends.
+for _ in \$(seq 200); do
+	[[ -e "$r/containers/\$name" ]] || exit 137
+	[[ ! -e "$r/finish" ]] || break
+	# The client loses its daemon: it fails, the container stays.
+	[[ ! -e "$r/lost" ]] || exit 1
+	sleep 0.1
+done
+rm -f "$r/containers/\$name"
+exit 3
+DOCKER
+	chmod +x "$r/bin/docker"
+	printf '%s\n' "$r"
+}
+
+# Start `container.sh run $3... true` of repo $1 as a job of its own
+# process group, wait for its container, send it signal $2 ($4 = group: the
+# whole group, as `timeout` does), and print its exit status.
+end_run_early()
+{
+	local r=$1 sig=$2 target=$3 job
+	shift 3
+	rm -f "$r/started"
+	set -m
+	PATH="$r/bin:$PATH" "$r/tools/dev/container.sh" run "$@" true > "$r/out" 2>&1 &
+	job=$!
+	set +m
+	for _ in $(seq 100); do
+		[[ -e $r/started ]] && break
+		sleep 0.1
+	done
+	[[ -e $r/started ]] || die "no container started: $(cat "$r/out")"
+	[[ $target != group ]] || job=-$job
+	kill -s "$sig" -- "$job"
+	wait "${job#-}"
+	echo $?
+}
+
+# Test that a run ended by INT or TERM, sent to container.sh alone or to its
+# process group, leaves no container, in both kinds of run.
+test_run_ended_early_leaves_no_container()
+{
+	local r sig target opt rc
+	r=$(make_container_repo) || die "make_container_repo failed"
+	tgit -C "$r" update-ref refs/remotes/upstream/master HEAD
+	for sig in TERM INT; do
+		for target in alone group; do
+			for opt in --clean ''; do
+				# shellcheck disable=SC2086  # no option is no argument
+				rc=$(end_run_early "$r" "$sig" "$target" $opt) || die "$sig $target $opt"
+				assert_eq "$(ls "$r/containers")" "" "$sig $target $opt: containers left"
+				[[ $rc -gt 128 ]] || fail "$sig $target $opt: status $rc, not a signal's"
+			done
+		done
+	done
+}
+
+# Test that a run that ends by itself passes the container's status on.
+test_run_passes_the_status_on()
+{
+	local r rc
+	r=$(make_container_repo) || die "make_container_repo failed"
+	: > "$r/finish"
+	PATH="$r/bin:$PATH" "$r/tools/dev/container.sh" run --clean true > "$r/out" 2>&1 && rc=0 || rc=$?
+	assert_eq "$rc" 3 "$(cat "$r/out")"
+}
+
+# Test that a run whose client fails under a running container removes it.
+test_run_with_a_lost_client_leaves_no_container()
+{
+	local r rc
+	r=$(make_container_repo) || die "make_container_repo failed"
+	: > "$r/lost"
+	PATH="$r/bin:$PATH" "$r/tools/dev/container.sh" run --clean true > "$r/out" 2>&1 && rc=0 || rc=$?
+	assert_eq "$rc" 1 "$(cat "$r/out")"
+	assert_eq "$(ls "$r/containers")" ""
 }
 
 run_tests
