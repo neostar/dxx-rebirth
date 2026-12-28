@@ -121,9 +121,9 @@ DXX_DBG_TRACE=$PWD/traces/local/s2.rtr DXX_DBG_TRACE_FRAMES=0-1600 \
 
 `tools/dev/scene-parity.sh` records S1-S4 once with the hidden GL game, replays each trace on GL and
 on Metal, and prints per scene FLIP's p95 and worst, the clamped viewports and whether Metal drew its
-pinned frames again. Traces, pins and logs stay in `traces/local/scene-parity/`; its header comment
-says when to `--record` afresh and what fails a run. Its output holds numbers alone, which may go on
-a ticket.
+pinned frames again. The run that writes a scene's pins exits 3: it has not judged them. Traces and
+pins are shared by the clone's worktrees (its header comment says where, when to `--record` afresh
+and what fails a run). Its output holds numbers and commits alone, which may go on a ticket.
 
 ## Coverage of traces
 
