@@ -299,7 +299,9 @@ are never compared.
 **SDL3 build.** `PlayMovie` keeps the mixer open, with `-nosdlmixer` too, and stops what else
 plays. The movie's segments go into one `SDL_AudioStream` in the MVE format on an untagged track of
 `effect_mixer` (`common/sdl/effect_mixer.h`), so neither the digi volume's tags nor `stop_all`
-reach it, and SDL_mixer resamples in the track. The track plays with halt-when-exhausted off, since
+reach it, and SDL_mixer resamples in the track. The track has 1 dB of headroom (`movie_gain`):
+D2's movies peak just below full scale, and SDL's conversion overshoots by up to 0.15 dB. R12
+comparisons of movies against SDL2 expect that 1 dB. The track plays with halt-when-exhausted off, since
 SDL3_mixer by default stops a track that runs dry. Video keeps its wall-clock pacing;
 `SDL_GetAudioStreamQueued` bounds the queue at 4 s (`movie_audio_lead_seconds`), past which
 segments are dropped. Audio lags by the queue plus the device buffer (area 1): measure (M9) before

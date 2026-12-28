@@ -58,6 +58,12 @@ inline constexpr float music_duck_gain{0.5f};
  */
 inline constexpr unsigned movie_audio_lead_seconds{4};
 
+/* The movie track's gain, -1 dB.  D2's movies peak just below full scale at
+ * 22050 Hz, and SDL's conversion to the device's rate overshoots it by up to
+ * 0.15 dB; the headroom keeps that from clipping.
+ */
+inline constexpr float movie_gain{0.891f};
+
 /* What put_movie did with the audio: queued it, dropped it because the queue
  * holds movie_audio_lead_seconds, or failed (SDL_GetError; no movie open).
  */
@@ -487,7 +493,9 @@ class effect_mixer
 		 * leaves it.
 		 */
 		movie_.reset(MIX_CreateTrack(mixer_.get()));
-		return movie_ ? true : fail("MIX_CreateTrack");
+		if (!movie_)
+			return fail("MIX_CreateTrack");
+		return MIX_SetTrackGain(movie_.get(), movie_gain) ? true : fail("MIX_SetTrackGain");
 	}
 	bool add_track(mix_track_ptr &t, const char *const tag)
 	{

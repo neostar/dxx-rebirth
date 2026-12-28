@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -110,8 +111,8 @@ bool near(const float a, const float b)
  * each side.
  */
 constexpr SDL_AudioSpec movie_spec{.format = SDL_AUDIO_S16, .channels = 2, .freq = mix_rate};
-constexpr float movie_left{0.5f};
-constexpr float movie_right{-0.25f};
+constexpr float movie_left{0.5f * ::dcx::sdl::movie_gain};
+constexpr float movie_right{-0.25f * ::dcx::sdl::movie_gain};
 
 std::vector<int16_t> movie_samples(const std::size_t frames, const int16_t left = 0x4000,
                                    const int16_t right = -0x2000)
@@ -640,6 +641,29 @@ BOOST_AUTO_TEST_CASE(movie_audio_is_outside_the_effects_volume_and_stop_all)
 	BOOST_TEST(near(m.right, movie_right));
 }
 
+/* Test that a full-scale movie at D2's 22050 Hz stays below full scale once
+ * it is converted to the mixer's rate.
+ */
+BOOST_AUTO_TEST_CASE(a_full_scale_movie_does_not_clip)
+{
+	constexpr int rate{22050};
+	constexpr std::size_t frames{4096};
+	std::vector<int16_t> data(frames * 2);
+	for (std::size_t i{0}; i < frames; ++i)
+	{
+		const auto phase{2 * std::numbers::pi * 3000 * static_cast<double>(i) / rate};
+		data[2 * i] = data[2 * i + 1] = static_cast<int16_t>(std::lround(32767 * std::sin(phase)));
+	}
+	auto mixer{make_mixer()};
+	BOOST_REQUIRE(mixer.open_movie({.format = SDL_AUDIO_S16, .channels = 2, .freq = rate}));
+	BOOST_REQUIRE((put(mixer, data) == ::dcx::sdl::movie_audio_put::queued));
+	float peak{0};
+	for (const auto v : generate(mixer.mixer(), frames))
+		peak = std::max(peak, std::fabs(v));
+	BOOST_TEST(peak > 0.8f);
+	BOOST_TEST(peak < 0.95f);
+}
+
 /* Test that a movie whose stream runs dry, before the first put too, plays
  * what is put afterwards.
  */
@@ -672,7 +696,7 @@ BOOST_AUTO_TEST_CASE(closing_the_movie_silences_it_at_once)
 	BOOST_REQUIRE(mixer.open_movie(movie_spec));
 	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, 0.0f));
 	put(mixer, movie_samples(512, 0x2000));
-	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, 0.25f));
+	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, 0.25f * ::dcx::sdl::movie_gain));
 }
 
 /* Test that opening a movie over an open one drops the old one's queue and
@@ -686,7 +710,7 @@ BOOST_AUTO_TEST_CASE(opening_over_an_open_movie_replaces_it)
 	BOOST_TEST(near(means(generate(mixer.mixer(), 256)).left, movie_left));
 	BOOST_REQUIRE(mixer.open_movie(movie_spec));
 	put(mixer, movie_samples(512, 0x2000));
-	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, 0.25f));
+	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, 0.25f * ::dcx::sdl::movie_gain));
 	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, 0.0f));
 }
 
@@ -729,11 +753,12 @@ BOOST_AUTO_TEST_CASE(movie_audio_is_converted_to_the_device_format)
 	BOOST_REQUIRE(
 	    (mixer.put_movie(std::as_bytes(std::span{data})) == ::dcx::sdl::movie_audio_put::queued));
 	const auto out{generate(mixer.mixer(), 8000)};
+	constexpr float level{effect_value * ::dcx::sdl::movie_gain};
 	std::size_t left{0}, right{0};
 	for (std::size_t i{0}; i < out.size(); i += 2)
 	{
-		left += std::fabs(out[i] - effect_value) < 0.01f;
-		right += std::fabs(out[i + 1] - effect_value) < 0.01f;
+		left += std::fabs(out[i] - level) < 0.01f;
+		right += std::fabs(out[i + 1] - level) < 0.01f;
 	}
 	/* 4000 frames, less what the resampler holds back and rings on at the
 	 * edges.
