@@ -105,6 +105,14 @@ DXX_DBG_TRACE=$PWD/traces/local/s2.rtr DXX_DBG_TRACE_FRAMES=0-1600 \
   writes its lines with the bottom-first hash, which compare with the game's log line by line:
   drop the log's `#` section headers, take its lines FIRST to LAST, and compare the size and hash
   columns (a section's frame numbers restart at 0).
+- `tools/dev/r2.sh` does all of this for S2 and is the proof of R2: one hidden run writes log and
+  trace together, `rtrace` replays it, and every frame is compared. On a difference a second run
+  names the first clear, draw or present after which the two pictures differ; its header comment
+  says what fails a run.
+- To find that record by hand, ask both sides for record hashes of a few frames
+  (`common/render/record_hashes.h`; a readback per draw is slow): `DXX_DBG_RECORD_HASHES=<file>`
+  with `DXX_DBG_RECORD_HASH_FRAMES=FIRST-LAST` on the game, `RTRACE_RECORD_HASHES` and
+  `RTRACE_RECORD_HASH_FRAMES` on `rtrace` and `rtrace-gpu`.
 - At exit the run writes on stderr what it recorded, `DXX_DBG_TRACE: recorded frames X-Y of
   FIRST-LAST`, or `recorded no frame of FIRST-LAST: the run presented N frames`: a run that ends
   before LAST gives a shorter trace, and one that never reaches FIRST an empty file.
