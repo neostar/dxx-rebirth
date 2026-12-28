@@ -387,6 +387,8 @@ class frame
 		std::vector<std::vector<std::uint8_t>> levels;
 	};
 	extent target_;
+	/* The target has more than 1 sample: points are discs (line_quads.h). */
+	bool multisampled_;
 	std::vector<vertex> vertices_;
 	std::vector<std::variant<recorded_draw, clear_targets>> records_;
 	std::vector<pending_upload> uploads_;
@@ -396,7 +398,8 @@ class frame
 	std::set<std::uint32_t> sampled_;
 
   public:
-	explicit frame(const extent target) : target_{target}
+	explicit frame(const extent target, const bool multisampled = false)
+	    : target_{target}, multisampled_{multisampled}
 	{}
 	/* Records call.  Throws std::invalid_argument on a textured draw of a
 	 * slot that holds no texture.  Lines and points come as quads

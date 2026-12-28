@@ -530,6 +530,31 @@ BOOST_AUTO_TEST_CASE(sample_count_falls_back_and_one_sample_is_unchanged)
 	BOOST_TEST((one == 32u || one == 255u));
 }
 
+/* Test that a point into 4 samples is round, as GL's multisampled one: of
+ * the 4x4 pixels a size-4 point at a pixel corner spans, the corner one is
+ * partly covered and an inner one fully.
+ */
+BOOST_AUTO_TEST_CASE(multisampled_points_are_round)
+{
+	auto d{sdlgpu::device::create(multisampled_config(4))};
+	d->clear({.color = true, .depth = true});
+	const std::array<render::vertex, 1> v{
+	    {render::vertex{.pos = {{20.f / target.width, 20.f / target.height, 0}},
+		                .rgba = {{1, 1, 1, 1}},
+		                .uv = no_uv}}};
+	quad q{{{1, 1, 1, 1}}};
+	q.call.topology = render::topology::points;
+	q.call.vertices = v;
+	q.call.state.line_width = 4;
+	d->draw(q.call);
+	const auto rgb{drawing(*d)};
+	/* The pixel in column 18, row 18 from the bottom, is the corner. */
+	const auto corner{red_at(rgb, 18, target.height - 1 - 18)};
+	BOOST_TEST(corner > 32u);
+	BOOST_TEST(corner < 255u);
+	BOOST_TEST(red_at(rgb, 19, target.height - 1 - 19) == 255u);
+}
+
 /* Test that the device reports the caps the probe found: anisotropy on a
  * GPU that has D32_FLOAT depth, which every Metal GPU has.
  */

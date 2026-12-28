@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <set>
 #include <span>
@@ -298,6 +299,35 @@ BOOST_AUTO_TEST_CASE(points_outside_the_clip_volume_draw_nothing)
 	const auto view{flat_view(3)};
 	const std::array<render::vertex, 2> off{{at(-1, 10), at(10, 70)}};
 	BOOST_TEST(render::points_to_list(view, off).empty());
+}
+
+/* Test that a multisampled point is GL's disc of the size itself, not
+ * rounded to whole pixels: every vertex within half the size of the centre,
+ * and the triangles' area that of the circle.
+ */
+BOOST_AUTO_TEST_CASE(multisampled_point_is_a_disc_of_its_size)
+{
+	auto view{flat_view(2.5f)};
+	view.multisampled = true;
+	const std::array<render::vertex, 1> v{{at(20, 30)}};
+	const auto list{render::points_to_list(view, v)};
+	BOOST_REQUIRE(list.size() % 3 == 0u);
+	double area{0}, farthest{0};
+	const auto x{[](const render::vertex &p) { return static_cast<double>(p.pos[0]) * 64 - 20; }};
+	const auto y{[](const render::vertex &p) { return static_cast<double>(p.pos[1]) * 64 - 30; }};
+	for (std::size_t i{0}; i + 2 < list.size(); i += 3)
+	{
+		const auto &a{list[i]};
+		const auto &b{list[i + 1]};
+		const auto &c{list[i + 2]};
+		area += std::abs((x(b) - x(a)) * (y(c) - y(a)) - (y(b) - y(a)) * (x(c) - x(a))) / 2;
+		for (const auto *p : {&a, &b, &c})
+			farthest = std::max(farthest, std::hypot(x(*p), y(*p)));
+	}
+	/* pi * 1.25 * 1.25, which a 32-gon reaches to 1 per cent. */
+	BOOST_TEST(area > 4.86);
+	BOOST_TEST(area < 4.91);
+	BOOST_TEST(farthest < 1.2501);
 }
 
 /* Test that a strip's triangles keep GL's winding and put the provoking

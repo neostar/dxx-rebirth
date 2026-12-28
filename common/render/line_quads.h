@@ -15,7 +15,8 @@
  * number of window pixels that is a multiple of w / viewport in clip
  * units.  P and MV map that step back to model space, so the vertex shader
  * transforms the corners with the draw's own matrices and the pixels fall
- * where GL's do.  Dividing by w before the clip would mirror an endpoint
+ * where GL's do.  Into a multisampled target a point is GL's disc; a line
+ * keeps its quad.  Dividing by w before the clip would mirror an endpoint
  * behind the eye to the front of it (test-sdlgpu's
  * dividing_before_the_clip_mirrors_an_endpoint_behind_the_eye).
  */
@@ -27,6 +28,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <vector>
@@ -45,6 +47,8 @@ struct expansion_view
 	matrix modelview;
 	extent viewport;
 	float size;
+	/* The draw is into a multisampled target. */
+	bool multisampled{false};
 };
 
 /* Whether the x and y rows of P and MV do not mix x with y, which
@@ -61,12 +65,13 @@ constexpr bool has_diagonal_recipe(const expansion_view &view)
 }
 
 [[nodiscard]]
-inline expansion_view expansion_view_of(const draw_call &call)
+inline expansion_view expansion_view_of(const draw_call &call, const bool multisampled = false)
 {
 	const expansion_view view{.projection = matrix_of(call.transforms.projection),
 	                          .modelview = matrix_of(call.transforms.modelview),
 	                          .viewport = call.viewport.size,
-	                          .size = call.state.line_width};
+	                          .size = call.state.line_width,
+	                          .multisampled = multisampled};
 	assert(has_diagonal_recipe(view));
 	return view;
 }
@@ -218,6 +223,16 @@ inline void append_quad(std::vector<vertex> &out, const vertex &c0, const vertex
 	out.insert(out.end(), q.begin(), q.end());
 }
 
+/* The model-space step of the window offset (x, y) in pixels. */
+[[nodiscard]]
+inline std::array<float, 3> window_offset(const expansion_view &view, const double w,
+                                          const double x, const double y)
+{
+	const auto sx{window_step(view, w, 0, x)};
+	const auto sy{window_step(view, w, 1, y)};
+	return {{sx[0] + sy[0], sx[1] + sy[1], sx[2] + sy[2]}};
+}
+
 /* Whether the line from window point (x0, y0) to (x1, y1) is x-major.  GL
  * (Apple's, measured on the lines trace, #32) takes x-major for a tie, and
  * ties are common: the endpoints of an exact diagonal are float, and carry
@@ -299,6 +314,31 @@ inline void append_point(std::vector<vertex> &out, const expansion_view &view, c
 			return;
 	if (!(c[3] > 0))
 		return;
+	/* A multisampled point GL draws as the disc of its size (OpenGL 2.1,
+	 * 3.3.2, without point sprites), not rounded to whole pixels, at least
+	 * 1: Apple's GL covers 5.3 pixels at size 2.5, a disc 4.9, a square 9.
+	 * Its edge samples differ from this disc's by some (#35).  32 triangles
+	 * about the centre, whose chords lie within half a percent of the radius
+	 * of the circle.  Lines keep their quad: Apple's GL draws it, not the
+	 * specification's rectangle (measured: the lines trace's FLIP is eight
+	 * times higher with rectangles).
+	 */
+	if (view.multisampled)
+	{
+		constexpr unsigned segments{32};
+		const double radius{std::max(1.0, static_cast<double>(view.size)) / 2};
+		const auto rim{[&](const unsigned i) {
+			const double a{2 * std::numbers::pi * i / segments};
+			return offset_vertex(
+			    v, window_offset(view, c[3], radius * std::cos(a), radius * std::sin(a)), 1.f);
+		}};
+		for (unsigned i{0}; i != segments; ++i)
+		{
+			const std::array<vertex, 3> t{{v, rim(i), rim((i + 1) % segments)}};
+			out.insert(out.end(), t.begin(), t.end());
+		}
+		return;
+	}
 	const double pixels{whole_pixels(view.size)};
 	const auto sx{window_step(view, c[3], 0, pixels)};
 	const auto sy{window_step(view, c[3], 1, pixels)};

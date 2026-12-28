@@ -853,7 +853,7 @@ std::unique_ptr<device> device::create(const config &c)
 	s->presented =
 	    create_target(d, l, color_format, SDL_GPU_TEXTUREUSAGE_SAMPLER, c.target, no_clears);
 	s->white = create_white(d, l);
-	s->record = sdlgpu::frame{c.target};
+	s->record = sdlgpu::frame{c.target, s->samples > 1};
 	for (std::size_t i{0}; i != sampler_set_size; ++i)
 		s->samplers.at(i) = create_sampler(d, l, sampler_key_at(i), s->caps);
 	s->pipeline_time = build_pipelines(d, l, s->caps, s->samples, c.depth_clip, s->pipelines);
