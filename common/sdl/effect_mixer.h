@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -28,6 +29,7 @@ namespace dcx::sdl {
 using mix_mixer_ptr = sdl_unique_ptr<MIX_Mixer, MIX_DestroyMixer>;
 using mix_audio_ptr = sdl_unique_ptr<MIX_Audio, MIX_DestroyAudio>;
 using mix_track_ptr = sdl_unique_ptr<MIX_Track, MIX_DestroyTrack>;
+using movie_stream_ptr = sdl_unique_ptr<SDL_AudioStream, SDL_DestroyAudioStream>;
 
 /* SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, whose definition is a C cast. */
 #pragma GCC diagnostic push
@@ -49,6 +51,22 @@ inline constexpr const char *music_tag{"music"};
  * area 5).
  */
 inline constexpr float music_duck_gain{0.5f};
+/* How far the movie's audio may run ahead of the mix.  The video is paced by
+ * the wall clock and the audio by the device, so a slow device lets the
+ * queue grow; the SDL2 build drops what its ring of 64 buffers cannot hold
+ * (d2x-rebirth/libmve/mvelib.h), some 4 s of D2's segments.
+ */
+inline constexpr unsigned movie_audio_lead_seconds{4};
+
+/* What put_movie did with the audio: queued it, dropped it because the queue
+ * holds movie_audio_lead_seconds, or failed (SDL_GetError; no movie open).
+ */
+enum class movie_audio_put : uint8_t
+{
+	queued,
+	full,
+	failed,
+};
 
 /* "name: F32 2 ch 48000 Hz", what the game logs of a device at open and on
  * each SDL_EVENT_AUDIO_DEVICE_* event (docs/agents/sdl-audio.md area 3).
@@ -67,10 +85,12 @@ inline std::string audio_device_text(const char *const name, const SDL_AudioSpec
 	return text;
 }
 
-/* The sound effects, the briefing voice and the music of the SDL3 build,
- * on one SDL3_mixer mixer: 64 effect tracks tagged "sfx", two voice tracks
- * tagged "voice" and one music track tagged "music"
- * (docs/agents/sdl-audio.md areas 4, 5 and 6).
+/* The sound effects, the briefing voice, the music and the movie audio of the
+ * SDL3 build, on one SDL3_mixer mixer: 64 effect tracks tagged "sfx", two
+ * voice tracks tagged "voice", one music track tagged "music" and one
+ * untagged movie track (docs/agents/sdl-audio.md areas 4, 5, 6 and 7).  The
+ * movie calls act at once, not at the commit: the movie player is their only
+ * caller and its track has no other state to agree with.
  *
  * The game thread calls everything here; SDL_mixer's mixing thread reads
  * only SDL_mixer's own state.  A call queues a command, and commit_frame,
@@ -312,6 +332,61 @@ class effect_mixer
 	{
 		return std::exchange(music_failed_, std::nullopt);
 	}
+	/* Opens the movie's audio, in place of an open one: a stream of source's
+	 * format on the movie track, which plays whatever is put into it as it
+	 * comes and waits, not stops, while there is nothing.  False, with
+	 * SDL_GetError set, when SDL could not.
+	 */
+	[[nodiscard]]
+	bool open_movie(const SDL_AudioSpec &source)
+	{
+		if (!usable_)
+			return false;
+		close_movie();
+		movie_stream_.reset(SDL_CreateAudioStream(&source, &source));
+		if (!movie_stream_ || !MIX_SetTrackAudioStream(movie_.get(), movie_stream_.get()))
+		{
+			close_movie();
+			return false;
+		}
+		const sdl_properties options;
+		SDL_SetBooleanProperty(options.get(), MIX_PROP_PLAY_HALT_WHEN_EXHAUSTED_BOOLEAN, false);
+		if (!MIX_PlayTrack(movie_.get(), options.get()))
+		{
+			close_movie();
+			return false;
+		}
+		movie_queue_limit_ = static_cast<std::size_t>(source.freq) *
+		                     static_cast<std::size_t>(SDL_AUDIO_FRAMESIZE(source)) *
+		                     movie_audio_lead_seconds;
+		return true;
+	}
+	/* Appends whole frames of the open movie's format to what it plays. */
+	[[nodiscard]]
+	movie_audio_put put_movie(const std::span<const std::byte> audio)
+	{
+		if (!movie_stream_)
+			return movie_audio_put::failed;
+		const auto queued{SDL_GetAudioStreamQueued(movie_stream_.get())};
+		if (queued < 0)
+			return movie_audio_put::failed;
+		if (static_cast<std::size_t>(queued) + audio.size() > movie_queue_limit_)
+			return movie_audio_put::full;
+		if (!SDL_PutAudioStreamData(movie_stream_.get(), audio.data(),
+		                            static_cast<int>(audio.size())))
+			return movie_audio_put::failed;
+		return movie_audio_put::queued;
+	}
+	/* Stops the movie's audio at once and drops what is queued. */
+	void close_movie()
+	{
+		if (!movie_stream_)
+			return;
+		/* The track lets go of the stream before it is destroyed. */
+		MIX_StopTrack(movie_.get(), 0);
+		MIX_SetTrackAudioStream(movie_.get(), nullptr);
+		movie_stream_.reset();
+	}
 	/* Hands the queued commands to the mixer, as described above. */
 	void commit_frame()
 	{
@@ -410,7 +485,13 @@ class effect_mixer
 		for (auto &v : voices_)
 			if (!add_track(v, voice_tag))
 				return false;
-		return add_track(music_, music_tag);
+		if (!add_track(music_, music_tag))
+			return false;
+		/* No tag: no volume of the game's reaches the movie, and stop_all
+		 * leaves it.
+		 */
+		movie_.reset(MIX_CreateTrack(mixer_.get()));
+		return movie_ ? true : fail("MIX_CreateTrack");
 	}
 	bool add_track(mix_track_ptr &t, const char *const tag)
 	{
@@ -510,9 +591,13 @@ class effect_mixer
 	mix_mixer_ptr mixer_;
 	std::array<mix_audio_ptr, 2> voice_audio_{};
 	mix_audio_ptr music_audio_;
+	/* Before its track: destroyed after it. */
+	movie_stream_ptr movie_stream_;
 	std::array<mix_track_ptr, effect_track_count> tracks_{};
 	std::array<mix_track_ptr, 2> voices_{};
 	mix_track_ptr music_;
+	mix_track_ptr movie_;
+	std::size_t movie_queue_limit_{0};
 	std::vector<command> queue_;
 	std::bitset<effect_track_count> playing_;
 	/* Tracks whose stop the next commit applies. */

@@ -584,3 +584,116 @@ BOOST_AUTO_TEST_CASE(only_the_tracks_have_an_index)
 	BOOST_TEST(effect_mixer::track_of(63).value() == 63);
 	BOOST_TEST(!effect_mixer::track_of(::dcx::sdl::effect_track_count).has_value());
 }
+
+/* The movie's audio: S16 stereo at mix_rate, a different constant level on
+ * each side.
+ */
+constexpr SDL_AudioSpec movie_spec{.format = SDL_AUDIO_S16, .channels = 2, .freq = mix_rate};
+constexpr float movie_left{0.5f};
+constexpr float movie_right{-0.25f};
+
+std::vector<int16_t> movie_samples(const std::size_t frames)
+{
+	std::vector<int16_t> data(frames * 2);
+	for (std::size_t i{0}; i < data.size(); i += 2)
+	{
+		data[i] = 0x4000;
+		data[i + 1] = -0x2000;
+	}
+	return data;
+}
+
+::dcx::sdl::movie_audio_put put(effect_mixer &mixer, const std::vector<int16_t> &data)
+{
+	return mixer.put_movie(std::as_bytes(std::span{data}));
+}
+
+/* Test that the movie plays its stream as given: neither the digi volume,
+ * which the effects' and voice's tags carry, nor stop_all, which stops them,
+ * reaches its track.
+ */
+BOOST_AUTO_TEST_CASE(movie_audio_is_outside_the_effects_volume_and_stop_all)
+{
+	auto mixer{make_mixer()};
+	BOOST_REQUIRE(mixer.open_movie(movie_spec));
+	BOOST_REQUIRE((put(mixer, movie_samples(4096)) == ::dcx::sdl::movie_audio_put::queued));
+	mixer.set_volume(0.25f);
+	mixer.commit_frame();
+	mixer.stop_all();
+	const auto m{means(generate(mixer.mixer(), 1024))};
+	BOOST_TEST(near(m.left, movie_left));
+	BOOST_TEST(near(m.right, movie_right));
+}
+
+/* Test that a movie whose stream runs dry, before the first put too, plays
+ * what is put afterwards.
+ */
+BOOST_AUTO_TEST_CASE(movie_audio_survives_an_underrun)
+{
+	auto mixer{make_mixer()};
+	BOOST_REQUIRE(mixer.open_movie(movie_spec));
+	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, 0.0f));
+	put(mixer, movie_samples(512));
+	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, movie_left));
+	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, 0.0f));
+	put(mixer, movie_samples(512));
+	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, movie_left));
+}
+
+/* Test that closing the movie drops what was queued at once, and that the
+ * next movie plays only its own audio.
+ */
+BOOST_AUTO_TEST_CASE(closing_the_movie_silences_it_at_once)
+{
+	auto mixer{make_mixer()};
+	BOOST_REQUIRE(mixer.open_movie(movie_spec));
+	put(mixer, movie_samples(4096));
+	BOOST_TEST(near(means(generate(mixer.mixer(), 256)).left, movie_left));
+	mixer.close_movie();
+	const auto closed{means(generate(mixer.mixer(), 512))};
+	BOOST_TEST(near(closed.left, 0.0f));
+	BOOST_TEST(near(closed.right, 0.0f));
+	BOOST_TEST((put(mixer, movie_samples(512)) == ::dcx::sdl::movie_audio_put::failed));
+	BOOST_REQUIRE(mixer.open_movie(movie_spec));
+	BOOST_TEST(near(means(generate(mixer.mixer(), 512)).left, 0.0f));
+}
+
+/* Test that the movie's audio cannot run further ahead than
+ * movie_audio_lead_seconds, and may again once the mix has read some of it.
+ */
+BOOST_AUTO_TEST_CASE(movie_audio_lead_is_bounded)
+{
+	auto mixer{make_mixer()};
+	BOOST_REQUIRE(mixer.open_movie(movie_spec));
+	const auto second{movie_samples(mix_rate)};
+	for (unsigned i{0}; i < ::dcx::sdl::movie_audio_lead_seconds; ++i)
+		BOOST_TEST((put(mixer, second) == ::dcx::sdl::movie_audio_put::queued));
+	BOOST_TEST((put(mixer, second) == ::dcx::sdl::movie_audio_put::full));
+	generate(mixer.mixer(), mix_rate + 1024);
+	BOOST_TEST((put(mixer, second) == ::dcx::sdl::movie_audio_put::queued));
+}
+
+/* Test that a U8 mono movie at its own rate plays on both sides and keeps
+ * its duration on a mixer at another rate.
+ */
+BOOST_AUTO_TEST_CASE(movie_audio_is_converted_to_the_device_format)
+{
+	auto mixer{make_mixer(mix_rate * 2)};
+	BOOST_REQUIRE(mixer.open_movie({.format = SDL_AUDIO_U8, .channels = 1, .freq = mix_rate}));
+	const std::vector<uint8_t> data(2000, effect_level);
+	BOOST_REQUIRE(
+	    (mixer.put_movie(std::as_bytes(std::span{data})) == ::dcx::sdl::movie_audio_put::queued));
+	const auto out{generate(mixer.mixer(), 8000)};
+	std::size_t left{0}, right{0};
+	for (std::size_t i{0}; i < out.size(); i += 2)
+	{
+		left += std::fabs(out[i] - effect_value) < 0.01f;
+		right += std::fabs(out[i + 1] - effect_value) < 0.01f;
+	}
+	/* 4000 frames, less what the resampler holds back and rings on at the
+	 * edges.
+	 */
+	BOOST_TEST(left > 3800u);
+	BOOST_TEST(left <= 4000u);
+	BOOST_TEST(left == right);
+}
