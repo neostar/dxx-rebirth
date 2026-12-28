@@ -16,11 +16,11 @@ unreachable blend=palfx_neg topology=strip,lines,line_loop,points : palfx_neg is
 
 unreachable blend=palfx_neg format=rgba8,rgb8,intensity4,luminance4_alpha4,rgba2 : the palette flash, the only palfx_neg draw, is untextured, common/render/frame_setup.h:93 `a.call(topology::fan, corners)`, common/render/ambient.h:77 `.texture = texture_slot::none,`.
 
-unreachable blend=none format=none : blending is off only around a movie frame, d2x-rebirth/main/movie.cpp:213 `ogl_enable_blending(false);` to d2x-rebirth/main/movie.cpp:225 `ogl_enable_blending(true);` (and d1x-rebirth/main/movie.cpp:153 `ogl_enable_blending(false);`), and both draws it can make there are textured, similar/arch/ogl/ogl.cpp:1141 `ogl_texture_slot(tex), render::wrap::clamp`, similar/arch/ogl/ogl.cpp:1786 `ogl_texture_slot(*gltexture), render::wrap::clamp`.
+unreachable blend=none format=none : blending is off only around a movie frame, d2x-rebirth/main/movie.cpp:233 `ogl_enable_blending(false);` to d2x-rebirth/main/movie.cpp:245 `ogl_enable_blending(true);` (and d1x-rebirth/main/movie.cpp:153 `ogl_enable_blending(false);`), and both draws it can make there are textured, similar/arch/ogl/ogl.cpp:1141 `ogl_texture_slot(tex), render::wrap::clamp`, similar/arch/ogl/ogl.cpp:1786 `ogl_texture_slot(*gltexture), render::wrap::clamp`.
 
-unreachable blend=none wrap=repeat : the movie frame's draws clamp, similar/arch/ogl/ogl.cpp:1141 `render::wrap::clamp`, similar/arch/ogl/ogl.cpp:1786 `render::wrap::clamp`; blending is off nowhere else, d2x-rebirth/main/movie.cpp:213 `ogl_enable_blending(false);`.
+unreachable blend=none wrap=repeat : the movie frame's draws clamp, similar/arch/ogl/ogl.cpp:1141 `render::wrap::clamp`, similar/arch/ogl/ogl.cpp:1786 `render::wrap::clamp`; blending is off nowhere else, d2x-rebirth/main/movie.cpp:233 `ogl_enable_blending(false);`.
 
-unreachable blend=none format=intensity4,luminance4_alpha4,rgba2 : blending is off only for a movie frame, d2x-rebirth/main/movie.cpp:213 `ogl_enable_blending(false);`, and only a font without colour gets these formats, common/2d/font.cpp:523 `oglflags |= OGL_FLAG_NOCOLOR;`.
+unreachable blend=none format=intensity4,luminance4_alpha4,rgba2 : blending is off only for a movie frame, d2x-rebirth/main/movie.cpp:233 `ogl_enable_blending(false);`, and only a font without colour gets these formats, common/2d/font.cpp:523 `oglflags |= OGL_FLAG_NOCOLOR;`.
 
 unreachable wrap=repeat format=intensity4,luminance4_alpha4,rgba2 : only a font without colour gets these formats, common/2d/font.cpp:523 `oglflags |= OGL_FLAG_NOCOLOR;`, its glyphs are drawn by common/2d/font.cpp:676 `ogl_ubitmapm_cs`, which clamps, similar/arch/ogl/ogl.cpp:1786 `render::wrap::clamp`.
 
@@ -54,7 +54,7 @@ reachable topology=fan blend=normal depth=off alpha_ref=off,default wrap=clamp f
 
 reachable topology=fan blend=normal depth=off alpha_ref=off,default wrap=clamp aniso=off format=intensity4,luminance4_alpha4,rgba2 : text in a font without colour, common/2d/font.cpp:676 `ogl_ubitmapm_cs`; luminance4_alpha4 needs -gl_intensity4_ok 0, similar/arch/ogl/ogl.cpp:247 `DbgGlIntensity4Ok`, and rgba2 also -gl_luminance4_alpha4_ok 0, similar/arch/ogl/ogl.cpp:252 `DbgGlLuminance4Alpha4Ok`.
 
-reachable topology=fan blend=none depth=off alpha_ref=off,default wrap=clamp aniso=off format=rgba8 : movies, d2x-rebirth/main/movie.cpp:220 `ogl_ubitblt_i(`.
+reachable topology=fan blend=none depth=off alpha_ref=off,default wrap=clamp aniso=off format=rgba8 : movies, d2x-rebirth/main/movie.cpp:240 `ogl_ubitblt_i(`.
 
 reachable topology=fan blend=normal depth=off alpha_ref=off,default format=none : boxes and disks, similar/arch/ogl/gr.cpp:1080 `render::topology::fan`, similar/arch/ogl/ogl.cpp:931 `render::topology::fan`.
 

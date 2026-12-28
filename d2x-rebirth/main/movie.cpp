@@ -62,6 +62,10 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "game.h"
 #endif
 #include "args.h"
+#if SDL_MAJOR_VERSION == 3 && DXX_USE_SDLMIXER
+#include "common/sdl/effect_mixer.h"
+#include "digi_mixer_music.h"
+#endif
 
 #include "compiler-range_for.h"
 #include "partial_range.h"
@@ -153,17 +157,33 @@ movie_play_status PlayMovie(const std::span<const char> subtitles, const char *c
 	// Stop all songs
 	songs_stop_all();
 
+#if SDL_MAJOR_VERSION == 3
+	/* The movie plays on the game's mixer, which stays open with -nosdlmixer
+	 * too.  Nothing else is to be heard during it: the effects and the voice
+	 * stopped above, and this hands the song's stop to the mixer now rather
+	 * than at the next frame.
+	 */
+#if DXX_USE_SDLMIXER
+	if (const auto mixer{dcx::mix_effect_mixer()})
+		mixer->stop_all();
+#endif
+#else
 	// MD2211: if using SDL_Mixer, we never reinit the sound system
 	if (CGameArg.SndDisableSdlMixer)
 		digi_close();
+#endif
 
 	const auto ret{RunMovie(name, subtitles, !GameArg.GfxSkipHiresMovie, must_have, !CGameArg.SndNoSound ? MVE_play_sounds::enabled : MVE_play_sounds::silent, -1, -1)};
 
+#if SDL_MAJOR_VERSION == 3
+	/* The mixer was not closed. */
+#else
 	// MD2211: if using SDL_Mixer, we never reinit the sound system
 	if (!CGameArg.SndNoSound
 		&& CGameArg.SndDisableSdlMixer
 	)
 		digi_init();
+#endif
 
 	Screen_mode = -1;		//force screen reset
 	return ret;

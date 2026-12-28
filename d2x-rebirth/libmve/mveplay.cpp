@@ -41,8 +41,9 @@
 #include "args.h"
 #include "console.h"
 #include "u_mem.h"
-#if SDL_MAJOR_VERSION == 3
-#include "common/sdl/link_stub.h"
+#if SDL_MAJOR_VERSION == 3 && DXX_USE_SDLMIXER
+#include "common/sdl/effect_mixer.h"
+#include "digi_mixer_music.h"
 #endif
 #if DXX_USE_DBG_HARNESS && SDL_MAJOR_VERSION >= 2
 #include "dxxerror.h"
@@ -237,7 +238,9 @@ struct MVE_audio_clamp
 }
 
 #if SDL_MAJOR_VERSION == 3
-/* The movie audio callback and its queue wait for #47. */
+/* No audio callback: the mixer's movie track reads an SDL_AudioStream
+ * (common/sdl/effect_mixer.h), so the ring below stays empty.
+ */
 #else
 static void mve_audio_callback(void *userdata, unsigned char *stream, int len);
 
@@ -349,20 +352,50 @@ bool MVESTREAM::drain_mve_audio_stream()
 		return true;
 	return queue_mve_audio_buffer(::dcx::unique_span<int16_t>{std::move(output), static_cast<std::size_t>(converted) / sizeof(int16_t)});
 }
+#elif SDL_MAJOR_VERSION == 3
+/* Nothing to drain: the mixer converts the movie track's stream. */
 #endif
 
 MVESTREAM::handle_result MVESTREAM::handle_mve_segment_initaudiobuffers(unsigned char minor, const unsigned char *data)
 #if SDL_MAJOR_VERSION == 3
 {
-	/* SDL3 has no SDL_OpenAudio, audio callback or Mix_SetPostMix: the movie
-	 * plays silent (mve_audio_spec stays empty) until #47 gives it an audio
-	 * stream.
+	/* The movie plays on the game's mixer, which stays open, with
+	 * -nosdlmixer too (digi_audio.cpp).
 	 */
+#if DXX_USE_SDLMIXER
+	if (mve_audio_enabled == MVE_play_sounds::silent || mve_audio_spec)
+		return MVESTREAM::handle_result::step_again;
+
+	const auto mixer{dcx::mix_effect_mixer()};
+	if (!mixer)
+		/* Audio did not open. */
+		return MVESTREAM::handle_result::step_again;
+
+	auto flags{get_ushort(&data[2])};
+	const auto sample_rate{get_ushort(&data[4])};
+
+	const auto stereo{flags & MVE_AUDIO_FLAGS_STEREO};
+	const auto bitsize{flags & MVE_AUDIO_FLAGS_16BIT};
+	if (!minor)
+		flags &= ~MVE_AUDIO_FLAGS_COMPRESSED;
+	mve_audio_flags = flags;
+
+	const SDL_AudioSpec spec{
+		.format = bitsize ? SDL_AUDIO_S16 : SDL_AUDIO_U8,
+		.channels = stereo ? 2 : 1,
+		.freq = sample_rate,
+	};
+	if (!mixer->open_movie(spec))
+		con_printf(CON_URGENT, "Cannot open movie audio: %s", SDL_GetError());
+	else
+	{
+		con_printf(CON_VERBOSE, "Movie audio: %d Hz, %u-bit, %d channel(s)", spec.freq, bitsize ? 16u : 8u, spec.channels);
+		mve_audio_spec = std::make_unique<SDL_AudioSpec>(spec);
+	}
+#else
 	static_cast<void>(minor);
 	static_cast<void>(data);
-	static dcx::sdl::link_stub stub{"the movie audio", "#47"};
-	if (stub.first_use())
-		con_printf(CON_NORMAL, "%s", stub.message().c_str());
+#endif
 	return MVESTREAM::handle_result::step_again;
 }
 #else
@@ -473,7 +506,7 @@ MVESTREAM::handle_result MVESTREAM::handle_mve_segment_startstopaudio()
 		if (have_queued_audio)
 		{
 #if SDL_MAJOR_VERSION == 3
-			/* No movie audio to start (#47). */
+			/* The movie track plays from open_movie on. */
 #else
 			if (CGameArg.SndDisableSdlMixer)
 				SDL_PauseAudio(0);
@@ -553,6 +586,25 @@ MVESTREAM::handle_result MVESTREAM::handle_mve_segment_audioframedata(const mve_
 				p = {nsamp / 2};
 			}
 
+#if SDL_MAJOR_VERSION == 3 && DXX_USE_SDLMIXER
+			if (const auto mixer{dcx::mix_effect_mixer()})
+			{
+				const auto bytes{std::as_bytes(p.span())};
+				switch (mixer->put_movie(bytes.first(std::min<std::size_t>(nsamp, bytes.size()))))
+				{
+					case dcx::sdl::movie_audio_put::queued:
+						break;
+					case dcx::sdl::movie_audio_put::full:
+						con_printf(CON_URGENT, "Movie audio is %u s ahead: dropping %u bytes", dcx::sdl::movie_audio_lead_seconds, nsamp);
+						break;
+					case dcx::sdl::movie_audio_put::failed:
+						con_printf(CON_URGENT, "Cannot queue movie audio: %s", SDL_GetError());
+						break;
+				}
+			}
+			p = {};
+#endif
+
 			// Convert movie audio to the SDL_mixer output format.  SDL2 keeps one
 			// stream for the entire movie so resampler state is preserved across
 			// MVE segment boundaries.
@@ -566,7 +618,7 @@ MVESTREAM::handle_result MVESTREAM::handle_mve_segment_audioframedata(const mve_
 					drain_mve_audio_stream();
 				p = {};
 #elif SDL_MAJOR_VERSION == 3
-				/* mve_audio_spec is never set under SDL3 (#47). */
+				/* Queued above. */
 				static_cast<void>(mve_audio_spec);
 #else
 				// build converter: in = MVE format, out = SDL_mixer output
@@ -785,8 +837,13 @@ void MVE_rmEndMovie(std::unique_ptr<MVESTREAM> stream)
 	timer_stop();
 
 #if SDL_MAJOR_VERSION == 3
-	/* No movie audio under SDL3 (#47), so nothing to close. */
+#if DXX_USE_SDLMIXER
+	if (stream->mve_audio_spec)
+		if (const auto mixer{dcx::mix_effect_mixer()})
+			mixer->close_movie();
+#else
 	static_cast<void>(stream);
+#endif
 #else
 	if (stream->mve_audio_spec) {
 		// MD2211: if using SDL_Mixer, we never reinit sound, hence never close it

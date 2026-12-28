@@ -34,6 +34,8 @@ struct MVE_audio_stream_deleter
 };
 
 using MVE_audio_stream_ptr = std::unique_ptr<SDL_AudioStream, MVE_audio_stream_deleter>;
+#elif SDL_MAJOR_VERSION == 3
+/* The mixer owns the movie's stream (common/sdl/effect_mixer.h). */
 #endif
 
 enum class mve_opcode : uint8_t
@@ -128,6 +130,8 @@ struct MVESTREAM
 	std::unique_ptr<SDL_AudioSpec> mve_audio_spec;
 #if DXX_USE_SDLMIXER && SDL_MAJOR_VERSION == 2
 	MVE_audio_stream_ptr mve_audio_stream;
+#elif SDL_MAJOR_VERSION == 3
+	/* No stream of its own: see above. */
 #endif
 	const MVE_play_sounds mve_audio_enabled;
 	bool mve_audio_playing{};
@@ -153,6 +157,8 @@ struct MVESTREAM
 	bool queue_mve_audio_buffer(::dcx::unique_span<int16_t> &&buffer);
 #if DXX_USE_SDLMIXER && SDL_MAJOR_VERSION == 2
 	bool drain_mve_audio_stream();
+#elif SDL_MAJOR_VERSION == 3
+	/* Nothing to drain: see above. */
 #endif
 
 	handle_result handle_mve_segment_endofstream();
