@@ -28,7 +28,6 @@
 #include "common/render/ambient.h"
 #include "common/render/device.h"
 #include "common/render/render_device.h"
-#include "common/render/rtrace/viewport_count.h"
 #include "shaders/generated/tex_modulate_frag.h"
 #include "shaders/generated/tex_opaque_frag.h"
 
@@ -884,27 +883,6 @@ std::array<float, 2> ndc_of(const render::matrix &p, const float x, const float 
 	return {{(p[0] * x + p[4] * y + p[12]) / w, (p[1] * x + p[5] * y + p[13]) / w}};
 }
 
-/* A device that counts the draws it gets and does nothing else. */
-struct sink_device final : render::device
-{
-	unsigned draws{0};
-	sink_device() : render::device{{}}
-	{}
-	void draw(const render::draw_call &) override
-	{
-		++draws;
-	}
-	void texture(render::texture_slot, const render::texture_image *) override
-	{}
-	void clear(render::clear_targets) override
-	{}
-	void present() override
-	{}
-	void read_pixels(render::read_source, const render::read_rect &, render::pixel_format,
-	                 std::span<std::uint8_t>) override
-	{}
-};
-
 }
 
 /* Test that a viewport reaching past the target (the #29 spike tripped
@@ -937,33 +915,6 @@ BOOST_AUTO_TEST_CASE(viewport_past_the_target_is_clamped_keeping_its_pixels)
 	BOOST_TEST(ndc_of(p, 0.f, 0.5f)[1] == -1.f, boost::test_tools::tolerance(1e-6f));
 	BOOST_TEST(f.viewport_fixes().clamped == 1u);
 	BOOST_TEST(f.viewport_fixes().dropped == 0u);
-}
-
-/* Test that the replay's viewport count, unlike the adapter's log, counts
- * every draw: two past the target, one of them textured with a slot the
- * count's own frame does not hold, one wholly outside, one inside, and one
- * with no vertices, which draws nothing.  The calls all reach the device.
- */
-BOOST_AUTO_TEST_CASE(replay_counts_every_clamped_and_dropped_viewport)
-{
-	sink_device inner;
-	render::rtrace::viewport_count_device counted{inner, target};
-	quad past;
-	past.call.viewport = {.x = 32, .y = -24, .size = {.width = 64, .height = 48}};
-	counted.draw(past.call);
-	past.call.texture = {1};
-	counted.draw(past.call);
-	quad outside;
-	outside.call.viewport = {.x = 64, .y = 0, .size = target};
-	counted.draw(outside.call);
-	quad inside;
-	inside.call.viewport = {.x = 0, .y = 0, .size = target};
-	counted.draw(inside.call);
-	past.call.vertices = {};
-	counted.draw(past.call);
-	BOOST_TEST(counted.fixes().clamped == 2u);
-	BOOST_TEST(counted.fixes().dropped == 1u);
-	BOOST_TEST(inner.draws == 5u);
 }
 
 /* Test that a viewport inside the target runs as it is, its projection

@@ -16,7 +16,7 @@
  * before it creates its device, which SDL 3.4.22 never does (#49), and
  * confirms from SDL's device that the debug layer started with it.
  * After the replay it says on stderr how many draws had their viewport
- * clamped to the target or were dropped (viewport_count.h):
+ * clamped to the target or were dropped (device::viewport_fixes):
  * `rtrace-gpu: viewports: N draws clamped, M dropped`.
  * A failed SDL assertion ends it with status 1 and the assertion on stderr
  * (common/sdl/assertion_exit.h).
@@ -31,7 +31,6 @@
 #include "common/render/render_device.h"
 #include "common/render/rtrace/replay_file.h"
 #include "common/render/rtrace/startup_options.h"
-#include "common/render/rtrace/viewport_count.h"
 #include "common/render/sdlgpu_device.h"
 #include "common/sdl/assertion_exit.h"
 #include "common/sdl/dxx-sdl.h"
@@ -294,9 +293,8 @@ int main(const int argc, char **const argv)
 			                                             .clear_rgba = {},
 			                                             .samples = samples})};
 		    after_create();
-		    render::rtrace::viewport_count_device counted{*d, target};
-		    use(counted, d->samples());
-		    const auto [clamped, dropped]{counted.fixes()};
+		    use(*d, d->samples());
+		    const auto [clamped, dropped]{d->viewport_fixes()};
 		    std::cerr << "rtrace-gpu: viewports: " << clamped << " draws clamped, " << dropped
 		              << " dropped\n";
 	    });
