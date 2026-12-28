@@ -32,7 +32,10 @@ INFO: sdlgpu: debug mode on'
 # DXX_D3D12_GPU_VALIDATION in calls.log beside it, and writes the trace's
 # pinned lines (or $FAKE_LINES, | between lines, when set; their hashes
 # replaced by $FAKE_HASH, when set) to its log, CR LF
-# too.  With $FAKE_SLEEP set it hangs that many seconds first.
+# too.  With $FAKE_SLEEP set it hangs that many seconds first.  With
+# RTRACE_SAMPLES set it also prints `rtrace-gpu: N samples`, N that count or
+# $FAKE_SAMPLES ("none": no line), and logs $FAKE_LINES4 instead of the pins
+# and $FAKE_HASH4 for their hashes, when set, after $FAKE_OUT4.
 fake_build()
 {
 	local d
@@ -40,8 +43,13 @@ fake_build()
 	cat > "$d/rtrace-gpu.exe" <<'EOF'
 #!/usr/bin/env bash
 here=$(cd "$(dirname "$0")" && pwd)
-echo "${1##*/} ${SDL_GPU_DRIVER-unset} ${DXX_D3D12_GPU_VALIDATION-unset}" >> "$here/calls.log"
+echo "${1##*/} ${SDL_GPU_DRIVER-unset} ${DXX_D3D12_GPU_VALIDATION-unset} ${RTRACE_SAMPLES-1x}" >> "$here/calls.log"
 printf '%s\n' "${FAKE_OUT-$D3D12_LINES}" | sed 's/$/\r/'
+if [[ -n ${RTRACE_SAMPLES-} ]]; then
+	got=${FAKE_SAMPLES-$RTRACE_SAMPLES}
+	[[ $got == none ]] || printf 'rtrace-gpu: %s samples\r\n' "$got"
+	[[ -z ${FAKE_OUT4-} ]] || printf '%s\r\n' "$FAKE_OUT4"
+fi
 [[ -z ${FAKE_SLEEP-} ]] || sleep "$FAKE_SLEEP"
 case ${1##*/} in
 	sample.rtr) lines=$PIN_SAMPLE ;;
@@ -57,6 +65,10 @@ case ${1##*/} in
 	*) exit 1 ;;
 esac
 lines=${FAKE_LINES-$lines}
+if [[ -n ${RTRACE_SAMPLES-} ]]; then
+	lines=${FAKE_LINES4-$lines}
+	[[ -z ${FAKE_HASH4-} ]] || lines=$(sed "s/[0-9a-f]\{16\}/$FAKE_HASH4/g" <<< "$lines")
+fi
 [[ -z ${FAKE_HASH-} ]] || lines=$(sed "s/[0-9a-f]\{16\}/$FAKE_HASH/g" <<< "$lines")
 printf '%s\n' "$lines" | tr '|' '\n' | sed 's/$/\r/' > "$2"
 exit "${FAKE_STATUS:-0}"
@@ -85,7 +97,8 @@ check()
 # Test that a build that renders every frame of every synthetic trace on
 # D3D12 on WARP, with the debug layer and GPU-based validation on, passes,
 # naming the adapter, and that each trace ran with SDL_GPU_DRIVER asking
-# for D3D12 and the program asked for GPU-based validation.
+# for D3D12 and the program asked for GPU-based validation, first at 1
+# sample and then at 4 (#35).
 test_warp_run_with_validation_passes()
 {
 	local d out
@@ -94,16 +107,26 @@ test_warp_run_with_validation_passes()
 	assert_contains "$out" "rtrace-d3d12: adapter: Microsoft Basic Render Driver"
 	assert_contains "$out" "rtrace-d3d12: passed"
 	assert_contains "$out" "status 0"
-	assert_eq "$(cat "$d/calls.log")" "sample.rtr direct3d12 1
-overbright.rtr direct3d12 1
-flash.rtr direct3d12 1
-walls.rtr direct3d12 1
-alpha.rtr direct3d12 1
-lines.rtr direct3d12 1
-fonts.rtr direct3d12 1
-filters.rtr direct3d12 1
-overlay.rtr direct3d12 1
-movie.rtr direct3d12 1"
+	assert_eq "$(cat "$d/calls.log")" "sample.rtr direct3d12 1 1x
+overbright.rtr direct3d12 1 1x
+flash.rtr direct3d12 1 1x
+walls.rtr direct3d12 1 1x
+alpha.rtr direct3d12 1 1x
+lines.rtr direct3d12 1 1x
+fonts.rtr direct3d12 1 1x
+filters.rtr direct3d12 1 1x
+overlay.rtr direct3d12 1 1x
+movie.rtr direct3d12 1 1x
+sample.rtr direct3d12 1 4
+overbright.rtr direct3d12 1 4
+flash.rtr direct3d12 1 4
+walls.rtr direct3d12 1 4
+alpha.rtr direct3d12 1 4
+lines.rtr direct3d12 1 4
+fonts.rtr direct3d12 1 4
+filters.rtr direct3d12 1 4
+overlay.rtr direct3d12 1 4
+movie.rtr direct3d12 1 4"
 }
 
 # Test that the frame hash lines are recorded, not compared: every trace's
@@ -115,7 +138,7 @@ test_frame_hashes_are_recorded_not_compared()
 	local d out h
 	d=$(fake_build)
 	out=$(check --hashes "$d/hashes.txt" "$d")
-	assert_eq "$(cat "$d/hashes.txt")" "sample 0 64x48 86388f1d5003af2a
+	assert_eq "$(grep -v @ "$d/hashes.txt")" "sample 0 64x48 86388f1d5003af2a
 sample 1 64x48 9f40fbb36ef64325
 overbright 0 64x48 5d1b6b445fb7f05a
 overbright 1 64x48 418a435cc9c67e56
@@ -140,6 +163,13 @@ $(for i in "${!expected_fonts[@]}"; do echo "fonts ${expected_fonts[i]}"; done)
 $(for i in "${!expected_filters[@]}"; do echo "filters ${expected_filters[i]}"; done)
 $(for i in "${!expected_overlay[@]}"; do echo "overlay ${expected_overlay[i]}"; done)
 $(for i in "${!expected_movie[@]}"; do echo "movie ${expected_movie[i]}"; done)"
+	# Then the same frames at 4 samples, under their own names.
+	assert_eq "$(grep @ "$d/hashes.txt" | sed 's/@4 / /')" "$(grep -v @ "$d/hashes.txt")"
+	assert_contains "$out" "sample@4 1 64x48 9f40fbb36ef64325"
+	out=$(FAKE_HASH4=4444444444444444 check --hashes "$d/four.txt" "$d")
+	assert_contains "$out" "status 0"
+	assert_contains "$(cat "$d/four.txt")" "sample 0 64x48 86388f1d5003af2a"
+	assert_contains "$(cat "$d/four.txt")" "sample@4 0 64x48 4444444444444444"
 	assert_contains "$out" "sample 1 64x48 9f40fbb36ef64325"
 	out=$(FAKE_HASH=0000000000000000 \
 		check --hashes "$d/other.txt" "$d")
@@ -262,7 +292,32 @@ test_launcher_runs_the_program()
 	chmod +x "$l/launch"
 	out=$(check "$d" "$l/launch")
 	assert_contains "$out" "status 0"
-	assert_eq "$(wc -l < "$l/launches" | tr -d ' ')" 10
+	assert_eq "$(wc -l < "$l/launches" | tr -d ' ')" 20
+}
+
+# Test that the pass at 4 samples has the first pass's conditions and needs
+# rtrace-gpu to say it got 4: another count or none, a validation message,
+# a missing frame and an inherited RTRACE_SAMPLES for the 1-sample pass.
+test_four_sample_pass_is_held_like_the_first()
+{
+	local d out got
+	d=$(fake_build)
+	for got in 1 none 2; do
+		out=$(FAKE_SAMPLES=$got check --hashes "$d/h.txt" "$d")
+		assert_contains "$out" "rtrace-d3d12: the sample trace at 4 samples: rtrace-gpu did not say it got 4"
+		assert_contains "$out" "status 1"
+		assert_not_contains "$out" "rtrace-d3d12: passed"
+	done
+	out=$(FAKE_OUT4="ERROR: D3D12 ERROR: bad [ EXECUTION ERROR #1]" check "$d")
+	assert_contains "$out" "rtrace-d3d12: rtrace-gpu failed on the sample trace at 4 samples"
+	assert_contains "$out" "status 1"
+	out=$(FAKE_LINES4='0 64x48 86388f1d5003af2a' check "$d")
+	assert_contains "$out" "rtrace-d3d12: the sample trace at 4 samples did not render all its frames"
+	assert_contains "$out" "status 1"
+	: > "$d/calls.log"
+	out=$(RTRACE_SAMPLES=8 check "$d")
+	assert_contains "$out" "status 0"
+	assert_eq "$(head -n 1 "$d/calls.log")" "sample.rtr direct3d12 1 1x"
 }
 
 # Test that the smoke mode (Wine) passes a run that renders every frame on
@@ -276,16 +331,16 @@ test_smoke_run_passes_without_validation_or_warp()
 	assert_contains "$out" "rtrace-d3d12: adapter: llvmpipe"
 	assert_contains "$out" "rtrace-d3d12: smoke test passed"
 	assert_contains "$out" "status 0"
-	assert_eq "$(cat "$d/calls.log")" "sample.rtr direct3d12 unset
-overbright.rtr direct3d12 unset
-flash.rtr direct3d12 unset
-walls.rtr direct3d12 unset
-alpha.rtr direct3d12 unset
-lines.rtr direct3d12 unset
-fonts.rtr direct3d12 unset
-filters.rtr direct3d12 unset
-overlay.rtr direct3d12 unset
-movie.rtr direct3d12 unset"
+	assert_eq "$(cat "$d/calls.log")" "sample.rtr direct3d12 unset 1x
+overbright.rtr direct3d12 unset 1x
+flash.rtr direct3d12 unset 1x
+walls.rtr direct3d12 unset 1x
+alpha.rtr direct3d12 unset 1x
+lines.rtr direct3d12 unset 1x
+fonts.rtr direct3d12 unset 1x
+filters.rtr direct3d12 unset 1x
+overlay.rtr direct3d12 unset 1x
+movie.rtr direct3d12 unset 1x"
 	assert_not_contains "$out" "rtrace-d3d12: passed"
 }
 

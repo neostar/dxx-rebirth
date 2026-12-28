@@ -165,13 +165,13 @@ texture is bound and load_op is not LOAD" (S0 `:2036`; depth: "any load ops are 
    **depth-reset draw** in the pass: a viewport quad, depth compare ALWAYS, colour writes off (M2).
 3. The **pipeline cache** (#26, `pipeline_key` in `common/render/sdlgpu_frame.h`). Built so in
    #26; lines (#32) and points remain to confirm it: every topology reaches SDL as a
-   triangle list (fans by `fan_to_list`, strips by `strip_to_list`, lines and points as clip-space quads by `line_quads.h`, #32, ADR 2's pixel-centre rule), so
+   triangle list (fans by `fan_to_list`, strips by `strip_to_list`, lines and points as clip-space quads by `line_quads.h`, #32, ADR 2's pixel-centre rule; into a multisampled target a point is a disc, #35), so
    the key is (blend, depth, cull, alpha test) = 5 x 2 x 2 x 2 = 40 pipelines (#29) per (colour format, depth
    format, sample count), plus the depth-reset pipeline; SDL builds its own blit pipelines for
    `SDL_BlitGPUTexture`. The spike saw only 14 GL state combinations, about 6 pipelines (spike
    FINDINGS). `alpha_ref`, `wrap` and `line_width` are uniform, sampler and CPU state. Build the
-   set at device creation (#24 asks this) and rebuild it when MSAA or the depth format changes;
-   no disk pipeline cache. Topology is not in the key: points are quads too.
+   set at device creation (#24 asks this) for the device's sample count and depth format (#35: another count is another device);
+   no disk pipeline cache. Topology is not in the key: points are triangles too.
 4. Keep `discard` out of opaque draws (#29, built: `tex_opaque.frag.hlsl`; a draw takes the discarding pipeline when its reference is above 0 and its texture has `has_transparency` or a vertex alpha is below the reference; every depth-tested draw also keeps the discarding pipeline until the depth model is decided, ADR 2): on Apple GPUs discard makes
    "feedback fragments", which with blending "reduce hidden surface removal efficiency" (V-A2).
 
@@ -202,6 +202,7 @@ querying feature support" (S0 `:145-148`) and offers queries where hardware diff
 - **MSAA**: `SDL_GPUTextureSupportsSampleCount` (S3 `:1491-1501`). Apple's tables give 4 samples
   up to Apple9 and 8 only on Apple10 (M5), 2 on "Some macOS devices" (V-A3): #35's 8x is a probe
   result, not a given.
+  Built in #35 (ADR 2). Vulkan and D3D12: by reading only until their multisampled runs exist.
 - **Anisotropy**: SDL passes `max_anisotropy` unclamped (S4 `:6813`, S5 `:3351`) and has no limit
   query; Vulkan guarantees 16 where anisotropy is supported (V-K9).
 - **Anisotropy with nearest filtering**: false on D3D12, so a nearest sampler drops anisotropy

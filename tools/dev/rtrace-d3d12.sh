@@ -27,7 +27,9 @@
 # hash line each, in order.  The lines are recorded in FILE (default
 # d3d12-frame-hashes.txt), one `TRACE INDEX WxH HASH` per line, and printed,
 # for the FLIP compare of #37; they are not compared with GL's, because WARP
-# rounds UNORM ties differently from a GPU.
+# rounds UNORM ties differently from a GPU.  Every trace then runs again at
+# 4 samples (RTRACE_SAMPLES, #35) under the same conditions; rtrace-gpu
+# must say it got 4, and its lines are recorded as `TRACE@4 INDEX WxH HASH`.
 #
 # --smoke (Wine): the exe runs, SDL picks D3D12 and every trace renders all
 # its frames.  No debug layer or GPU-based validation is asked for or
@@ -58,6 +60,8 @@ exe=$dir/rtrace-gpu.exe
 command -v timeout >/dev/null || { echo "rtrace-d3d12: no timeout(1) on PATH" >&2; exit 1; }
 source "$dev_dir/rtrace-pins.sh"
 export SDL_GPU_DRIVER=direct3d12
+# The first pass is at 1 sample, whatever the caller's environment says.
+unset RTRACE_SAMPLES
 warp="Microsoft Basic Render Driver"
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/rtrace-d3d12.XXXXXX") ||
@@ -65,10 +69,17 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/rtrace-d3d12.XXXXXX") ||
 trap 'rm -rf "$tmp"' EXIT
 : > "$tmp/hashes"
 
-# Run on trace $1, named $2, which must render $3 frames.
+# Run on trace $1, named $2, which must render $3 frames, at $4 samples when
+# given.
 check()
 {
-	local trace=$1 name=$2 frames=$3 out=$tmp/$2 driver adapter lines i ok=1 shape rc
+	local trace=$1 name=$2 frames=$3 samples=${4-} driver adapter lines i ok=1 shape rc
+	local label=$name what="the $2 trace"
+	if [[ -n $samples ]]; then
+		label=$name@$samples what="the $2 trace at $samples samples"
+		local -x RTRACE_SAMPLES=$samples
+	fi
+	local out=$tmp/$label
 	if [[ $smoke -eq 1 ]]; then
 		SDL_LOGGING='gpu=info,*=warn' timeout -k 10 "$limit" \
 			"${launch[@]+"${launch[@]}"}" "$exe" "$trace" "$out.log" > "$out.raw" 2>&1
@@ -82,27 +93,32 @@ check()
 	[[ $rc -eq 0 ]] || ok=0
 	cat "$out.out"
 	if [[ $rc -eq 124 || $rc -eq 137 ]]; then
-		echo "rtrace-d3d12: the $name trace timed out after $limit s (status $rc)" >&2
+		echo "rtrace-d3d12: $what timed out after $limit s (status $rc)" >&2
 	fi
 	driver=$(sed -n 's/.*SDL_GPU Driver: //p' "$out.out" | head -n 1)
 	adapter=$(sed -n 's/.*D3D12 Adapter: //p' "$out.out" | head -n 1)
 	[[ -n $adapter ]] && echo "rtrace-d3d12: adapter: $adapter"
 	if [[ $driver != D3D12 ]]; then
-		echo "rtrace-d3d12: the $name trace ran on ${driver:-no driver}, not D3D12" >&2
+		echo "rtrace-d3d12: $what ran on ${driver:-no driver}, not D3D12" >&2
 		ok=0
 	elif [[ $smoke -eq 0 ]]; then
 		if [[ -z $adapter ]]; then
-			echo "rtrace-d3d12: the $name trace named no D3D12 adapter" >&2
+			echo "rtrace-d3d12: $what named no D3D12 adapter" >&2
 			ok=0
 		elif [[ $adapter != "$warp" ]]; then
-			echo "rtrace-d3d12: the $name trace ran on $adapter, not on WARP ($warp)" >&2
+			echo "rtrace-d3d12: $what ran on $adapter, not on WARP ($warp)" >&2
 			ok=0
 		fi
 		if ! grep -q '^rtrace-gpu: D3D12 debug layer startup options: ' "$out.out" ||
 			! grep -qx "rtrace-gpu: D3D12 GPU-based validation confirmed on SDL's device" "$out.out"; then
-			echo "rtrace-d3d12: the $name trace did not confirm GPU-based validation on SDL's device" >&2
+			echo "rtrace-d3d12: $what did not confirm GPU-based validation on SDL's device" >&2
 			ok=0
 		fi
+	fi
+	if [[ -n $samples ]] &&
+		! tr -d '\r' < "$out.out" | grep -qx "rtrace-gpu: $samples samples"; then
+		echo "rtrace-d3d12: $what: rtrace-gpu did not say it got $samples" >&2
+		ok=0
 	fi
 	# One line per frame, in order: `INDEX WxH HASH`.
 	mapfile -t lines < <(tr -d '\r' < "$out.log" 2>/dev/null)
@@ -113,30 +129,38 @@ check()
 	done
 	if [[ $shape -eq 1 ]]; then
 		for ((i = 0; i < frames; i++)); do
-			echo "$name ${lines[i]}" >> "$tmp/hashes"
+			echo "$label ${lines[i]}" >> "$tmp/hashes"
 		done
-		echo "rtrace-d3d12: the $name trace rendered $frames frames"
+		echo "rtrace-d3d12: $what rendered $frames frames"
 	else
-		echo "rtrace-d3d12: the $name trace did not render all its frames ($frames expected):" >&2
+		echo "rtrace-d3d12: $what did not render all its frames ($frames expected):" >&2
 		cat "$out.log" >&2 2>/dev/null
 		ok=0
 	fi
 	if [[ $ok -eq 0 ]]; then
-		echo "rtrace-d3d12: rtrace-gpu failed on the $name trace" >&2
+		echo "rtrace-d3d12: rtrace-gpu failed on $what" >&2
 		return 1
 	fi
 }
+# Every trace at the sample count $1, or 1 without.
+check_all()
+{
+	local rc=0
+	check "$sample" sample "${#expected[@]}" ${1+"$1"} || rc=1
+	check "$overbright" overbright "${#expected_overbright[@]}" ${1+"$1"} || rc=1
+	check "$flash" flash "${#expected_flash[@]}" ${1+"$1"} || rc=1
+	check "$walls" walls "${#expected_walls[@]}" ${1+"$1"} || rc=1
+	check "$alpha" alpha "${#expected_alpha[@]}" ${1+"$1"} || rc=1
+	check "$lines_rtr" lines "${#expected_lines[@]}" ${1+"$1"} || rc=1
+	check "$fonts" fonts "${#expected_fonts[@]}" ${1+"$1"} || rc=1
+	check "$filters" filters "${#expected_filters[@]}" ${1+"$1"} || rc=1
+	check "$overlay" overlay "${#expected_overlay[@]}" ${1+"$1"} || rc=1
+	check "$movie" movie "${#expected_movie[@]}" ${1+"$1"} || rc=1
+	return "$rc"
+}
 rc=0
-check "$sample" sample "${#expected[@]}" || rc=1
-check "$overbright" overbright "${#expected_overbright[@]}" || rc=1
-check "$flash" flash "${#expected_flash[@]}" || rc=1
-check "$walls" walls "${#expected_walls[@]}" || rc=1
-check "$alpha" alpha "${#expected_alpha[@]}" || rc=1
-check "$lines_rtr" lines "${#expected_lines[@]}" || rc=1
-check "$fonts" fonts "${#expected_fonts[@]}" || rc=1
-check "$filters" filters "${#expected_filters[@]}" || rc=1
-check "$overlay" overlay "${#expected_overlay[@]}" || rc=1
-check "$movie" movie "${#expected_movie[@]}" || rc=1
+check_all || rc=1
+[[ $smoke -eq 1 ]] || check_all 4 || rc=1
 if [[ $smoke -eq 0 ]]; then
 	if cp "$tmp/hashes" "$hashes"; then
 		echo "rtrace-d3d12: frame hashes (recorded in $hashes, not compared):"

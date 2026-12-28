@@ -146,10 +146,12 @@ ties, and that sticky state is what lets the alpha test leak into 2D.
     the quad above: on the lines trace the specification's multisample rectangle (3.4.4) took
     FLIP to 0.09, against 0.011 to 0.017 with the quad.
   - **R3** (Metal, `rtrace-tests.sh`'s `check_msaa`): each synthetic trace at 4 and 2 samples on
-    GL and SDL_GPU, judged by R4's FLIP bounds. The lines trace alone misses them (p95 frame
-    mean 0.0107 at 4 samples, 0.0169 at 2, bound 0.01), from the edge samples of its points:
-    Apple's GL covers a few samples no disc, polygon or square model reproduced. It is held to
-    pinned Metal hashes until the owner decides.
+    GL and SDL_GPU, judged by R4's FLIP bounds. One exception (owner's orchestrator, #35): frame 2
+    of the lines trace is held to the worst bound (0.03) alone, its points' edge samples putting it
+    over the p95 bound of 0.01 (the numbers: `rtrace-pins.sh`). Its frames are pinned to Metal's
+    hashes too.
+  - **Vulkan and D3D12**: multisampling is right by reading only, until `rtrace-d3d12.sh`'s
+    4-sample pass and lavapipe (#25) have run.
 - The **front end** (`similar/arch/ogl`) keeps the game's current blend and alpha reference, as GL
   did, and builds each draw state from them. Game code calling `gr_settransblend` is unchanged.
   `render::ambient::fan(vertices, texture)` (`common/render/ambient.h`) builds the common case's
