@@ -2102,6 +2102,32 @@ BOOST_AUTO_TEST_CASE(a_claim_may_outlive_its_device)
 	BOOST_TEST(!!next_claim);
 }
 
+/* Test that a claimed window presents with VSYNC until set_vsync changes it;
+ * that set_vsync reports the mode the window then has, VSYNC for VSync off
+ * on macOS, where the caller did not allow IMMEDIATE; that presents go on
+ * after it; and that it is refused without a window.
+ */
+BOOST_AUTO_TEST_CASE(vsync_setting_picks_the_present_mode)
+{
+	const auto w{make_hidden_window()};
+	const auto d{sdlgpu::device::create(test_config(target))};
+	BOOST_CHECK_THROW(d->set_vsync(true), std::logic_error);
+	const auto claim{d->claim(w.get())};
+	BOOST_REQUIRE(claim);
+	BOOST_TEST((d->set_vsync(true) == sdlgpu::present_mode::vsync));
+	d->present();
+	const auto off{d->set_vsync(false)};
+#ifdef SDL_PLATFORM_MACOS
+	BOOST_TEST((off == sdlgpu::present_mode::vsync));
+#else
+	std::cout << "sdlgpu: VSync off gives present mode " << static_cast<unsigned>(off) << '\n';
+#endif
+	d->present();
+	BOOST_TEST((d->set_vsync(true) == sdlgpu::present_mode::vsync));
+	d->present();
+	BOOST_TEST(d->window_frames().drawn == 3u);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 /* Test the D3D12 clear-value rule (sdlgpu_clears.h) without a GPU: the

@@ -901,12 +901,42 @@ static_assert(sizeof(fragment_uniforms) == 16);
 
 }
 
+[[nodiscard]]
+SDL_GPUPresentMode to_sdl(const present_mode m)
+{
+	switch (m)
+	{
+	case present_mode::immediate:
+		return SDL_GPU_PRESENTMODE_IMMEDIATE;
+	case present_mode::mailbox:
+		return SDL_GPU_PRESENTMODE_MAILBOX;
+	case present_mode::vsync:
+		break;
+	}
+	return SDL_GPU_PRESENTMODE_VSYNC;
+}
+
+[[nodiscard]]
+present_support present_support_of(SDL_GPUDevice *const d, SDL_Window *const w)
+{
+#ifdef SDL_PLATFORM_MACOS
+	constexpr bool macos{true};
+#else
+	constexpr bool macos{false};
+#endif
+	return {.immediate = SDL_WindowSupportsGPUPresentMode(d, w, SDL_GPU_PRESENTMODE_IMMEDIATE),
+	        .mailbox = SDL_WindowSupportsGPUPresentMode(d, w, SDL_GPU_PRESENTMODE_MAILBOX),
+	        .macos = macos};
+}
+
 /* Owns the claim of window by gpu, until release or its own end. */
 struct claimed_window
 {
 	SDL_GPUDevice *gpu;
 	/* Null once released. */
 	SDL_Window *window;
+	/* What SDL claims a window with. */
+	present_mode mode{present_mode::vsync};
 	SDL_GPUTextureFormat format{SDL_GPU_TEXTUREFORMAT_INVALID};
 	pipeline_handle pipeline;
 	buffer_handle triangle;
@@ -1384,6 +1414,23 @@ window_claim device::claim(SDL_Window *const w)
 		return {};
 	}
 	return window_claim{s.window.get(), {.window = s.window}};
+}
+
+present_mode device::set_vsync(const bool vsync, const macos_immediate m)
+{
+	const auto &s{*state_};
+	if (s.shown_window() == nullptr)
+		throw std::logic_error("set_vsync: no claimed window");
+	auto &w{*s.window};
+	const auto mode{choose_present_mode(vsync, present_support_of(w.gpu, w.window), m)};
+	/* SDL's Vulkan backend makes a new swapchain also for the same mode. */
+	if (mode == w.mode)
+		return mode;
+	if (!SDL_SetGPUSwapchainParameters(w.gpu, w.window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
+	                                   to_sdl(mode)))
+		sdl_failed("SDL_SetGPUSwapchainParameters");
+	w.mode = mode;
+	return mode;
 }
 
 device::window_frame_counts device::window_frames() const

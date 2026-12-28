@@ -270,6 +270,12 @@ class device final : public render::device
 	 */
 	[[nodiscard]]
 	window_claim claim(SDL_Window *w);
+	/* Presents to the claimed window as the VSync setting asks
+	 * (choose_present_mode) and returns the mode it now has; a claim starts
+	 * with VSYNC.  A change waits for the GPU.  Throws std::logic_error
+	 * without a claimed window, std::runtime_error when SDL fails.
+	 */
+	present_mode set_vsync(bool vsync, macos_immediate m = macos_immediate::refuse);
 	/* The presents since the device was made that drew into a window, and
 	 * those that skipped it for want of a texture.
 	 */
