@@ -55,12 +55,15 @@ make_rtrace_repo()
 	cat > "$r/tools/dev/build.sh" <<'EOF'
 #!/usr/bin/env bash
 cd "$(dirname "$0")/../.." || exit 1
-mkdir -p "build/$1/common"
+echo "$*" >> build.args
+dir=build/$1
+[[ " $* " != *" sdl3=1 "* ]] || dir=build/$1-sdl3
+mkdir -p "$dir/common"
 echo "scons: Configure: checking for usable library ${FAKE_SDL:-SDL2} with OpenGL...yes" \
-	> "build/$1/config.log"
+	> "$dir/config.log"
 if [[ "$*" == *test-rtrace* ]]; then
 	[[ ${FAKE_BUILD_FAIL-} == 1 ]] && { echo "fake build failed"; exit 1; }
-	cp fakes/test-rtrace fakes/rtrace "build/$1/common/"
+	cp fakes/test-rtrace fakes/rtrace "$dir/common/"
 	if [[ ${FAKE_GPU-} == 1 ]]; then
 		mkdir -p "build/$1-sdl3/common"
 		cp fakes/rtrace-gpu "build/$1-sdl3/common/"
@@ -288,7 +291,25 @@ test_usage_errors()
 	assert_contains "$out" "RTRACE_TEST_TIMEOUT=soon is not a positive number"
 }
 
-# Test that an SDL 1.2 build is a SKIP naming the open owner decision, and
+# Test that RTRACE_TESTS_SDL3=1 builds and runs the programs of the
+# profile's sdl3=1 tree, and that another value than 0 or 1 is a usage
+# error.
+test_sdl3_runs_the_sdl3_build()
+{
+	local r out rc
+	r=$(make_rtrace_repo) || die "make_rtrace_repo failed"
+	out=$(FAKE_SDL=SDL3 RTRACE_TESTS_SDL3=1 "$r/tools/dev/rtrace-tests.sh" dev 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	assert_contains "$out" "rtrace-tests (dev): passed"
+	assert_eq "$(tail -n 1 "$r/build.args")" \
+		"dev sdl3=1 build/dev-sdl3/common/test-rtrace build/dev-sdl3/common/rtrace"
+	[[ ! -e $r/build/dev/common/rtrace ]] || fail "the SDL 1.2 tree was built"
+	out=$(RTRACE_TESTS_SDL3=yes "$r/tools/dev/rtrace-tests.sh" dev 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 2 "$out"
+	assert_contains "$out" "RTRACE_TESTS_SDL3=yes is not 0 or 1"
+}
+
+# Test that an SDL 1.2 build is a SKIP naming how to run the tests, and
 # that a config.log naming no SDL fails.
 test_sdl12_build_is_a_skip()
 {
@@ -298,7 +319,7 @@ test_sdl12_build_is_a_skip()
 	assert_eq "$rc" 0 "$out"
 	assert_contains "$out" "SKIP rtrace tests (asan): this build uses SDL 1.2"
 	assert_contains "$out" \
-		"open: Linux offscreen rtrace needs an SDL 2/3 container build, owner decision pending (#19)"
+		"RTRACE_TESTS_SDL3=1 runs them on an SDL 3 build (full-data.sh does, #81)"
 	out=$(FAKE_SDL=nothing "$r/tools/dev/rtrace-tests.sh" asan 2>&1) && rc=0 || rc=$?
 	assert_eq "$rc" 1 "$out"
 	assert_contains "$out" "cannot tell the SDL of build/asan"

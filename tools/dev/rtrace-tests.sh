@@ -6,7 +6,8 @@
 #
 # check.sh runs `rtrace-tests.sh asan no-window.sh` (sanitizer_tests) and
 # `rtrace-tests.sh dev no-window.sh leaks.sh` (leaks).  build.sh builds
-# build/<profile>/common/test-rtrace and rtrace (seconds when warm), and
+# build/<profile>/common/test-rtrace and rtrace (seconds when warm; with
+# RTRACE_TESTS_SDL3=1 an sdl3=1 build, in build/<profile>-sdl3), and
 # then, each through WRAPPER:
 # - test-rtrace, the replay tests on synthetic traces, given the committed
 #   sample, overbright, flash, walls, alpha, lines, oversize, fonts, filters, overlay and movie traces to compare
@@ -53,7 +54,10 @@
 # draw unseen (docs/agents/sdl-window.md, section 7): on macOS no-window.sh
 # sets SDL_MAC_BACKGROUND_APP=1.  SDL 1.2 has no hidden windows, so a build
 # whose configure chose it (build/<profile>/config.log; Linux builds it
-# unless told otherwise) is a SKIP, kept open on #19 for the owner.
+# unless told otherwise) is a SKIP.  In the Linux reference container and
+# natively on Linux the programs run with RTRACE_TESTS_SDL3=1 on SDL's
+# offscreen video driver (#81): full-data.sh does, the check tiers do not,
+# whose container leg has no time for a second tree.
 set -u
 dev_dir=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$dev_dir/../.." && pwd)
@@ -76,6 +80,13 @@ limit=${RTRACE_TEST_TIMEOUT:-300}
 		echo "rtrace-tests: RTRACE_TEST_TIMEOUT=$limit is not a positive number of seconds" >&2
 		exit 2
 	}
+
+sdl3=${RTRACE_TESTS_SDL3:-0}
+[[ $sdl3 == [01] ]] ||
+	{ echo "rtrace-tests: RTRACE_TESTS_SDL3=$sdl3 is not 0 or 1" >&2; exit 2; }
+# Linux has no display in the reference container; a caller's driver wins.
+[[ $(uname -s) != Linux ]] ||
+	export SDL_VIDEO_DRIVER=${SDL_VIDEO_DRIVER:-offscreen} SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-offscreen}
 
 # The pinned frame hash lines and the traces they belong to.
 source "$dev_dir/rtrace-pins.sh"
@@ -166,10 +177,11 @@ bounded()
 	return 124
 }
 
-build=build/$profile
+build=build/$profile sdl_args=()
+[[ $sdl3 == 0 ]] || build=build/$profile-sdl3 sdl_args=(sdl3=1)
 # The library builds in seconds and runs the configure, whose log names the
 # SDL the build uses.
-"$dev_dir/build.sh" "$profile" "$build/common/libcommon.a" ||
+"$dev_dir/build.sh" "$profile" ${sdl_args[@]+"${sdl_args[@]}"} "$build/common/libcommon.a" ||
 	{ echo "rtrace-tests: build failed" >&2; exit 1; }
 sdl=$(grep -oE 'checking for usable library SDL[23]? with' "$root/$build/config.log" 2>/dev/null |
 	tail -n 1)
@@ -177,12 +189,13 @@ case $sdl in
 	*'SDL with')
 		printf 'SKIP rtrace tests (%s): this build uses SDL 1.2, which has no hidden windows; %s\n' \
 			"$profile" \
-			'open: Linux offscreen rtrace needs an SDL 2/3 container build, owner decision pending (#19)'
+			'RTRACE_TESTS_SDL3=1 runs them on an SDL 3 build (full-data.sh does, #81)'
 		exit 0 ;;
 	*'SDL2 with'|*'SDL3 with') ;;
 	*) echo "rtrace-tests: cannot tell the SDL of $build from its config.log" >&2; exit 1 ;;
 esac
-"$dev_dir/build.sh" "$profile" "$build/common/test-rtrace" "$build/common/rtrace" ||
+"$dev_dir/build.sh" "$profile" ${sdl_args[@]+"${sdl_args[@]}"} "$build/common/test-rtrace" \
+	"$build/common/rtrace" ||
 	{ echo "rtrace-tests: build failed" >&2; exit 1; }
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/rtrace-tests.XXXXXX") ||
