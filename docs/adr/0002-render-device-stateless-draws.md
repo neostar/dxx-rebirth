@@ -195,12 +195,13 @@ ties, and that sticky state is what lets the alpha test leak into 2D.
     anisotropy 0.0008 (at most one level off in a channel, on 2 to 38 px); without mipmaps
     the filtered frames measured 0.12 to 0.23. Metal's frames are pinned as its own
     (`expected_filters_metal`), as the lines trace's are, and `rtrace-tests.sh` holds them to
-    GL's frames by those levels and by pixel counts with headroom (`filters_gl_tolerance`). The bound #37 holds Vulkan and
-    D3D12 to on this trace, per frame: classic 0.02, every other filter 0.01, both inside
-    R4's worst-frame 0.03. D3D12's classic frame with anisotropy is held to the classic bound
-    against GL's classic frame: GL's classic frame against GL's anisotropic one measures
-    0.24, the look the decided D3D12 sampler gives up. The bounds are first values: #37
-    calibrates them from the Vulkan and D3D12 runs.
+    GL's frames by those levels and by pixel counts with headroom (`filters_gl_tolerance`).
+    `compare_frames.py` holds Vulkan and D3D12 to R4's gate on this trace as on any other: with
+    6 frames the p95 is the worst frame, so every filter, classic too, is held to 0.01.
+    D3D12's classic frame with anisotropy draws as GL's classic frame (GL's classic frame
+    against GL's anisotropic one measures 0.24, the look the decided D3D12 sampler gives up),
+    and the gate compares it with GL's anisotropic one: open until #37's D3D12 run. The bounds
+    are first values: #37 calibrates them from the Vulkan and D3D12 runs.
   - **Minified nearest and opaque texel ties differ from GL on Metal.** Classic is the game's
     default filter, and in-game scenes are full of distant minified textures. The classic frame's
     3x magnified quad matches GL exactly, so the texel centre is right; the cause under strong

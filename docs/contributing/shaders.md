@@ -24,10 +24,15 @@ trace or backend to its own earlier frames, keep them with `--out` before your c
 the new ones with `--exact` (see "Frames from another machine"):
 
 ```sh
-tools/dev/compare-backends.sh --out before TRACE metal      # before the change
-tools/dev/compare-backends.sh --out after TRACE metal       # after it, rebuilt
-tools/dev/compare-backends.sh --exact --gl-frames before/gpu --gpu-frames after/gpu metal
+# before the change, then after it, rebuilt
+tools/dev/compare-backends.sh --out traces/local/before TRACE metal
+tools/dev/compare-backends.sh --out traces/local/after TRACE metal
+tools/dev/compare-backends.sh --exact --gl-frames traces/local/before/gpu \
+  --gpu-frames traces/local/after/gpu metal
 ```
+
+The frames of your own scenes come from your game data, so keep them under `traces/local/`, which
+git ignores.
 
 ## What you need
 
