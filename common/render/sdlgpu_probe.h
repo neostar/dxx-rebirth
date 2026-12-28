@@ -82,11 +82,6 @@ struct device_caps
 	render::caps common;
 	/* Anisotropy with nearest filtering: false on D3D12. */
 	bool anisotropy_with_nearest{false};
-	[[nodiscard]]
-	constexpr bool supports_samples(const std::uint32_t samples) const
-	{
-		return common.supports_samples(samples);
-	}
 };
 
 /* Why a device cannot serve the adapter.  d24_only: the game draws on

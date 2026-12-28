@@ -104,6 +104,8 @@ void frame::draw(const draw_call &call)
 		           .anisotropic = t->second.anisotropic};
 		transparent = t->second.has_transparency;
 	}
+	/* Only lines and points have one: its recipe must be diagonal. */
+	const auto view{[&] { return expansion_view_of(call, multisampled_); }};
 	std::vector<vertex> list;
 	switch (call.topology)
 	{
@@ -120,13 +122,13 @@ void frame::draw(const draw_call &call)
 		list = strip_to_list(call.vertices);
 		break;
 	case topology::lines:
-		list = lines_to_list(expansion_view_of(call, multisampled_), call.vertices);
+		list = lines_to_list(view(), call.vertices);
 		break;
 	case topology::line_loop:
-		list = line_loop_to_list(expansion_view_of(call, multisampled_), call.vertices);
+		list = line_loop_to_list(view(), call.vertices);
 		break;
 	case topology::points:
-		list = points_to_list(expansion_view_of(call, multisampled_), call.vertices);
+		list = points_to_list(view(), call.vertices);
 		break;
 	}
 	if (list.empty())

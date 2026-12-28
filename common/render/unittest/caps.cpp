@@ -125,10 +125,10 @@ BOOST_AUTO_TEST_CASE(probe_records_sample_counts)
 {
 	const auto c{sdlgpu::probe_caps(device_with({sdlgpu::depth_format::d32_float}, {1, 4}), 1)};
 	BOOST_REQUIRE(c.has_value());
-	BOOST_TEST(c.value().supports_samples(1));
-	BOOST_TEST(!c.value().supports_samples(2));
-	BOOST_TEST(c.value().supports_samples(4));
-	BOOST_TEST(!c.value().supports_samples(8));
+	BOOST_TEST(c.value().common.supports_samples(1));
+	BOOST_TEST(!c.value().common.supports_samples(2));
+	BOOST_TEST(c.value().common.supports_samples(4));
+	BOOST_TEST(!c.value().common.supports_samples(8));
 }
 
 /* Test that a sample count is supported only where both the colour and the

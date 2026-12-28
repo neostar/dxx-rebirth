@@ -520,8 +520,9 @@ BOOST_AUTO_TEST_CASE(samples_are_kept_across_the_passes_of_a_frame)
 BOOST_AUTO_TEST_CASE(sample_count_falls_back_and_one_sample_is_unchanged)
 {
 	const auto eight{sdlgpu::device::create(multisampled_config(8))};
-	BOOST_TEST(eight->samples() == (eight->probed().supports_samples(8) ? 8u : 4u));
-	std::cout << "sdlgpu: 8 samples supported: " << eight->probed().supports_samples(8) << '\n';
+	BOOST_TEST(eight->samples() == (eight->probed().common.supports_samples(8) ? 8u : 4u));
+	std::cout << "sdlgpu: 8 samples supported: " << eight->probed().common.supports_samples(8)
+	          << '\n';
 	auto d{sdlgpu::device::create(multisampled_config(1))};
 	BOOST_TEST(d->samples() == 1u);
 	BOOST_TEST(d->ledger()->counts().textures == 4u);
@@ -565,7 +566,7 @@ BOOST_AUTO_TEST_CASE(device_caps_come_from_the_probe)
 	auto d{sdlgpu::device::create(test_config({8, 8}))};
 	BOOST_TEST(d->caps().anisotropic);
 	BOOST_TEST(d->probed().max_anisotropy == 16.f);
-	BOOST_TEST(d->probed().supports_samples(1));
+	BOOST_TEST(d->probed().common.supports_samples(1));
 	BOOST_TEST(d->probed().anisotropy_with_nearest);
 }
 

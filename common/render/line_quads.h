@@ -294,12 +294,7 @@ inline void append_line(std::vector<vertex> &out, const expansion_view &view, co
 	const double slide_x{along_x ? toward * subpixel : toward * subpixel * dx / dy};
 	const double slide_y{along_x ? toward * subpixel * dy / dx : toward * subpixel};
 	const auto slide{[&](const clipped &end, const vertex &v) {
-		const auto sx{window_step(view, end.c[3], 0, slide_x)};
-		const auto sy{window_step(view, end.c[3], 1, slide_y)};
-		vertex r{v};
-		for (std::size_t i{0}; i != 3; ++i)
-			r.pos[i] += sx[i] + sy[i];
-		return r;
+		return offset_vertex(v, window_offset(view, end.c[3], slide_x, slide_y), 1.f);
 	}};
 	const vertex pa{slide(p, p.v)}, qa{slide(q, q.v)};
 	append_quad(out, offset_vertex(pa, sa, -0.5f), offset_vertex(pa, sa, 0.5f),
@@ -327,14 +322,16 @@ inline void append_point(std::vector<vertex> &out, const expansion_view &view, c
 	{
 		constexpr unsigned segments{16};
 		const double radius{std::max(1.0, static_cast<double>(view.size)) / 2};
-		const auto rim{[&](const unsigned i) {
-			const double a{2 * std::numbers::pi * i / segments};
-			return offset_vertex(
-			    v, window_offset(view, c[3], radius * std::cos(a), radius * std::sin(a)), 1.f);
-		}};
+		std::array<vertex, segments> rim{};
 		for (unsigned i{0}; i != segments; ++i)
 		{
-			const std::array<vertex, 3> t{{v, rim(i), rim((i + 1) % segments)}};
+			const double a{2 * std::numbers::pi * i / segments};
+			rim[i] = offset_vertex(
+			    v, window_offset(view, c[3], radius * std::cos(a), radius * std::sin(a)), 1.f);
+		}
+		for (unsigned i{0}; i != segments; ++i)
+		{
+			const std::array<vertex, 3> t{{v, rim[i], rim[(i + 1) % segments]}};
 			out.insert(out.end(), t.begin(), t.end());
 		}
 		return;
