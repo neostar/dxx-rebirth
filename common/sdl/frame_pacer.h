@@ -128,7 +128,7 @@ class frame_pacer
 			if (now < frame_start)
 				frame_start = now;
 			const auto elapsed{now - frame_start};
-			const auto s{dcx::next_step(elapsed, p)};
+			const auto s{next_step(elapsed, p)};
 			/* At least one poll per call, as SDL2's limiters do, also
 			 * when the period has passed already.
 			 */
