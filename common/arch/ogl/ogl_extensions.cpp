@@ -9,6 +9,7 @@
  * We use global function pointer for any extension function we want to use.
  */
 
+#include <cstdlib>
 #include <string.h>
 #include <SDL.h>
 
