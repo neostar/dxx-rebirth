@@ -69,9 +69,8 @@ struct config
 	 * it false, depth clamp.
 	 */
 	bool depth_clip{false};
-	/* The samples wanted per pixel; the device takes choose_samples' answer
-	 * (the most of 8, 4 and 2 supported and not above it, else 1) and says which it took
-	 * (device::samples).
+	/* The samples wanted per pixel; the device takes what set_samples would
+	 * and says which it took (device::samples).
 	 */
 	std::uint32_t samples{1};
 	/* Test surface: a true answer fails the making of targets of that size
@@ -229,6 +228,14 @@ class device final : public render::device
 	 * when size has no pixels or its targets cannot be made.
 	 */
 	void resize(render::extent size);
+	/* Makes the targets and the pipeline set for wanted samples per pixel,
+	 * as resize does: for choose_samples' answer or, where that cannot be
+	 * made, for the next lower count the device supports.  Returns the count
+	 * the device now has; the one it had when none could be made, with the
+	 * targets and pipelines it had.  The count the device has changes
+	 * nothing.
+	 */
+	std::uint32_t set_samples(std::uint32_t wanted);
 
 	/* Test and measurement surface: what the probe found, the ledger, and
 	 * M6's time.
@@ -237,12 +244,12 @@ class device final : public render::device
 	const device_caps &probed() const;
 	[[nodiscard]]
 	std::shared_ptr<const resource_ledger> ledger() const;
-	/* The samples per pixel of the targets and pipelines: what
-	 * choose_samples gave for the configuration's.
-	 */
+	/* The samples per pixel of the targets and pipelines. */
 	[[nodiscard]]
 	std::uint32_t samples() const;
-	/* M6: how long the pipeline set took to build, shaders included. */
+	/* M6: how long the current pipeline set took to build, shaders
+	 * included.
+	 */
 	[[nodiscard]]
 	std::chrono::nanoseconds pipeline_build_time() const;
 	/* The driver SDL chose: metal, vulkan or direct3d12. */

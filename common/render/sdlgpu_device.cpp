@@ -46,6 +46,15 @@ void sdl_failed(const char *what)
 	throw std::runtime_error(std::string{"sdlgpu: "} + what + ": " + SDL_GetError());
 }
 
+/* Logs that the device goes on with something else than it was asked for:
+ * as information, since it is no validation failure (gpu-validate.sh fails
+ * on a warning).
+ */
+void log_fallback(const std::string &message)
+{
+	SDL_LogInfo(SDL_LOG_CATEGORY_GPU, "sdlgpu: %s", message.c_str());
+}
+
 using gpu_device = sdl::sdl_unique_ptr<SDL_GPUDevice, SDL_DestroyGPUDevice>;
 /* An SDL property set, destroyed with the guard. */
 struct property_set : sdl::sdl_properties
@@ -760,8 +769,10 @@ struct device::state
 	target_clears clears{no_clears};
 	gpu_device gpu;
 	device_caps caps{};
-	/* The samples per pixel of color and depth. */
-	std::uint32_t samples{1};
+	/* The samples per pixel of the targets' colour and depth and of the
+	 * pipelines; 0 before create made any.
+	 */
+	std::uint32_t samples{0};
 	target_set targets;
 	texture_handle white;
 	/* The closed sampler set, indexed by sampler_key. */
@@ -862,6 +873,33 @@ struct device::state
 		ledger->flushed();
 		targets_defined = true;
 	}
+	/* The device's targets, of size, and its pipeline set, made for wanted
+	 * samples (device::set_samples).  Throws std::runtime_error, leaving
+	 * what the device had, when no count could be made.
+	 */
+	void reach_samples(const render::extent size, const std::uint32_t wanted)
+	{
+		for (auto n{choose_samples(wanted, caps.common)}; n != samples;
+		     n = choose_samples(n - 1, caps.common))
+			try
+			{
+				auto t{make_targets(size, n)};
+				std::vector<pipeline_handle> p;
+				const auto time{build_pipelines(gpu.get(), *ledger, caps, n, cfg.depth_clip, p)};
+				if (samples != 0)
+					submit_recorded();
+				take_targets(std::move(t), size, n);
+				pipelines = std::move(p);
+				pipeline_time = time;
+				return;
+			}
+			catch (const std::runtime_error &e)
+			{
+				if (n == 1)
+					throw;
+				log_fallback("no " + std::to_string(n) + " samples: " + e.what());
+			}
+	}
 	/* Encodes and submits what is recorded. */
 	void submit_recorded()
 	{
@@ -890,12 +928,10 @@ std::unique_ptr<device> device::create(const config &c)
 		throw std::runtime_error(std::string{"sdlgpu: "} + to_string(probed.error()));
 	s->caps = probed.value();
 	s->clears = target_clears_of(c.clear_rgba);
-	const std::uint32_t samples{choose_samples(c.samples, s->caps.common)};
-	s->take_targets(s->make_targets(c.target, samples), c.target, samples);
 	s->white = create_white(d, l);
 	for (std::size_t i{0}; i != sampler_set_size; ++i)
 		s->samplers.at(i) = create_sampler(d, l, sampler_key_at(i), s->caps);
-	s->pipeline_time = build_pipelines(d, l, s->caps, s->samples, c.depth_clip, s->pipelines);
+	s->reach_samples(c.target, c.samples);
 	const device_caps caps{s->caps};
 	return std::make_unique<device>(passkey{}, caps, std::move(s));
 }
@@ -1083,6 +1119,20 @@ void device::resize(const render::extent size)
 	auto t{s.make_targets(size, s.samples)};
 	s.submit_recorded();
 	s.take_targets(std::move(t), size, s.samples);
+}
+
+std::uint32_t device::set_samples(const std::uint32_t wanted)
+{
+	auto &s{*state_};
+	try
+	{
+		s.reach_samples(s.cfg.target, wanted);
+	}
+	catch (const std::runtime_error &e)
+	{
+		log_fallback("keeping " + std::to_string(s.samples) + " samples: " + e.what());
+	}
+	return s.samples;
 }
 
 const device_caps &device::probed() const

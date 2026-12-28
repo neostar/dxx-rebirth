@@ -1824,6 +1824,98 @@ BOOST_AUTO_TEST_CASE(failed_resize_keeps_the_old_targets)
 	BOOST_TEST(block_other_than(rgb, 0, 24, 64, 24, red) == 0u);
 }
 
+/* Test that set_samples takes a device from 1 sample to 4 and back: each
+ * time an edge resolves as the count asks, a slot's texture stays, the
+ * pipeline set is built once, presented reads zero until the next present
+ * and no object is left over.
+ */
+BOOST_AUTO_TEST_CASE(set_samples_changes_the_count)
+{
+	const auto d{sdlgpu::device::create(multisampled_config(1))};
+	const auto pixels{checker()};
+	d->texture({1}, &pixels.image);
+	d->present();
+	const auto one_sample{d->ledger()->counts()};
+	using kind = sdlgpu::resource_ledger::kind;
+	for (const std::uint32_t n : {4u, 1u})
+	{
+		d->draw(quad{{{1, 0, 0, 1}}}.call);
+		const auto built{d->ledger()->created_count(kind::pipeline)};
+		BOOST_TEST(d->set_samples(n) == n);
+		BOOST_TEST(d->samples() == n);
+		BOOST_TEST(d->ledger()->created_count(kind::pipeline) - built == 40u);
+		BOOST_TEST(d->ledger()->counts().textures == one_sample.textures + (n > 1 ? 1 : 0));
+		BOOST_TEST(d->ledger()->counts().pipelines == 40u);
+		BOOST_TEST(pixels_other_than(presented(*d), {{0, 0, 0}}) == 0u);
+		d->draw(quad{{{1, 1, 1, 1}}, edge_y0}.call);
+		BOOST_TEST(half_covered(red_at(drawing(*d), 10, edge_row)) == (n > 1));
+		d->draw(textured_quad{{1}}.call);
+		d->present();
+		BOOST_TEST(block_other_than(presented(*d), 0, 0, 32, 24, blue) == 0u);
+	}
+}
+
+/* Test that set_samples with the count the device has keeps the image and
+ * builds nothing.
+ */
+BOOST_AUTO_TEST_CASE(set_samples_to_the_same_count_changes_nothing)
+{
+	const auto d{sdlgpu::device::create(multisampled_config(4))};
+	d->draw(quad{{{1, 0, 0, 1}}}.call);
+	d->present();
+	using kind = sdlgpu::resource_ledger::kind;
+	const auto built{d->ledger()->created_count(kind::pipeline)};
+	BOOST_TEST(d->set_samples(4) == 4u);
+	BOOST_TEST(d->ledger()->created_count(kind::pipeline) == built);
+	BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
+}
+
+/* Test that where targets of the count wanted cannot be made, set_samples
+ * tries 2, then 1, and reports the count it reached; where none can be, or
+ * the next one is the count the device has, the device keeps its targets
+ * and its image.
+ */
+BOOST_AUTO_TEST_CASE(set_samples_falls_back_to_2_then_1)
+{
+	std::vector<std::uint32_t> refused;
+	auto c{test_config(target)};
+	c.refuse_targets = [&refused](render::extent, const std::uint32_t n) {
+		return std::ranges::contains(refused, n);
+	};
+	const auto d{sdlgpu::device::create(c)};
+	BOOST_REQUIRE(d->probed().common.supports_samples(2));
+	refused = {4};
+	BOOST_TEST(d->set_samples(4) == 2u);
+	BOOST_TEST(d->samples() == 2u);
+	d->draw(quad{{{1, 0, 0, 1}}}.call);
+	d->present();
+	BOOST_TEST(d->set_samples(4) == 2u);
+	BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
+	refused = {4, 2, 1};
+	BOOST_TEST(d->set_samples(1) == 2u);
+	BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
+	BOOST_TEST(pixels_other_than(drawing(*d), red) == 0u);
+	refused = {4};
+	BOOST_TEST(d->set_samples(1) == 1u);
+	refused = {4, 2};
+	BOOST_TEST(d->set_samples(4) == 1u);
+}
+
+/* Test that a device created where 4 and 2 samples cannot be had takes 1,
+ * and that its creation fails where no targets can be made.
+ */
+BOOST_AUTO_TEST_CASE(creation_falls_back_to_fewer_samples)
+{
+	auto c{multisampled_config(4)};
+	c.refuse_targets = [](render::extent, const std::uint32_t n) { return n > 1; };
+	const auto d{sdlgpu::device::create(c)};
+	BOOST_TEST(d->samples() == 1u);
+	d->draw(quad{{{1, 0, 0, 1}}}.call);
+	BOOST_TEST(pixels_other_than(drawing(*d), red) == 0u);
+	c.refuse_targets = [](render::extent, std::uint32_t) { return true; };
+	BOOST_CHECK_THROW((void)sdlgpu::device::create(c), std::runtime_error);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 /* Test the D3D12 clear-value rule (sdlgpu_clears.h) without a GPU: the
