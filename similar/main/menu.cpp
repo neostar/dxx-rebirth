@@ -1414,7 +1414,12 @@ void screen_resolution_menu::apply_resolution(const screen_mode new_mode) const
 			g->send_event(d_event{event_type::window_deactivated});
 		}
 	}
+#if SDL_MAJOR_VERSION == 3
+	/* The mode is the window's size in points, the canvas its pixels. */
+	game_init_render_sub_buffers(*grd_curcanv, 0, 0, grd_curscreen->get_screen_width(), grd_curscreen->get_screen_height());
+#else
 	game_init_render_sub_buffers(*grd_curcanv, 0, 0, SM_W(Game_screen_mode), SM_H(Game_screen_mode));
+#endif
 }
 
 template <std::size_t Offset, auto PMF>

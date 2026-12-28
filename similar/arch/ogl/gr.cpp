@@ -150,16 +150,18 @@ void gr_set_mode_from_window_size()
 	gr_set_mode_from_window_size(g_pRebirthSDLMainWindow);
 }
 #elif SDL_MAJOR_VERSION == 3
+static int gr_set_canvas_mode(screen_mode mode);
+
 void gr_set_mode_from_window_size()
 {
 	int w, h;
 	if (!SDL_GetWindowSizeInPixels(g_pRebirthSDLMainWindow, &w, &h))
 	{
 		con_printf(CON_URGENT, "SDL3: no window size (%s), using the configured mode", SDL_GetError());
-		gr_set_mode(Game_screen_mode);
+		gr_set_canvas_mode(Game_screen_mode);
 		return;
 	}
-	gr_set_mode(screen_mode(w, h));
+	gr_set_canvas_mode(screen_mode(w, h));
 }
 #endif
 
@@ -417,10 +419,12 @@ static int ogl_init_window(int w, int h)
 		Error("Could not set %dx%dx%d opengl video mode: %s\n", w, h, CGameArg.DbgBpp, SDL_GetError());
 #endif
 	}
-#elif SDL_MAJOR_VERSION >= 2
+#elif SDL_MAJOR_VERSION == 2
 	const auto SDLWindow{g_pRebirthSDLMainWindow};
 	if (!(SDL_GetWindowFlags(SDLWindow) & SDL_WINDOW_FULLSCREEN))
 		SDL_SetWindowSize(SDLWindow, w, h);
+#elif SDL_MAJOR_VERSION == 3
+	/* gr_set_mode sizes the window: w and h are its pixels. */
 #endif
 
 #if DXX_USE_OGLES && SDL_MAJOR_VERSION == 1
@@ -724,7 +728,23 @@ static int gr_check_mode(const screen_mode mode)
 }
 #endif
 
+#if SDL_MAJOR_VERSION == 3
+/* Set the configured mode: a window's size in points, which the canvas then
+ * covers at the window's own pixels (docs/agents/sdl-window.md section 4).
+ */
+int gr_set_mode(const screen_mode mode)
+{
+	if (main_display)
+		sdl::set_windowed_size(*main_display, {SM_W(mode), SM_H(mode)}, sdl::sdl_display_ops{});
+	gr_set_mode_from_window_size();
+	return 0;
+}
+
+/* Make the canvas `mode` pixels, whatever the window's size. */
+static int gr_set_canvas_mode(screen_mode mode)
+#else
 int gr_set_mode(screen_mode mode)
+#endif
 {
 	unsigned char *gr_bm_data;
 #if SDL_MAJOR_VERSION == 1
@@ -944,6 +964,10 @@ int gr_init()
 		con_printf(CON_URGENT, "SDL3: cannot set the swap interval: %s", opened.swap_interval_error->c_str());
 	g_pRebirthSDLMainWindow = opened.window.get();
 	main_display = std::move(opened);
+	/* Only macOS and Wayland have a density, only Windows and X11 a scale:
+	 * a density of 1 beside a scale of 2 is right there.
+	 */
+	con_printf(CON_NORMAL, "SDL3: window pixel density %.2f, display content scale %.2f", SDL_GetWindowPixelDensity(g_pRebirthSDLMainWindow), sdl::sdl_display_ops::content_scale(g_pRebirthSDLMainWindow));
 	if (const auto window_icon = SDL_LoadBMP(DXX_SDL_WINDOW_ICON_BITMAP))
 	{
 		SDL_SetWindowIcon(g_pRebirthSDLMainWindow, window_icon);
@@ -1226,10 +1250,15 @@ void gr_handle_window_event(const SDL_Event &event)
 	if (!reaction)
 		return;
 	if (reaction->fullscreen)
+	{
 		CGameCfg.WindowMode = !*reaction->fullscreen;
+		/* The resolution may have changed since the window was last windowed. */
+		const auto mode{Game_screen_mode};
+		sdl::set_windowed_size(*main_display, {SM_W(mode), SM_H(mode)}, sdl::sdl_display_ops{});
+	}
 	if (const auto size{reaction->resize})
 	{
-		dsx::gr_set_mode(screen_mode(size->width, size->height));
+		dsx::gr_set_canvas_mode(screen_mode(size->width, size->height));
 		event_send(d_window_size_event{size->width, size->height});
 	}
 }

@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -36,7 +37,9 @@ enum class renderer : std::uint8_t
 struct display_request
 {
 	const char *title{""};
-	/* The windowed size, in window coordinates. */
+	/* The configured size of a windowed game, in points: window coordinates
+	 * at content scale 1.  The game renders at the window's own pixels.
+	 */
 	pixel_size size{};
 	renderer preferred{renderer::gl};
 	/* SDL_GPU's driver name, or nullptr for SDL's choice. */
@@ -44,8 +47,10 @@ struct display_request
 	/* Borderless desktop fullscreen (section 3). */
 	bool fullscreen{false};
 	bool borderless{false};
-	/* SDL_WINDOW_HIDDEN and nothing else: the rest of a hidden run comes
-	 * from the environment (section 7).
+	/* A harness run's window: SDL_WINDOW_HIDDEN, and exactly `size` in
+	 * pixels on every display, so that frames compare between machines and
+	 * with earlier runs.  The rest of a hidden run comes from the
+	 * environment (section 7).
 	 */
 	bool hidden{false};
 	bool vsync{false};
@@ -63,6 +68,8 @@ struct display
 	typename Ops::claim_ptr claim;
 	typename Ops::gl_context_ptr gl;
 	renderer chosen{renderer::gl};
+	/* display_request::hidden. */
+	bool hidden{false};
 	/* Why SDL_GPU was asked for and GL taken (#52), for the log. */
 	std::optional<std::string> fallback_reason;
 	/* Why no window was made: open_display failed. */
@@ -85,9 +92,27 @@ constexpr SDL_WindowFlags window_flags(const display_request &r, const renderer 
 		flags |= SDL_WINDOW_FULLSCREEN;
 	if (r.borderless)
 		flags |= SDL_WINDOW_BORDERLESS;
-	if (r.hidden)
-		flags |= SDL_WINDOW_HIDDEN;
+	/* Only macOS and Wayland read SDL_WINDOW_HIGH_PIXEL_DENSITY; without it
+	 * they stretch a buffer of the window's size in points (section 4).
+	 */
+	flags |= r.hidden ? SDL_WINDOW_HIDDEN : SDL_WINDOW_HIGH_PIXEL_DENSITY;
 	return flags;
+}
+
+/* The window size, in window coordinates, for the configured size on a
+ * display of content scale `scale` (section 4): 1 on macOS, the desktop's
+ * scaling on Windows and X11, whose window coordinates are pixels.  A scale
+ * SDL could not report (0) counts as 1.
+ */
+[[nodiscard]]
+inline pixel_size scaled_window_size(const pixel_size configured, const float scale)
+{
+	if (!(scale > 0.f))
+		return configured;
+	const auto scaled{[scale](const int n) {
+		return static_cast<int>(std::lround(static_cast<float>(n) * scale));
+	}};
+	return {.width = scaled(configured.width), .height = scaled(configured.height)};
 }
 
 template <typename Ops>
@@ -104,7 +129,11 @@ display<Ops> open_display(const display_request &r, Ops ops)
 			d.fallback_reason =
 			    std::string{"no SDL_GPU device ("} + ops.last_error() + "), using OpenGL";
 	}
-	d.window = ops.create_window(r.title, r.size, window_flags(r, d.chosen));
+	d.hidden = r.hidden;
+	/* No window yet: the scale is the display's that SDL will open it on. */
+	d.window = ops.create_window(
+	    r.title, r.hidden ? r.size : scaled_window_size(r.size, ops.content_scale(nullptr)),
+	    window_flags(r, d.chosen));
 	if (!d.window)
 	{
 		d.error = std::string{"cannot create the window: "} + ops.last_error();
@@ -135,6 +164,26 @@ display<Ops> open_display(const display_request &r, Ops ops)
 		d.state = window_state{ops.fullscreen(d.window.get())};
 	}
 	return d;
+}
+
+/* Make a windowed game's window the size `configured` asks for, as
+ * open_display did.  It has that size on return, or the nearest the window
+ * manager allows: the canvas takes its size from the window.  A window that
+ * is fullscreen, or asked to be, covers its display and is left alone; call
+ * this again when it leaves fullscreen.
+ */
+template <typename Ops>
+void set_windowed_size(display<Ops> &d, const pixel_size configured, Ops ops)
+{
+	if (d.state.requested_fullscreen())
+		return;
+	const auto window{d.window.get()};
+	const pixel_size size{d.hidden ? configured
+	                               : scaled_window_size(configured, ops.content_scale(window))};
+	if (ops.window_size(window) == size)
+		return;
+	ops.set_window_size(window, size);
+	ops.sync_window(window);
 }
 
 /* SDL_GPU's debug mode, on as GPU validation needs (ADR 5); a release
@@ -211,6 +260,24 @@ struct sdl_display_ops
 	static bool set_swap_interval(const int interval)
 	{
 		return SDL_GL_SetSwapInterval(interval);
+	}
+	/* The content scale of the display `window` is on, or without a window
+	 * of the primary display, where SDL_CreateWindow puts one.
+	 */
+	static float content_scale(SDL_Window *const window)
+	{
+		return SDL_GetDisplayContentScale(window ? SDL_GetDisplayForWindow(window)
+		                                         : SDL_GetPrimaryDisplay());
+	}
+	static pixel_size window_size(SDL_Window *const window)
+	{
+		pixel_size size;
+		SDL_GetWindowSize(window, &size.width, &size.height);
+		return size;
+	}
+	static void set_window_size(SDL_Window *const window, const pixel_size size)
+	{
+		SDL_SetWindowSize(window, size.width, size.height);
 	}
 	static void sync_window(SDL_Window *const window)
 	{

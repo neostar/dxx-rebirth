@@ -17,6 +17,7 @@
 namespace {
 
 using dcx::sdl::display_request;
+using dcx::sdl::pixel_size;
 using dcx::sdl::renderer;
 
 /* A fake SDL that keeps the rules open_display has to respect: the swap
@@ -33,8 +34,13 @@ struct fake_sdl
 	 * time SDL_SyncWindow returns.
 	 */
 	bool fullscreen_refused{false};
+	/* The display's content scale: 1 on macOS, 1.5 for 150% on Windows, 0 when SDL cannot say. */
+	float content_scale{1.f};
 	/* What SDL ended up with. */
 	std::optional<SDL_WindowFlags> window_flags;
+	pixel_size window_size{};
+	/* A new size waits for SDL_SyncWindow, as on X11 and Wayland. */
+	std::optional<pixel_size> requested_size;
 	bool window_claimed{false};
 	bool context_current{false};
 	std::optional<int> swap_interval;
@@ -62,7 +68,19 @@ struct fake_ops
 		}
 		return std::make_unique<fake_handle>();
 	}
-	window_ptr create_window(const char *, dcx::sdl::pixel_size, const SDL_WindowFlags flags) const
+	float content_scale(fake_handle *) const
+	{
+		return sdl->content_scale;
+	}
+	pixel_size window_size(fake_handle *) const
+	{
+		return sdl->window_size;
+	}
+	void set_window_size(fake_handle *, const pixel_size size) const
+	{
+		sdl->requested_size = size;
+	}
+	window_ptr create_window(const char *, const pixel_size size, const SDL_WindowFlags flags) const
 	{
 		if (!sdl->window_possible)
 		{
@@ -70,6 +88,7 @@ struct fake_ops
 			return nullptr;
 		}
 		sdl->window_flags = flags;
+		sdl->window_size = size;
 		return std::make_unique<fake_handle>();
 	}
 	claim_ptr claim_window(fake_handle *, fake_handle *) const
@@ -117,6 +136,9 @@ struct fake_ops
 	{
 		if (sdl->fullscreen_refused)
 			sdl->window_flags = sdl->window_flags.value() & ~SDL_WINDOW_FULLSCREEN;
+		if (sdl->requested_size)
+			sdl->window_size = sdl->requested_size.value();
+		sdl->requested_size.reset();
 	}
 	bool fullscreen(fake_handle *) const
 	{
@@ -135,8 +157,8 @@ display_request gl_request()
 
 }
 
-/* Test that a GL window gets OpenGL as its only graphics flag, a current
- * context, and the swap interval the request asks for.
+/* Test that a GL window gets OpenGL as its only graphics flag, every pixel of
+ * its display (section 4), a current context, and the swap interval the request asks for.
  */
 BOOST_AUTO_TEST_CASE(gl_window_has_its_context_and_swap_interval)
 {
@@ -144,7 +166,8 @@ BOOST_AUTO_TEST_CASE(gl_window_has_its_context_and_swap_interval)
 	const auto d{dcx::sdl::open_display(gl_request(), fake_ops{&sdl})};
 	BOOST_TEST(static_cast<bool>(d));
 	BOOST_TEST((d.chosen == renderer::gl));
-	BOOST_TEST((sdl.window_flags == std::optional<SDL_WindowFlags>{SDL_WINDOW_OPENGL}));
+	BOOST_TEST((sdl.window_flags ==
+	            std::optional<SDL_WindowFlags>{SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY}));
 	BOOST_TEST(sdl.context_current);
 	BOOST_TEST((sdl.swap_interval == std::optional{1}));
 	BOOST_TEST(!d.swap_interval_error.has_value());
@@ -173,8 +196,9 @@ BOOST_AUTO_TEST_CASE(refused_swap_interval_is_reported)
 	BOOST_TEST(d.swap_interval_error.value() == "unsupported");
 }
 
-/* Test that a hidden request adds SDL_WINDOW_HIDDEN and nothing else, and
- * fullscreen and borderless their own flags (sections 3 and 7).
+/* Test that a hidden request adds SDL_WINDOW_HIDDEN and gives up the pixel
+ * density, so that a harness run renders the size it configures, and that
+ * fullscreen and borderless add their own flags (sections 3, 4 and 7).
  */
 BOOST_AUTO_TEST_CASE(request_flags_become_window_flags)
 {
@@ -189,9 +213,71 @@ BOOST_AUTO_TEST_CASE(request_flags_become_window_flags)
 	r.borderless = true;
 	const auto full{dcx::sdl::open_display(r, fake_ops{&sdl})};
 	BOOST_TEST((sdl.window_flags ==
-	            std::optional<SDL_WindowFlags>{SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN |
-	                                           SDL_WINDOW_BORDERLESS}));
+	            std::optional<SDL_WindowFlags>{SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+	                                           SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS}));
 	BOOST_TEST(full.state.requested_fullscreen());
+}
+
+/* Test that the window opens at the configured size times the display's content
+ * scale, so that it is not tiny at 200% on Windows and X11 (section 4).
+ */
+BOOST_AUTO_TEST_CASE(window_opens_at_the_configured_size_times_the_content_scale)
+{
+	const auto opened_at{[](const float scale) {
+		fake_sdl sdl;
+		sdl.content_scale = scale;
+		const auto d{dcx::sdl::open_display(gl_request(), fake_ops{&sdl})};
+		return sdl.window_size;
+	}};
+	BOOST_TEST((opened_at(1.f) == pixel_size{640, 480}));
+	BOOST_TEST((opened_at(2.f) == pixel_size{1280, 960}));
+	BOOST_TEST((opened_at(1.5f) == pixel_size{960, 720}));
+	/* SDL could not tell the scale. */
+	BOOST_TEST((opened_at(0.f) == pixel_size{640, 480}));
+}
+
+/* Test that a hidden window has the configured size on every display: its
+ * frames stay comparable between machines.
+ */
+BOOST_AUTO_TEST_CASE(hidden_window_ignores_the_content_scale)
+{
+	fake_sdl sdl;
+	sdl.content_scale = 2.f;
+	auto r{gl_request()};
+	r.hidden = true;
+	auto d{dcx::sdl::open_display(r, fake_ops{&sdl})};
+	BOOST_TEST((sdl.window_size == pixel_size{640, 480}));
+	dcx::sdl::set_windowed_size(d, {800, 600}, fake_ops{&sdl});
+	BOOST_TEST((sdl.window_size == pixel_size{800, 600}));
+}
+
+/* Test that a new resolution resizes the window as opening it does, and has
+ * done so on return, since the canvas then takes the window's size.
+ */
+BOOST_AUTO_TEST_CASE(a_new_resolution_resizes_the_window)
+{
+	fake_sdl sdl;
+	sdl.content_scale = 2.f;
+	auto d{dcx::sdl::open_display(gl_request(), fake_ops{&sdl})};
+	dcx::sdl::set_windowed_size(d, {800, 600}, fake_ops{&sdl});
+	BOOST_TEST((sdl.window_size == pixel_size{1600, 1200}));
+}
+
+/* Test that a new resolution leaves a fullscreen window alone: it covers the
+ * display, and gets the new size when it leaves fullscreen.
+ */
+BOOST_AUTO_TEST_CASE(a_new_resolution_leaves_a_fullscreen_window_alone)
+{
+	fake_sdl sdl;
+	auto r{gl_request()};
+	r.fullscreen = true;
+	auto d{dcx::sdl::open_display(r, fake_ops{&sdl})};
+	sdl.window_size = {1920, 1080};
+	dcx::sdl::set_windowed_size(d, {800, 600}, fake_ops{&sdl});
+	BOOST_TEST((sdl.window_size == pixel_size{1920, 1080}));
+	(void)d.state.handle(dcx::sdl::window_event::leave_fullscreen, {}, {});
+	dcx::sdl::set_windowed_size(d, {800, 600}, fake_ops{&sdl});
+	BOOST_TEST((sdl.window_size == pixel_size{800, 600}));
 }
 
 /* Test that the window's fullscreen state starts as SDL has it after the
@@ -218,7 +304,7 @@ BOOST_AUTO_TEST_CASE(sdl_gpu_claims_a_window_without_graphics_flag)
 	const auto d{dcx::sdl::open_display(r, fake_ops{&sdl})};
 	BOOST_TEST(static_cast<bool>(d));
 	BOOST_TEST((d.chosen == renderer::sdl_gpu));
-	BOOST_TEST((sdl.window_flags == std::optional<SDL_WindowFlags>{0}));
+	BOOST_TEST((sdl.window_flags == std::optional<SDL_WindowFlags>{SDL_WINDOW_HIGH_PIXEL_DENSITY}));
 	BOOST_TEST(sdl.window_claimed);
 	BOOST_TEST(!sdl.context_current);
 	BOOST_TEST(!d.fallback_reason.has_value());
@@ -236,7 +322,8 @@ BOOST_AUTO_TEST_CASE(no_gpu_device_falls_back_to_gl_with_reason)
 	const auto d{dcx::sdl::open_display(r, fake_ops{&sdl})};
 	BOOST_TEST(static_cast<bool>(d));
 	BOOST_TEST((d.chosen == renderer::gl));
-	BOOST_TEST((sdl.window_flags == std::optional<SDL_WindowFlags>{SDL_WINDOW_OPENGL}));
+	BOOST_TEST((sdl.window_flags ==
+	            std::optional<SDL_WindowFlags>{SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY}));
 	BOOST_TEST((sdl.swap_interval == std::optional{1}));
 	BOOST_REQUIRE(d.fallback_reason.has_value());
 	BOOST_TEST(d.fallback_reason.value().find("no supported GPU driver") != std::string::npos);
@@ -268,8 +355,6 @@ BOOST_AUTO_TEST_CASE(sdl_window_events_translate)
 }
 
 namespace {
-
-using dcx::sdl::pixel_size;
 
 constexpr SDL_WindowID main_window{7};
 constexpr pixel_size canvas{640, 480};
