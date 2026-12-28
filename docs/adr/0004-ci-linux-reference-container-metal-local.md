@@ -3,6 +3,7 @@
 Date: 2026-10-20. Status: accepted.
 Amended by ADR 6: the merge gate (`ci.sh --gate`) decides a merge; the full run (`ci.sh --clean`) runs nightly.
 Amended 2026-10-27 (owner decision on #49): one manual D3D12 workflow, below.
+Amended 2026-12-28 (owner decision on #98): the container checks may run on GitHub, below.
 
 ## Context
 
@@ -14,11 +15,36 @@ says nothing about a GPU; actions/runner-images#7085, #9918 and #14836 disagree 
 
 ## Decision
 
-- **Local CI is the only CI.** `tools/dev/ci.sh` runs two legs at once: `check.sh` natively on the
+- **`ci.sh` is the CI.** `tools/dev/ci.sh` runs two legs at once: `check.sh` natively on the
   Mac, and `check.sh` in the Linux reference container, offline. `ci.sh --clean` runs the
   container leg on a fresh `git clone` of the commit under test with no build caches; uncommitted
   changes are excluded. Its verdict is the one that counts. Nothing is pushed to a registry.
-- **No GitHub CI.** A GitHub mirror only on the owner's explicit go.
+- **GitHub runs only what is started by hand and costs nothing** (amended 2026-12-28): the two
+  workflows below. `check.sh`'s workflows step allows exactly their two files, each with
+  `workflow_dispatch` as its only trigger and every job on a standard runner it names
+  (`ubuntu-24.04`, `windows-2025`; larger runners are billed even in public repositories). Actions
+  stay on; the workflows inherited from upstream stay disabled, one by one. `workflow_dispatch`
+  needs the file on the default branch, so `sdl-gpu-port` is the fork's default branch and
+  `master` stays a pure upstream mirror.
+- **The Linux checks on GitHub** (#98): `.github/workflows/linux-check.yml` runs the container leg
+  on a given commit, so the developer's Mac need not run it under emulation. The orchestrator
+  starts it without asking (`orchestrating.md`, Merge).
+  - **Why**: the runner is x86-64, so the image runs natively; on the Mac it is emulated and its
+    slowest steps took 891 s (shell tests) and 779 s (tidy) on a loaded machine.
+  - **Parts**: one job per part of `check.sh --parts`, at once. The parts together are the full
+    checks by construction (`rest` is every step no other part names), and a step that reads what
+    another writes shares its part.
+  - **The image** is built once per set of its inputs and handed to the jobs through the
+    repository's Actions cache (10 GB). Artifacts hold 500 MB, less than the export; building it
+    in every job would cost its build four times a run. It is never pushed to a registry.
+  - **Budget**: each part is held to the full checks' 1200 s (ADR 6). That figure was set for the
+    Mac; judge it again on the measured runs.
+  - **What the gate takes** (`github_check.py`): the newest run, with `sdl-gpu-port`'s workflow
+    file, whose title names the gate's HEAD, concluded success with a success for every part.
+    Anything else, an unreadable answer from GitHub among them, and `ci.sh --gate` runs its own
+    container leg. The native leg, R1 and everything with licensed data run on the Mac.
+  - **Limits**: no licensed data reaches GitHub. A run vouches for one commit: a rebase or
+    re-sign makes another.
 - **One manual D3D12 workflow** (amended 2026-10-27, #49): `.github/workflows/d3d12-check.yml`.
   D3D12 needs a real Windows runtime with the D3D12 debug layer; Wine has neither (vkd3d-proton
   translates D3D12 to Vulkan). The workflow cross-builds `rtrace-gpu.exe` with MinGW-w64 on
@@ -51,11 +77,7 @@ says nothing about a GPU; actions/runner-images#7085, #9918 and #14836 disagree 
     and every trace renders all its frames. No hash compare, no validation requirement.
   - **Trigger**: `workflow_dispatch` only, started by hand when the D3D12 path changes (SDL3's
     D3D12 backend, the DXIL shaders, `sdlgpu_device`); never on push, pull request or schedule.
-    `check.sh`'s workflows step allows exactly this file and fails when it gains any other
-    trigger. `workflow_dispatch` needs the file on the default branch, so `sdl-gpu-port` is the
-    fork's default branch and `master` stays a pure upstream mirror. Actions stay off between
-    runs: for each run, enable Actions, disable every inherited upstream workflow, dispatch once,
-    disable Actions again.
+    Each run needs the owner.
   - **Limits**: synthetic traces only, so licensed game data never reaches GitHub. WARP is
     Microsoft's software rasterizer: a pass says nothing of NVIDIA, AMD or Intel drivers,
     swapchains or present. It holds no merge (ADR 6); its run is evidence on the ticket that
@@ -64,10 +86,8 @@ says nothing about a GPU; actions/runner-images#7085, #9918 and #14836 disagree 
   are ADR 5's pre-commit and pre-push tiers (gitleaks at the pinned version, failing without it;
   pre-push catches a commit made with `--no-verify`), the full-history scan in every `ci.sh` run,
   and GitHub push protection, a repository setting (on), not an Action.
-  `check.sh`'s workflows step fails on any workflow upstream does not have, the manual D3D12
-  workflow excepted. The workflows
-  inherited from upstream stay in the tree, so rebases do not conflict, and are disabled on the
-  fork one by one in GitHub's settings.
+  `check.sh`'s workflows step fails on any workflow upstream does not have, the two above
+  excepted. The inherited ones stay in the tree, so rebases do not conflict.
 - **The Linux reference container** (`tools/dev/container/Dockerfile`, built by `container.sh`):
   Ubuntu pinned by digest, apt pinned by an archive snapshot, GCC 14 and Clang 19 from that
   snapshot, the dependencies built offline from the sha256-verified cache, Mesa lavapipe/llvmpipe

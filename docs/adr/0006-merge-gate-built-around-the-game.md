@@ -47,6 +47,10 @@ Before the two changes the same chain took 332 s.
 | the inputs of the registered GPU programs (`gpu` class in `path_classes`, `tools/dev/ci.sh`): the SDL_GPU device's sources and tests (`common/render/sdlgpu*`, `common/render/unittest/sdlgpu*`), `common/sdl/sdl_wrap_gpu.h`, `tools/dev/gpu-programs`, `tools/dev/gpu-validate.sh` | `gpu_tests`: the programs `tools/dev/gpu-programs` lists, under `gpu-validate.sh` on Metal (`check.sh --gpu`) |
 | any other path | the full run |
 
+Where the gate would run the container leg, a passed GitHub run of HEAD stands in for it (ADR 4,
+"The Linux checks on GitHub"); there each part of the split full checks has the full checks'
+1200 s budget.
+
 `SConstruct`, `shaders/**`, `deps.sh` and `toolchain.pins` also run the `gpu` leg; `path_classes`
 in `tools/dev/ci.sh` holds the current list.
 

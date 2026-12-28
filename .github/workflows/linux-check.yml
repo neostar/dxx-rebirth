@@ -1,0 +1,142 @@
+# The Linux container checks on GitHub (#98, ADR 4): the container leg of
+# tools/dev/ci.sh on a commit of your choice, on free standard runners, so
+# the developer's Mac need not run it under emulation.  The image is built
+# once per set of its inputs, on the runner, and handed to the jobs through
+# this repository's Actions cache; it is never pushed to a registry.  Each
+# job runs one part of `tools/dev/check.sh --parts`, offline on a clean
+# clone of the commit; together they are the full checks.
+# tools/dev/ci.sh --gate takes a passed run of its HEAD in place of its
+# own container leg (tools/dev/github-check.sh), reading the commit from
+# the run's title and the job names below.
+# Started by hand only: workflow_dispatch is its one trigger, and
+# tools/dev/check.sh fails on any other, and on a runner that is not free.
+# No game data reaches GitHub.
+name: Linux checks (manual)
+run-name: Linux checks ${{ inputs.commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full 40-digit hash of the commit to check
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Require a full commit hash
+        shell: bash
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: '[[ $COMMIT =~ ^[0-9a-f]{40}$ ]] || { echo "not a full commit hash"; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - name: Machine and image tag
+        id: image
+        shell: bash
+        run: |
+          { df -h /; free -h; nproc; } 2>&1 | tee job.log
+          tag=$(tools/dev/container.sh tag)
+          echo "key=${tag/:/-}" >> "$GITHUB_OUTPUT"
+      - name: Look for the image in the cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: third_party/images
+          key: ${{ steps.image.outputs.key }}
+          lookup-only: true
+      # Ends before the job's timeout, so the log still uploads.
+      - name: Build and export the image
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        timeout-minutes: 45
+        run: |
+          start=$SECONDS
+          {
+            tools/dev/container.sh build
+            tools/dev/container.sh save
+            echo "image: built and exported in $((SECONDS - start)) s"
+            du -sh third_party/images
+            df -h /
+          } 2>&1 | tee -a job.log
+      - name: Cache the image
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: third_party/images
+          key: ${{ steps.image.outputs.key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: linux-check-image
+          path: job.log
+          if-no-files-found: warn
+          retention-days: 5
+
+  check:
+    name: part ${{ matrix.part }}
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [shell_tests, tidy, sanitizer_tests, rest]
+    steps:
+      # The whole history: the checks compare against it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      # container.sh reads upstream/master from the checkout's git directory.
+      - name: Fetch upstream/master
+        shell: bash
+        run: |
+          df -h / 2>&1 | tee job.log
+          git fetch --no-tags https://github.com/dxx-rebirth/dxx-rebirth.git \
+            '+refs/heads/master:refs/remotes/upstream/master' 2>&1 | tee -a job.log
+      - name: Name the image
+        id: image
+        shell: bash
+        run: |
+          tag=$(tools/dev/container.sh tag)
+          echo "key=${tag/:/-}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: third_party/images
+          key: ${{ steps.image.outputs.key }}
+          fail-on-cache-miss: true
+      # The export goes once loaded: the runner's disk is small, and the
+      # doctor in part `rest` wants 15 GiB free.
+      - name: Load the image
+        shell: bash
+        run: |
+          {
+            tools/dev/container.sh load
+            rm -rf third_party/images
+            df -h /
+          } 2>&1 | tee -a job.log
+      # Ends before the job's timeout, so the log still uploads.
+      - name: Check
+        shell: bash
+        timeout-minutes: 45
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          tools/dev/container.sh run --clean tools/dev/check.sh --part "$PART" 2>&1 | tee -a job.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: linux-check-${{ matrix.part }}
+          path: job.log
+          if-no-files-found: warn
+          retention-days: 5

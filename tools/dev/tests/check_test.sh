@@ -1175,6 +1175,24 @@ env: 2}
 	assert_eq "$rc" 1 "$out"
 }
 
+# Test that the workflows the fork has pass the check as they are, and that
+# the Linux one runs one job per part of check.sh.
+test_fast_allows_the_fork_workflows()
+{
+	local r up fork out w
+	read -r r up fork < <(make_forked_dev_repo)
+	[[ -n $fork ]] || die "make_forked_dev_repo failed"
+	mkdir -p "$r/.github/workflows"
+	for w in d3d12-check.yml linux-check.yml; do
+		cp "$REPO_ROOT/.github/workflows/$w" "$r/.github/workflows/$w" ||
+			die "no .github/workflows/$w"
+	done
+	out=$("$r/tools/dev/check.sh" --fast 2>&1)
+	assert_eq "$?" 0 "$out"
+	assert_eq "$(sed -nE 's/^ *part: \[(.*)\]$/\1/p' "$r/.github/workflows/linux-check.yml")" \
+		"$("$r/tools/dev/check.sh" --parts | paste -s -d, - | sed 's/,/, /g')"
+}
+
 # Test that the workflow check is a visible SKIP without upstream/master.
 test_fast_skips_workflow_check_without_upstream()
 {
