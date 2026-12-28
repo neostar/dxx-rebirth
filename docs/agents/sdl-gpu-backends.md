@@ -170,7 +170,7 @@ texture is bound and load_op is not LOAD" (S0 `:2036`; depth: "any load ops are 
    format, sample count), plus the depth-reset pipeline; SDL builds its own blit pipelines for
    `SDL_BlitGPUTexture`. The spike saw only 14 GL state combinations, about 6 pipelines (spike
    FINDINGS). `alpha_ref`, `wrap` and `line_width` are uniform, sampler and CPU state. Build the
-   set at device creation (#24 asks this) for the device's sample count and depth format (`device::set_samples` builds it again for another count, #50);
+   set at device creation (#24 asks this) for the device's sample count and depth format (`device::resize` builds it again for another count, #50);
    no disk pipeline cache. Topology is not in the key: points are triangles too.
 4. Keep `discard` out of opaque draws (#29, built: `tex_opaque.frag.hlsl`; a draw takes the discarding pipeline when its reference is above 0 and its texture has `has_transparency` or a vertex alpha is below the reference; every depth-tested draw also keeps the discarding pipeline until the depth model is decided, ADR 2): on Apple GPUs discard makes
    "feedback fragments", which with blending "reduce hidden surface removal efficiency" (V-A2).
@@ -281,8 +281,8 @@ size, in a second command buffer, so that the wait for the display holds up no d
   its pass already has, and Metal's validation reports "redundant setViewport.", which
   `gpu-validate.sh` fails on.
 - In the game, `open_display` makes the device and the claim, and a new canvas size goes through
-  `fit_canvas` (`sdlgpu_canvas.h`), which asks for the player's sample count again after a size
-  that had to do with fewer. A front end lets go of a device that ends before it
+  `fit_canvas` (`sdlgpu_canvas.h`) with the player's sample count each time, so the menu's 4x works
+  both ways and a size that had to do with fewer does not cost the next one its samples. A front end lets go of a device that ends before it
   (`device_watcher`, `device.h`): `UserError`, the end of a run whose device
   failed, exits without `gr_close`, and static objects of different files end in no fixed order.
   (`Error` aborts in a normal run and destroys nothing.)

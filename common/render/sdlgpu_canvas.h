@@ -33,8 +33,7 @@ inline std::optional<std::string> fit_canvas(device &d, const extent size,
 {
 	try
 	{
-		if (d.resize(size) < configured_samples)
-			d.set_samples(configured_samples);
+		d.resize(size, configured_samples);
 		return std::nullopt;
 	}
 	catch (const std::runtime_error &e)

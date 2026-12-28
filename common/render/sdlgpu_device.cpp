@@ -1000,6 +1000,10 @@ struct device::state
 	 * pipelines; 0 before create made any.
 	 */
 	std::uint32_t samples{0};
+	/* The count asked for with the targets, which may be higher; none before
+	 * create made any.
+	 */
+	std::optional<std::uint32_t> wanted_samples;
 	target_set targets;
 	texture_handle white;
 	/* The closed sampler set, indexed by sampler_key. */
@@ -1259,6 +1263,8 @@ struct device::state
 	{
 		if (size.width == 0 || size.height == 0)
 			throw std::runtime_error("sdlgpu: the target has no pixels");
+		if (size == cfg.target && wanted == wanted_samples)
+			return;
 		for (auto n{choose_samples(wanted, caps.common)}; n != samples || size != cfg.target;
 		     n = choose_samples(n - 1, caps.common))
 		{
@@ -1273,8 +1279,9 @@ struct device::state
 				pipelines = std::move(m.pipelines);
 				pipeline_time = m.pipeline_time;
 			}
-			return;
+			break;
 		}
+		wanted_samples = wanted;
 	}
 
 	/* Encodes and submits what is recorded. */
@@ -1463,24 +1470,10 @@ void device::read_pixels(const read_source source, const read_rect &rect, const 
 	take_download(d, download, c, rect.size, format, pixels);
 }
 
-std::uint32_t device::resize(const render::extent size)
+std::uint32_t device::resize(const render::extent size, const std::uint32_t wanted)
 {
 	auto &s{*state_};
-	s.reach(size, s.samples);
-	return s.samples;
-}
-
-std::uint32_t device::set_samples(const std::uint32_t wanted)
-{
-	auto &s{*state_};
-	try
-	{
-		s.reach(s.cfg.target, wanted);
-	}
-	catch (const std::runtime_error &e)
-	{
-		log_fallback("keeping " + std::to_string(s.samples) + " samples: " + e.what());
-	}
+	s.reach(size, wanted);
 	return s.samples;
 }
 

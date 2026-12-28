@@ -70,7 +70,7 @@ struct config
 	 * it false, depth clamp.
 	 */
 	bool depth_clip{false};
-	/* The samples wanted per pixel; the device takes what set_samples would
+	/* The samples wanted per pixel; the device takes what resize would
 	 * and says which it took (device::samples).
 	 */
 	std::uint32_t samples{1};
@@ -257,25 +257,18 @@ class device final : public render::device
 	void read_pixels(read_source source, const read_rect &rect, pixel_format format,
 	                 std::span<std::uint8_t> pixels) override;
 
-	/* Makes the targets size: what was recorded is submitted, the slots keep
-	 * their textures, the drawing starts at the clear colour and presented
-	 * reads zero until the next present.  The size the device has changes
-	 * nothing.  Where the targets cannot be made with the samples per pixel
-	 * the device has, it takes the next lower count they can be made with.
-	 * Returns the count the device now has, which set_samples can raise
+	/* Makes the targets size for wanted samples per pixel: for
+	 * choose_samples' answer or, where they cannot be made with that, for the
+	 * next lower count.  What was recorded is submitted, the slots keep their
+	 * textures, the drawing starts at the clear colour and presented reads
+	 * zero until the next present; another count builds its pipeline set.
+	 * Returns the count the device now has.  The size and count the device
+	 * has change nothing, nor does the call made last, which tries no count
 	 * again.  Throws std::runtime_error when size has no pixels or its
-	 * targets cannot be made with 1 sample either, leaving the device as it
-	 * was; or when a submit fails, which loses what was recorded.
+	 * targets cannot be made with any count, leaving the device as it was;
+	 * or when a submit fails, which loses what was recorded.
 	 */
-	std::uint32_t resize(render::extent size);
-	/* Makes the targets and the pipeline set for wanted samples per pixel,
-	 * as resize does: for choose_samples' answer or, where that cannot be
-	 * made, for the next lower count the device supports.  Returns the count
-	 * the device now has; the one it had when none could be made, with the
-	 * targets and pipelines it had, but without what was recorded where a
-	 * submit failed.  The count the device has changes nothing.
-	 */
-	std::uint32_t set_samples(std::uint32_t wanted);
+	std::uint32_t resize(render::extent size, std::uint32_t wanted);
 
 	/* Claims w, which present then shows each picture in, until the claim
 	 * ends.  The claim is empty when SDL refuses the window, its pipeline

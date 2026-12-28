@@ -1879,7 +1879,7 @@ BOOST_AUTO_TEST_CASE(resized_device_keeps_its_textures)
 	d->texture(movie_slot, &grey.image);
 	d->draw(quad{{{1, 0, 0, 1}}}.call);
 	const auto counts{d->ledger()->counts()};
-	d->resize(target);
+	d->resize(target, 1);
 	BOOST_TEST((d->ledger()->counts() == counts));
 	BOOST_TEST(pixels_other_than(presented(*d), {{0, 0, 0}}) == 0u);
 	d->draw(textured_quad{movie_slot, 0.5f}.call);
@@ -1903,7 +1903,7 @@ BOOST_AUTO_TEST_CASE(resize_to_the_same_size_changes_nothing)
 	const auto d{sdlgpu::device::create(test_config(target))};
 	d->draw(quad{{{1, 0, 0, 1}}}.call);
 	d->present();
-	d->resize(target);
+	d->resize(target, 1);
 	BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
 	BOOST_TEST(pixels_other_than(drawing(*d), red) == 0u);
 }
@@ -1921,8 +1921,8 @@ BOOST_AUTO_TEST_CASE(failed_resize_keeps_the_old_targets)
 	d->present();
 	d->draw(quad{{{0, 1, 0, 1}}, 0.5f}.call);
 	const auto counts{d->ledger()->counts()};
-	BOOST_CHECK_THROW(d->resize({.width = 96, .height = 72}), std::runtime_error);
-	BOOST_CHECK_THROW(d->resize({.width = 0, .height = 48}), std::runtime_error);
+	BOOST_CHECK_THROW(d->resize({.width = 96, .height = 72}, 1), std::runtime_error);
+	BOOST_CHECK_THROW(d->resize({.width = 0, .height = 48}, 1), std::runtime_error);
 	BOOST_TEST((d->ledger()->counts() == counts));
 	BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
 	const auto rgb{drawing(*d)};
@@ -1954,18 +1954,18 @@ BOOST_AUTO_TEST_CASE(resize_falls_back_to_fewer_samples)
 		d->draw(textured_quad{{1}}.call);
 		const auto built{d->ledger()->created_count(kind::pipeline)};
 		constexpr render::extent larger{.width = 96, .height = 72};
-		BOOST_TEST(d->resize(larger) == 4u);
+		BOOST_TEST(d->resize(larger, 4) == 4u);
 		BOOST_TEST(d->ledger()->created_count(kind::pipeline) == built);
 		quad whole{{{1, 0, 0, 1}}};
 		whole.call.viewport.size = larger;
 		d->draw(whole.call);
 		d->present();
 		refused = {4, 2, 1};
-		BOOST_CHECK_THROW(d->resize(target), std::runtime_error);
+		BOOST_CHECK_THROW(d->resize(target, 4), std::runtime_error);
 		BOOST_TEST(d->samples() == 4u);
 		BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
 		refused = reached == 2 ? std::vector<std::uint32_t>{4} : std::vector<std::uint32_t>{4, 2};
-		BOOST_TEST(d->resize(target) == reached);
+		BOOST_TEST(d->resize(target, 4) == reached);
 		BOOST_TEST(d->samples() == reached);
 		d->draw(textured_quad{{1}}.call);
 		d->present();
@@ -1973,12 +1973,12 @@ BOOST_AUTO_TEST_CASE(resize_falls_back_to_fewer_samples)
 	}
 }
 
-/* Test that set_samples takes a device from 1 sample to 4 and back: each
+/* Test that resize takes a device from 1 sample to 4 and back: each
  * time an edge resolves as the count asks, a slot's texture stays, the
  * pipeline set is built once, presented reads zero until the next present
  * and no object is left over.
  */
-BOOST_AUTO_TEST_CASE(set_samples_changes_the_count)
+BOOST_AUTO_TEST_CASE(another_sample_count_keeps_the_textures)
 {
 	const auto d{sdlgpu::device::create(multisampled_config(1))};
 	const auto pixels{checker()};
@@ -1990,7 +1990,7 @@ BOOST_AUTO_TEST_CASE(set_samples_changes_the_count)
 	{
 		d->draw(quad{{{1, 0, 0, 1}}}.call);
 		const auto built{d->ledger()->created_count(kind::pipeline)};
-		BOOST_TEST(d->set_samples(n) == n);
+		BOOST_TEST(d->resize(target, n) == n);
 		BOOST_TEST(d->samples() == n);
 		BOOST_TEST(d->ledger()->created_count(kind::pipeline) - built == 40u);
 		BOOST_TEST(d->ledger()->counts().textures == one_sample.textures + (n > 1 ? 1 : 0));
@@ -2004,27 +2004,27 @@ BOOST_AUTO_TEST_CASE(set_samples_changes_the_count)
 	}
 }
 
-/* Test that set_samples with the count the device has keeps the image and
+/* Test that resize to the size and count the device has keeps the image and
  * builds nothing.
  */
-BOOST_AUTO_TEST_CASE(set_samples_to_the_same_count_changes_nothing)
+BOOST_AUTO_TEST_CASE(the_same_sample_count_changes_nothing)
 {
 	const auto d{sdlgpu::device::create(multisampled_config(4))};
 	d->draw(quad{{{1, 0, 0, 1}}}.call);
 	d->present();
 	using kind = sdlgpu::resource_ledger::kind;
 	const auto built{d->ledger()->created_count(kind::pipeline)};
-	BOOST_TEST(d->set_samples(4) == 4u);
+	BOOST_TEST(d->resize(target, 4) == 4u);
 	BOOST_TEST(d->ledger()->created_count(kind::pipeline) == built);
 	BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
 }
 
-/* Test that where targets of the count wanted cannot be made, set_samples
+/* Test that where targets of the count wanted cannot be made, resize
  * tries 2, then 1, and reports the count it reached; where none can be, or
  * the next one is the count the device has, the device keeps its targets
  * and its image.
  */
-BOOST_AUTO_TEST_CASE(set_samples_falls_back_to_2_then_1)
+BOOST_AUTO_TEST_CASE(another_sample_count_falls_back_to_2_then_1)
 {
 	std::vector<std::uint32_t> refused;
 	auto c{test_config(target)};
@@ -2034,20 +2034,21 @@ BOOST_AUTO_TEST_CASE(set_samples_falls_back_to_2_then_1)
 	const auto d{sdlgpu::device::create(c)};
 	BOOST_REQUIRE(d->probed().common.supports_samples(2));
 	refused = {4};
-	BOOST_TEST(d->set_samples(4) == 2u);
+	BOOST_TEST(d->resize(target, 4) == 2u);
 	BOOST_TEST(d->samples() == 2u);
 	d->draw(quad{{{1, 0, 0, 1}}}.call);
 	d->present();
-	BOOST_TEST(d->set_samples(4) == 2u);
+	BOOST_TEST(d->resize(target, 4) == 2u);
 	BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
 	refused = {4, 2, 1};
-	BOOST_TEST(d->set_samples(1) == 2u);
+	BOOST_CHECK_THROW(d->resize(target, 1), std::runtime_error);
+	BOOST_TEST(d->samples() == 2u);
 	BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
 	BOOST_TEST(pixels_other_than(drawing(*d), red) == 0u);
 	refused = {4};
-	BOOST_TEST(d->set_samples(1) == 1u);
+	BOOST_TEST(d->resize(target, 1) == 1u);
 	refused = {4, 2};
-	BOOST_TEST(d->set_samples(4) == 1u);
+	BOOST_TEST(d->resize(target, 4) == 1u);
 }
 
 /* Test that a count whose targets fail halfway gives back what it made
@@ -2067,8 +2068,9 @@ BOOST_AUTO_TEST_CASE(a_failed_count_frees_its_targets_before_the_next)
 	/* The first round also grows SDL's lists, which stay. */
 	for (unsigned round{0}; round != 2; ++round)
 	{
+		d->resize(target, 1);
 		at_attempt.clear();
-		BOOST_TEST(d->set_samples(4) == 1u);
+		BOOST_TEST(d->resize(target, 4) == 1u);
 	}
 	BOOST_REQUIRE(at_attempt.size() == 2u);
 	BOOST_TEST(at_attempt.at(1) == at_attempt.at(0));
@@ -2085,11 +2087,12 @@ BOOST_AUTO_TEST_CASE(a_failed_submit_costs_no_samples)
 	const auto d{sdlgpu::device::create(c)};
 	d->draw(quad{{{1, 0, 0, 1}}}.call);
 	fail_next = true;
-	BOOST_CHECK_THROW(d->resize({.width = 96, .height = 72}), std::runtime_error);
+	BOOST_CHECK_THROW(d->resize({.width = 96, .height = 72}, 4), std::runtime_error);
 	BOOST_TEST(d->samples() == 4u);
 	fail_next = true;
-	BOOST_TEST(d->set_samples(2) == 4u);
-	BOOST_TEST(d->set_samples(2) == 2u);
+	BOOST_CHECK_THROW(d->resize(target, 2), std::runtime_error);
+	BOOST_TEST(d->samples() == 4u);
+	BOOST_TEST(d->resize(target, 2) == 2u);
 }
 
 /* Test that a resize to no pixels blames no sample count in the log. */
@@ -2097,7 +2100,7 @@ BOOST_AUTO_TEST_CASE(a_resize_to_no_pixels_logs_no_sample_count)
 {
 	const auto d{sdlgpu::device::create(multisampled_config(4))};
 	const logged_lines log;
-	BOOST_CHECK_THROW(d->resize({.width = 0, .height = 48}), std::runtime_error);
+	BOOST_CHECK_THROW(d->resize({.width = 0, .height = 48}, 4), std::runtime_error);
 	BOOST_TEST(logged_lines::with("samples") == 0u);
 }
 
@@ -2116,6 +2119,34 @@ BOOST_AUTO_TEST_CASE(a_canvas_gets_its_samples_back)
 	BOOST_TEST(d->samples() == 1u);
 	BOOST_TEST(!sdlgpu::fit_canvas(*d, target, 4).has_value());
 	BOOST_TEST(d->samples() == 4u);
+}
+
+/* Test that a canvas that cannot have the samples asked for costs one try at
+ * them, however often the game sets the same one (each close of a menu does),
+ * and that another count asked for is tried.
+ */
+BOOST_AUTO_TEST_CASE(a_count_the_size_cannot_have_is_tried_once)
+{
+	constexpr render::extent large{.width = 128, .height = 96};
+	unsigned tried{0};
+	auto c{multisampled_config(4)};
+	c.refuse_targets = [&tried, &large](const render::extent size, const std::uint32_t n) {
+		tried += n == 4;
+		return size == large && n == 4;
+	};
+	const auto d{sdlgpu::device::create(c)};
+	tried = 0;
+	for (unsigned mode_set{0}; mode_set != 3; ++mode_set)
+	{
+		BOOST_TEST(!sdlgpu::fit_canvas(*d, large, 4).has_value());
+		BOOST_TEST(d->samples() == 2u);
+	}
+	BOOST_TEST(tried == 1u);
+	BOOST_TEST(!sdlgpu::fit_canvas(*d, large, 1).has_value());
+	BOOST_TEST(d->samples() == 1u);
+	BOOST_TEST(!sdlgpu::fit_canvas(*d, large, 4).has_value());
+	BOOST_TEST(d->samples() == 2u);
+	BOOST_TEST(tried == 2u);
 }
 
 /* Test that a refused canvas says why and leaves the device drawing at the
@@ -2184,8 +2215,8 @@ BOOST_AUTO_TEST_CASE(viewport_fixes_are_counted_for_the_devices_life)
 	q.call.viewport = {.x = 32, .y = 0, .size = target};
 	d->draw(q.call);
 	d->present();
-	d->resize({.width = 80, .height = 48});
-	BOOST_TEST(d->set_samples(4) == 4u);
+	d->resize({.width = 80, .height = 48}, 1);
+	BOOST_TEST(d->resize({.width = 80, .height = 48}, 4) == 4u);
 	d->draw(q.call);
 	q.call.viewport = {.x = 80, .y = 0, .size = target};
 	d->draw(q.call);
@@ -2254,9 +2285,9 @@ BOOST_AUTO_TEST_CASE(presents_while_the_window_is_resized)
 	BOOST_REQUIRE(SDL_SetWindowSize(w.get(), 400, 300));
 	SDL_PumpEvents();
 	d->present();
-	d->resize({.width = 400, .height = 300});
+	d->resize({.width = 400, .height = 300}, 1);
 	d->present();
-	BOOST_TEST(d->set_samples(4) == 4u);
+	BOOST_TEST(d->resize({.width = 400, .height = 300}, 4) == 4u);
 	d->present();
 	BOOST_TEST(d->window_frames().drawn == 4u);
 }
