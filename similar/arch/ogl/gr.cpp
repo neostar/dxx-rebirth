@@ -1371,7 +1371,7 @@ sdl::pixel_point gr_canvas_point(const sdl::window_point p)
 	/* GL draws at the window's pixels; SDL_GPU stretches a canvas that did
 	 * not get the window's size.
 	 */
-	return window_to_canvas(p, {.density = SDL_GetWindowPixelDensity(window), .window = pixels, .canvas = gr_gpu_device() ? dsx::canvas_follower::canvas_size() : pixels});
+	return window_to_canvas(p, {.density = SDL_GetWindowPixelDensity(window), .window = pixels, .canvas = gr_gpu_device() ? ::dsx::canvas_follower::canvas_size() : pixels});
 }
 
 visibility gr_window_visibility()
