@@ -211,9 +211,9 @@ if [[ $1 == rtrace ]]; then got=${FAKE_SAMPLES_GL-$RTRACE_SAMPLES}; else got=${F
 name=${2##*/}
 name=${name%.rtr}
 if [[ $name == lines && $RTRACE_SAMPLES == 4 ]]; then
-	hashes=(492f2ff8a88c8e3c c6d9b9cad3494204 84c430506d4aac23 6697c652741c6b4b d3dbc3454a75a479)
+	hashes=(492f2ff8a88c8e3c c6d9b9cad3494204 29169f91775d6743 6697c652741c6b4b d3dbc3454a75a479)
 elif [[ $name == lines ]]; then
-	hashes=(4e36b3e92a12eba7 cbd81716ca1297ee 5fe873a789f08db2 9319749343795423 17e3529f75cc025f)
+	hashes=(4e36b3e92a12eba7 cbd81716ca1297ee e0c8f3d7691b972f 9319749343795423 17e3529f75cc025f)
 else
 	hashes=(0123456789abcdef)
 fi

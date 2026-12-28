@@ -142,9 +142,10 @@ ties, and that sticky state is what lets the alpha test leak into 2D.
   2 not above it, else 1) from the counts colour and depth both support (`caps::sample_counts`). Every pass resolves into
   a single-sample texture and stores the samples (`pass_targets_of`); present and `read_pixels`
   use the resolved one. 1 sample has no resolve texture.
-  - A point is GL's disc of its size, not rounded to whole pixels (OpenGL 2.1, 3.3.2). Lines keep
+  - A point is GL's disc of its size, not rounded to whole pixels (OpenGL 2.1, 3.3.3), as 16
+    triangles. Lines keep
     the quad above: on the lines trace the specification's multisample rectangle (3.4.4) took
-    FLIP to 0.09, against 0.011 to 0.017 with the quad.
+    FLIP to 0.09, against 0.010 to 0.015 with the quad.
   - **R3** (Metal, `rtrace-tests.sh`'s `check_msaa`): each synthetic trace at 4 and 2 samples on
     GL and SDL_GPU, judged by R4's FLIP bounds. One exception (owner's orchestrator, #35): frame 2
     of the lines trace is held to the worst bound (0.03) alone, its points' edge samples putting it

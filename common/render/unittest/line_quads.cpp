@@ -311,7 +311,8 @@ BOOST_AUTO_TEST_CASE(multisampled_point_is_a_disc_of_its_size)
 	view.multisampled = true;
 	const std::array<render::vertex, 1> v{{at(20, 30)}};
 	const auto list{render::points_to_list(view, v)};
-	BOOST_REQUIRE(list.size() % 3 == 0u);
+	/* 16 triangles. */
+	BOOST_REQUIRE(list.size() == 48u);
 	double area{0}, farthest{0};
 	const auto x{[](const render::vertex &p) { return static_cast<double>(p.pos[0]) * 64 - 20; }};
 	const auto y{[](const render::vertex &p) { return static_cast<double>(p.pos[1]) * 64 - 30; }};
@@ -324,9 +325,11 @@ BOOST_AUTO_TEST_CASE(multisampled_point_is_a_disc_of_its_size)
 		for (const auto *p : {&a, &b, &c})
 			farthest = std::max(farthest, std::hypot(x(*p), y(*p)));
 	}
-	/* pi * 1.25 * 1.25, which a 32-gon reaches to 1 per cent. */
-	BOOST_TEST(area > 4.86);
-	BOOST_TEST(area < 4.91);
+	/* pi * 1.25 * 1.25 = 4.909, which a 16-gon reaches to 2.6 per cent:
+	 * 8 * 1.25 * 1.25 * sin(pi / 8) = 4.784.
+	 */
+	BOOST_TEST(area > 4.77);
+	BOOST_TEST(area < 4.80);
 	BOOST_TEST(farthest < 1.2501);
 }
 

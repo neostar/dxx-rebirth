@@ -402,8 +402,9 @@ class frame
 	    : target_{target}, multisampled_{multisampled}
 	{}
 	/* Records call.  Throws std::invalid_argument on a textured draw of a
-	 * slot that holds no texture.  Lines and points come as quads
-	 * (line_quads.h), drawn without culling.
+	 * slot that holds no texture.  Lines come as quads, points as squares
+	 * or, into a multisampled target, discs (line_quads.h), all drawn
+	 * without culling.
 	 */
 	void draw(const draw_call &call);
 	void clear(const clear_targets targets)

@@ -315,17 +315,17 @@ inline void append_point(std::vector<vertex> &out, const expansion_view &view, c
 	if (!(c[3] > 0))
 		return;
 	/* A multisampled point GL draws as the disc of its size (OpenGL 2.1,
-	 * 3.3.2, without point sprites), not rounded to whole pixels, at least
+	 * 3.3.3, without point sprites), not rounded to whole pixels, at least
 	 * 1: Apple's GL covers 5.3 pixels at size 2.5, a disc 4.9, a square 9.
-	 * Its edge samples differ from this disc's by some (#35).  32 triangles
-	 * about the centre, whose chords lie within half a percent of the radius
-	 * of the circle.  Lines keep their quad: Apple's GL draws it, not the
+	 * Its edge samples differ from this disc's by some (#35).  16 triangles
+	 * about the centre, whose chords lie within 2 percent of the radius of
+	 * the circle: 0.04 pixel at size 4.  Lines keep their quad: Apple's GL draws it, not the
 	 * specification's rectangle (measured: the lines trace's FLIP is eight
 	 * times higher with rectangles).
 	 */
 	if (view.multisampled)
 	{
-		constexpr unsigned segments{32};
+		constexpr unsigned segments{16};
 		const double radius{std::max(1.0, static_cast<double>(view.size)) / 2};
 		const auto rim{[&](const unsigned i) {
 			const double a{2 * std::numbers::pi * i / segments};
@@ -381,7 +381,9 @@ inline std::vector<vertex> line_loop_to_list(const expansion_view &view,
 	return list;
 }
 
-/* GL_POINTS: a square of the size's whole pixels, centred on each. */
+/* GL_POINTS: a square of the size's whole pixels, centred on each; into a
+ * multisampled target, a disc of the size itself (append_point).
+ */
 [[nodiscard]]
 inline std::vector<vertex> points_to_list(const expansion_view &view,
                                           const std::span<const vertex> v)

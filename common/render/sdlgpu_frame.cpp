@@ -139,7 +139,7 @@ void frame::draw(const draw_call &call)
 	}
 	if (fitted->clamped)
 		++fixes_.clamped;
-	/* GL culls triangles only: the quads of a line or a point are drawn
+	/* GL culls triangles only: the triangles of a line or a point are drawn
 	 * whichever way they wind.
 	 */
 	draw_state state{call.state};

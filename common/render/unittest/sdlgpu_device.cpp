@@ -1810,6 +1810,8 @@ BOOST_AUTO_TEST_CASE(multisampled_passes_resolve_and_store)
 	const auto multi{sdlgpu::pass_targets_of(nullptr, nullptr, ops, clears, resolve)};
 	BOOST_TEST((multi.color.store_op == SDL_GPU_STOREOP_RESOLVE_AND_STORE));
 	BOOST_TEST((multi.color.resolve_texture == resolve));
+	/* The next pass of the frame tests against this one's depth samples. */
+	BOOST_TEST((multi.depth.store_op == SDL_GPU_STOREOP_STORE));
 	const auto single{sdlgpu::pass_targets_of(nullptr, nullptr, ops, clears)};
 	BOOST_TEST((single.color.store_op == SDL_GPU_STOREOP_STORE));
 	BOOST_TEST((single.color.resolve_texture == nullptr));
