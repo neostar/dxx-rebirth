@@ -117,6 +117,14 @@ DXX_DBG_TRACE=$PWD/traces/local/s2.rtr DXX_DBG_TRACE_FRAMES=0-1600 \
   FIRST-LAST`, or `recorded no frame of FIRST-LAST: the run presented N frames`: a run that ends
   before LAST gives a shorter trace, and one that never reaches FIRST an empty file.
 
+## Scene parity on Metal (R4)
+
+`tools/dev/scene-parity.sh` records S1-S4 once with the hidden GL game, replays each trace on GL and
+on Metal, and prints per scene FLIP's p95 and worst, the clamped viewports and whether Metal drew its
+pinned frames again. Traces, pins and logs stay in `traces/local/scene-parity/`; its header comment
+says when to `--record` afresh and what fails a run. Its output holds numbers alone, which may go on
+a ticket.
+
 ## Coverage of traces
 
 `build/dev/common/rtrace-coverage` (`common/render/coverage.h` has the arguments, the report and the
