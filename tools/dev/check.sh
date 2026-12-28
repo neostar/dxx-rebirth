@@ -17,6 +17,14 @@
 #   check.sh --gpu          the GPU programs under gpu-validate.sh (ci.sh
 #                           --gate's gpu part, #24)
 #   check.sh --doctor       the doctor step alone (ci.sh runs it first)
+#   check.sh --list         print the full checks' steps, running none
+#   check.sh --parts        print the parts the full checks split into
+#                           (.github/workflows/linux-check.yml runs one job
+#                           each, #98)
+#   check.sh --part NAME [--list]  run (or list) one part's steps; the
+#                           parts together are the full checks, each held
+#                           to their budget, and it prints the peak memory
+#                           of its cgroup (DXX_CGROUP_PEAK names the file)
 #
 # Later tickets add a step by writing a step_<name> function and listing it
 # in fast_steps or full_steps.  Each step prints what it runs; check.sh runs
@@ -28,7 +36,7 @@ source "$dev_dir/env.sh"
 
 usage()
 {
-	echo "usage: $0 [--pre-commit|--pre-push|--fast|--gate REV|--tools [TEST...]|--gpu|--doctor]" >&2
+	echo "usage: $0 [--pre-commit|--pre-push|--fast|--gate REV|--tools [TEST...]|--gpu|--doctor|--list|--parts|--part NAME [--list]]" >&2
 	exit 2
 }
 
@@ -837,7 +845,56 @@ gate_steps=(repo_config doctor guard gitleaks_allow new_secrets gpu_gate sdl_arm
 gate_beside=(sdl3_games)
 tools_steps=(shellcheck stale_hashes test_git shell_tests)
 
+# The full checks split into parts that run apart (--part).  A named part
+# lists its steps in the full checks' order; `rest` is every other step, so
+# a new step cannot fall out of the split.  A step reading what another
+# writes shares its part: tidy and gl_calls read build/dev's compilation
+# database, which unit_tests writes.
+split_parts=(shell_tests tidy sanitizer_tests rest)
+# shellcheck disable=SC2034  # part_steps reads them by name
+{
+	part_shell_tests=(shell_tests)
+	part_tidy=(unit_tests tidy gl_calls)
+	part_sanitizer_tests=(sanitizer_tests)
+}
+
+# Fill array steps with part $1's steps: a usage error for no such part.
+part_steps()
+{
+	local s p named=" "
+	[[ " ${split_parts[*]} " == *" $1 "* ]] || usage
+	if [[ $1 != rest ]]; then
+		local -n _part=part_$1
+		steps=("${_part[@]}")
+		return
+	fi
+	for p in "${split_parts[@]}"; do
+		[[ $p == rest ]] && continue
+		local -n _named=part_$p
+		named+="${_named[*]} "
+		unset -n _named
+	done
+	steps=()
+	for s in "${fast_steps[@]}" "${full_steps[@]}"; do
+		[[ $named == *" $s "* ]] || steps+=("$s")
+	done
+}
+
+# Print the peak memory of this cgroup, page cache included (in a
+# container, the container's), from DXX_CGROUP_PEAK (default cgroup v2's
+# memory.peak); a SKIP without it.
+peak_memory()
+{
+	local file=${DXX_CGROUP_PEAK:-/sys/fs/cgroup/memory.peak} bytes
+	if ! bytes=$(cat "$file" 2>/dev/null) || [[ ! $bytes =~ ^[0-9]+$ ]]; then
+		echo "SKIP peak memory: cannot read $file"
+		return 0
+	fi
+	echo "check.sh: peak memory $((bytes / 1048576)) MiB"
+}
+
 mode=full
+list=0
 case "${1-}" in
 	--pre-commit) mode=pre-commit ;;
 	--pre-push) mode=pre-push ;;
@@ -850,10 +907,21 @@ case "${1-}" in
 	--tools) mode=tools; only_tests=("${@:2}") ;;
 	--gpu) mode=gpu ;;
 	--doctor) mode=doctor ;;
+	--list) list=1 ;;
+	--parts) mode=parts ;;
+	--part)
+		mode=part
+		[[ $# -eq 2 || ($# -eq 3 && $3 == --list) ]] || usage
+		part=$2
+		[[ $# -eq 2 ]] || list=1 ;;
 	'') ;;
 	*) usage ;;
 esac
-[[ $mode == gate || $mode == tools || $# -le 1 ]] || usage
+[[ $mode == gate || $mode == tools || $mode == part || $# -le 1 ]] || usage
+if [[ $mode == parts ]]; then
+	printf '%s\n' "${split_parts[@]}"
+	exit 0
+fi
 
 steps=("${fast_steps[@]}")
 [[ $mode == pre-commit ]] && steps=("${pre_commit_steps[@]}")
@@ -862,14 +930,19 @@ steps=("${fast_steps[@]}")
 [[ $mode == tools ]] && steps=("${tools_steps[@]}")
 [[ $mode == gpu ]] && steps=(gpu_tests)
 [[ $mode == doctor ]] && steps=(doctor)
-if [[ $mode == full ]]; then
-	steps+=("${full_steps[@]}")
+[[ $mode == full ]] && steps+=("${full_steps[@]}")
+[[ $mode == part ]] && part_steps "$part"
+if [[ $list -eq 1 ]]; then
+	printf '%s\n' "${steps[@]}"
+	exit 0
+fi
+if [[ $mode == full || $mode == part ]]; then
 	# The full checks also run the shell tests that build real objects.
 	export DXX_BUILD_TESTS=1
 fi
 
 # The check tier's budget (ADR 5): the full checks fail when they take
-# longer, in either leg.  DXX_CHECK_BUDGET (seconds) overrides it, for the
+# longer, in either leg, and so does each part.  DXX_CHECK_BUDGET (seconds) overrides it, for the
 # tests.
 budget=${DXX_CHECK_BUDGET:-$((20 * 60))}
 
@@ -915,7 +988,7 @@ for s in "${steps[@]}"; do
 	echo "== $s"
 	step_start=$EPOCHSECONDS
 	"step_$s" || failed+=("$s")
-	[[ $mode == full || $mode == gate ]] && echo "-- $s: $((EPOCHSECONDS - step_start)) s"
+	[[ $mode == full || $mode == part || $mode == gate ]] && echo "-- $s: $((EPOCHSECONDS - step_start)) s"
 done
 for i in "${!beside_pids[@]}"; do
 	echo "== ${gate_beside[i]}"
@@ -931,9 +1004,12 @@ if [[ -n $r1_pid ]]; then
 elif [[ $mode == gate ]]; then
 	failed+=(r1)
 fi
-if [[ $mode == full || $mode == gate ]]; then
+if [[ $mode == full || $mode == part || $mode == gate ]]; then
 	took=$((EPOCHSECONDS - start))
-	if [[ $mode == full ]]; then
+	if [[ $mode == part ]]; then
+		peak_memory
+		echo "check.sh: part $part took $took s, budget $budget s"
+	elif [[ $mode == full ]]; then
 		echo "check.sh: full checks took $took s, budget $budget s"
 	else
 		echo "check.sh: merge gate took $took s, budget $budget s"

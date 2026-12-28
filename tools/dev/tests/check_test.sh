@@ -1216,4 +1216,81 @@ test_pre_commit_hook_counts_binary_files()
 
 # The slowest test file: each test runs check.sh in a copy of tools/dev.
 # They share nothing, so they run DXX_JOBS at a time.
+# Print the steps `check.sh --part $2 --list` of repo $1 names, for every
+# part `check.sh --parts` names, one per line.
+list_all_parts()
+{
+	local r=$1 p
+	for p in $("$r/tools/dev/check.sh" --parts); do
+		"$r/tools/dev/check.sh" --part "$p" --list || return 1
+	done
+}
+
+# Test that the parts of a split full run name every step of the full run
+# exactly once, and that a step added to the full run lands in one.
+test_parts_cover_the_full_run_exactly()
+{
+	local r full parts
+	r=$(make_dev_repo) || die "make_dev_repo failed"
+	assert_eq "$("$r/tools/dev/check.sh" --parts)" $'shell_tests\ntidy\nsanitizer_tests\nrest'
+	full=$("$r/tools/dev/check.sh" --list | sort)
+	assert_contains "$full" "sanitizer_tests"
+	assert_contains "$full" "repo_config"
+	parts=$(list_all_parts "$r" | sort)
+	assert_eq "$parts" "$full"
+	sed 's/^full_steps=(/full_steps=(newly_added /' "$r/tools/dev/check.sh" > "$r/tools/dev/check.sh.new" &&
+		cat "$r/tools/dev/check.sh.new" > "$r/tools/dev/check.sh"
+	assert_contains "$("$r/tools/dev/check.sh" --part rest --list)" "newly_added"
+	assert_eq "$(list_all_parts "$r" | grep -c -x newly_added)" 1
+}
+
+# Test that the steps reading build/dev's compilation database run in the
+# part that writes it, after the step that writes it.
+test_part_tidy_holds_the_database_and_its_readers()
+{
+	local r
+	r=$(make_dev_repo) || die "make_dev_repo failed"
+	assert_eq "$("$r/tools/dev/check.sh" --part tidy --list)" $'unit_tests\ntidy\ngl_calls'
+}
+
+# Test that a part runs its own steps only, times each, prints the peak
+# memory of its cgroup, and fails when a step fails or it exceeds the full
+# run's budget.
+test_part_runs_its_steps_alone()
+{
+	local r out rc
+	r=$(make_dev_repo) || die "make_dev_repo failed"
+	printf '#!/bin/sh\necho "fake build $*"\n' > "$r/tools/dev/build.sh"
+	printf '3221225472\n' > "$r/peak"
+	out=$(DXX_CGROUP_PEAK=$r/peak "$r/tools/dev/check.sh" --part sanitizer_tests 2>&1)
+	assert_eq "$?" 0 "$out"
+	assert_contains "$out" "fake build asan check"
+	assert_eq "$(grep '^== ' <<<"$out")" "== sanitizer_tests"
+	assert_contains "$out" "-- sanitizer_tests: "
+	assert_contains "$out" "check.sh: peak memory 3072 MiB"
+	assert_contains "$out" "check.sh: part sanitizer_tests took "
+	assert_contains "$out" "check.sh: part checks passed"
+	out=$(DXX_CGROUP_PEAK=$r/none DXX_CHECK_BUDGET=-1 "$r/tools/dev/check.sh" \
+		--part sanitizer_tests 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "SKIP peak memory"
+	assert_contains "$out" "failed: budget"
+	printf '#!/bin/sh\nexit 1\n' > "$r/tools/dev/build.sh"
+	out=$("$r/tools/dev/check.sh" --part sanitizer_tests 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "failed: sanitizer_tests"
+}
+
+# Test that an unknown or missing part is a usage error.
+test_part_rejects_unknown_names()
+{
+	local r out rc args
+	r=$(make_dev_repo) || die "make_dev_repo failed"
+	for args in "--part nothing" "--part" "--part rest extra" "--parts extra"; do
+		# shellcheck disable=SC2086  # the words are the arguments
+		out=$("$r/tools/dev/check.sh" $args 2>&1) && rc=0 || rc=$?
+		assert_eq "$rc" 2 "$args: $out"
+	done
+}
+
 run_tests --parallel
