@@ -101,7 +101,7 @@ void run_arch_init(const char *const hidden)
 	start_arch_init();
 	hook_real_joystick_hints();
 	{
-		const auto atexit{dsx::arch_init()};
+		const auto atexit{::dsx::arch_init()};
 	}
 	unhook_real_joystick_hints();
 	unsetenv("DXX_DBG_HIDDEN");
