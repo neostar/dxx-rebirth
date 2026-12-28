@@ -191,4 +191,72 @@ test_failed_save_keeps_the_old_export()
 	assert_eq "$(ls "${file%/*}")" "${file##*/}"
 }
 
+# A fake docker for make_container_repo's repository that writes `run`'s
+# arguments, one a line, to args; and data directories d1/ and d2/ there.
+record_docker_args()
+{
+	mkdir -p "$1/d1" "$1/d2"
+	: > "$1/d1/DESCENT.HOG"
+	: > "$1/d2/DESCENT2.HOG"
+	cat > "$1/bin/docker" <<DOCKER
+#!/bin/sh
+[ "\$1" != run ] || printf '%s\\n' "\$@" > "$1/args"
+DOCKER
+}
+
+# Test that only --data mounts the game data: D1 and D2 read-only, their
+# names set for the container, and traces/local/container, writable, for
+# what a run keeps; still without a network.
+test_data_is_mounted_read_only_when_asked()
+{
+	local r out rc args mode
+	r=$(make_container_repo) || die "make_container_repo failed"
+	r=$(cd "$r" && pwd -P)
+	record_docker_args "$r"
+	tgit -C "$r" update-ref refs/remotes/upstream/master HEAD
+	for mode in --clean ''; do
+		rm -f "$r/args"
+		# shellcheck disable=SC2086  # no option is no argument
+		out=$(PATH="$r/bin:$PATH" DXX_D1_DATA="$r/d1" DXX_D2_DATA="$r/d2" \
+			"$r/tools/dev/container.sh" run $mode --data true 2>&1) && rc=0 || rc=$?
+		assert_eq "$rc" 0 "$out"
+		args=$(cat "$r/args")
+		assert_contains "$args" "$r/d1:/data/d1:ro"
+		assert_contains "$args" "$r/d2:/data/d2:ro"
+		assert_contains "$args" "DXX_D1_DATA=/data/d1"
+		assert_contains "$args" "DXX_D2_DATA=/data/d2"
+		assert_contains "$args" "$r/traces/local/container:/out"
+		assert_contains "$args" $'--network\nnone'
+
+		rm -f "$r/args"
+		# shellcheck disable=SC2086
+		out=$(PATH="$r/bin:$PATH" DXX_D1_DATA="$r/d1" DXX_D2_DATA="$r/d2" \
+			"$r/tools/dev/container.sh" run $mode true 2>&1) && rc=0 || rc=$?
+		assert_eq "$rc" 0 "$out"
+		args=$(cat "$r/args")
+		assert_not_contains "$args" /data/
+		assert_not_contains "$args" DXX_D2_DATA
+		assert_not_contains "$args" traces/local
+	done
+}
+
+# Test that --data without either game's data fails, naming what is
+# missing, and starts no container.
+test_data_missing_fails_with_the_reason()
+{
+	local r out rc
+	r=$(make_container_repo) || die "make_container_repo failed"
+	r=$(cd "$r" && pwd -P)
+	record_docker_args "$r"
+	out=$(env -u DXX_D1_DATA PATH="$r/bin:$PATH" DXX_D2_DATA="$r/d2" \
+		"$r/tools/dev/container.sh" run --data true 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "DXX_D1_DATA must name the directory of DESCENT.HOG"
+	out=$(PATH="$r/bin:$PATH" DXX_D1_DATA="$r/d1" DXX_D2_DATA="$r/d1" \
+		"$r/tools/dev/container.sh" run --data true 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "DXX_D2_DATA must name the directory of DESCENT2.HOG"
+	[[ ! -e $r/args ]] || fail "a container was started: $(cat "$r/args")"
+}
+
 run_tests

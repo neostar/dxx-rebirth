@@ -5,7 +5,7 @@
 #   container.sh build          build the image (fetches the sources first),
 #                               then remove older dxx-rebirth-ref images
 #   container.sh tag            print the image tag for the current inputs
-#   container.sh run [--clean] CMD...     run CMD offline in /work
+#   container.sh run [--clean] [--data] CMD...  run CMD offline in /work
 #   container.sh check [--clean] [--fast] tools/dev/check.sh there
 #   container.sh prune          remove every dxx-rebirth-ref image but the
 #                               current one, dangling ones (by label) among
@@ -30,6 +30,12 @@
 # checks that compare against upstream run (the default also fetches the
 # fork's branches, whose commits those checks look up); without it the run
 # fails rather than letting those checks SKIP.
+# --data also mounts the licensed game data (docs/agents/game-data.md)
+# read-only, the directory DXX_D1_DATA names at /data/d1 and DXX_D2_DATA's
+# at /data/d2, with those variables set to them in the container, and
+# traces/local/container, writable, at /out, for what a run keeps; it
+# fails, starting nothing, when either variable names no data.  Without it
+# the container sees neither.
 # Neither keeps a build cache.  The container is named and removed when
 # container.sh ends, on INT and TERM too: the client forwards those to the
 # container's first process, which ignores them.  The Docker daemon must be running (on the
@@ -42,7 +48,7 @@ manifest=$dev_dir/toolchain.pins
 
 usage()
 {
-	echo "usage: $0 build|tag|run [--clean] CMD...|check [--clean] [--fast]|prune|save|load" >&2
+	echo "usage: $0 build|tag|run [--clean] [--data] CMD...|check [--clean] [--fast]|prune|save|load" >&2
 	exit 2
 }
 
@@ -89,14 +95,31 @@ stop_container()
 	docker rm -f "$container" >/dev/null 2>&1 || true
 	container=
 }
+# Fail unless variable $1 names a directory holding file $2; else append to
+# the caller's array mounts what mounts that directory at /data/$3.
+mount_data()
+{
+	local dir=${!1-}
+	[[ -n $dir && -f $dir/$2 ]] ||
+		{ echo "container.sh: --data: $1 must name the directory of $2" >&2; exit 1; }
+	mounts+=(-v "$(cd "$dir" && pwd -P):/data/$3:ro" -e "$1=/data/$3")
+}
+
 # Run the remaining arguments offline in the image, in /work (see above).
 # The client runs as a job, under an EXIT trap: a signal that reaches
 # container.sh while it waits for a job ends it, and runs the trap, at
 # once; after a foreground command it would act only when that ends.
 run_offline()
 {
-	local tag clean=0
+	local tag clean=0 mounts=()
 	[[ ${1-} == --clean ]] && { clean=1; shift; }
+	if [[ ${1-} == --data ]]; then
+		shift
+		mount_data DXX_D1_DATA DESCENT.HOG d1
+		mount_data DXX_D2_DATA DESCENT2.HOG d2
+		mkdir -p "$root/traces/local/container"
+		mounts+=(-v "$root/traces/local/container:/out")
+	fi
 	tag=$(image_tag)
 	docker image inspect "$tag" >/dev/null 2>&1 ||
 		{ echo "container.sh: no image $tag; run tools/dev/container.sh build" >&2; exit 1; }
@@ -107,6 +130,7 @@ run_offline()
 		docker run --rm --name "$container" --network none --platform linux/amd64 \
 			-v "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir):/src.git:ro" \
 			-e CI_COMMIT="$(git -C "$root" rev-parse HEAD)" \
+			"${mounts[@]+"${mounts[@]}"}" \
 			"$tag" bash -c '
 			set -e
 			git clone -q --no-checkout /src.git /work && cd /work
@@ -121,6 +145,7 @@ run_offline()
 			COPYFILE_DISABLE=1 tar --no-xattrs --null -T - -cf -) |
 			docker run --rm --name "$container" -i --network none --platform linux/amd64 \
 			-v "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir):/src.git:ro" \
+			"${mounts[@]+"${mounts[@]}"}" \
 			"$tag" bash -c '
 			set -e
 			mkdir /work && tar -x -C /work && cd /work
@@ -178,7 +203,8 @@ load)
 run)
 	shift
 	opts=()
-	[[ ${1-} == --clean ]] && { opts=(--clean); shift; }
+	[[ ${1-} == --clean ]] && { opts+=(--clean); shift; }
+	[[ ${1-} == --data ]] && { opts+=(--data); shift; }
 	[[ $# -gt 0 ]] || usage
 	run_offline "${opts[@]+"${opts[@]}"}" "$@"
 	;;
