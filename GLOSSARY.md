@@ -55,7 +55,7 @@ Terms used in code, tickets, ADRs and agent prompts for the SDL3 + SDL_GPU port.
 - **Capture**: frames recorded from the real game through the GL interposer; derived from licensed
   data, so never committed.
 - **Synthetic trace**: a trace generated from procedural data; may be committed.
-- **Scene**: a scripted, repeatable game run used as a test (S1-S5).
+- **Scene**: a scripted, repeatable game run used as a test (S1-S9).
 - **Debug harness**: developer aids built only with the `dbg_harness=1` build option (default 0).
   `DXX_DBG_FIXED_FRAMETIME=fps` advances game time by 1/fps per frame, so a demo plays back the
   same frames at any frame rate. `DXX_DBG_FRAMEHASH=path` writes the **frame hash log**: one

@@ -1,0 +1,17 @@
+# S9: level 1; a screenshot in the cockpit, one in the status bar view and one
+# of the menu, and a savegame with its thumbnail (#50).
+# Format: common/debug/input_script.h.  Run: docs/agents/game-data.md.
+150 press ENTER	# New game
+200 press ENTER	# start at level 1
+250 press ENTER	# difficulty: the default
+300 press ESC	# skip the briefing
+440 press PRSCR
+480 press F3	# status bar
+520 press PRSCR
+560 down LALT
+562 press F2	# save
+564 up LALT
+620 press ENTER	# the first slot
+660 press ENTER	# without a name
+760 press PRSCR
+800 end

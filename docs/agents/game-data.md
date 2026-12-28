@@ -144,8 +144,9 @@ build/dev/common/rtrace-coverage --previous traces/local/coverage.txt \
 
 The scripted scenes S1, S3 and S4 (`GLOSSARY.md`, input script) are in `common/debug/scenes/`,
 with S5 (`s5-mouse-turn.txt`, #43), which moves a menu choice with the wheel and turns the ship
-by mouse, and S6 (`s6-gamepad-flight.txt`, #44), which flies it with a virtual gamepad; `r1.sh`
-plays S1-S4 only.
+by mouse, S6 (`s6-gamepad-flight.txt`, #44), which flies it with a virtual gamepad, and S7-S9 (#50,
+"Playing on SDL_GPU" below): the graphics menu's 4x and VSync, a new resolution, screenshots and a
+savegame. `r1.sh` plays S1-S4 only.
 A `dbg_harness=1` build plays one with no window on screen and writes its frames to a
 `# scene <script name>` section of the frame hash log:
 
@@ -192,11 +193,22 @@ Build it with `sdl3=1 dbg_harness=1` into a `builddir` of its own (`build/harnes
 - Read the run's `SDL3: renderer` line before its frames: a device or claim that fails falls back to
   GL, and the run then passes on GL.
 - Validate a run with `tools/dev/gpu-validate.sh tools/dev/run.sh <game> ...`.
-- Compare the game with the replay: record the run's trace (`DXX_DBG_TRACE`,
-  `DXX_DBG_TRACE_FRAMES`) beside its frame hash log, replay it with
-  `RTRACE_GAME_LOG=<log> tools/dev/no-window.sh build/harness-sdl3/common/rtrace-gpu <trace> <top log>`
-  (`RTRACE_SAMPLES=4` for a run with 4x multisampling), and compare the two logs with
-  `r2_compare.py frames`. On Metal every frame is identical.
+- `tools/dev/r2.sh --renderer sdl_gpu` is the proof for the demo: an SDL3 game and `rtrace-gpu`,
+  both validated, every frame compared (about eight minutes). On Metal every frame is identical.
+- `R1_RENDERER=sdl_gpu tools/dev/r1.sh capture` and `check` compare SDL_GPU's own frames before and
+  after a change, scenes S1-S4 validated. GL's frames differ from SDL_GPU's, so it is a baseline of
+  its own: give it an `R1_DIR` of its own beside GL's.
+- For another scene, record its trace beside the frame hash log and replay it by hand:
+  `RTRACE_GAME_LOG=<log> tools/dev/no-window.sh build/harness-sdl3/common/rtrace-gpu <trace> <top log>`.
+  Scene S9 (`common/debug/scenes/s9-save-screenshot.txt`: screenshots, a savegame) equals its replay
+  as it is. Two scenes change what a trace or a replay has only one of:
+  - S7 (`s7-graphics-menu.txt`: 4x and VSync on, then off) changes the sample count. Replay it also
+    with `RTRACE_SAMPLES=4`: the frames equal that replay from the menu that sets 4x to the one that
+    clears it, and the plain one before and after.
+  - S8 (`s8-resolution.txt`: 1024x768 to 800x600) changes the target, which ends a recording. Record
+    it twice, `DXX_DBG_TRACE_FRAMES=0-9999` and from the frame after the one the first run names;
+    that one frame has both sizes and no replay.
+  A movie plays where the run has no `-nomovies`: S1 then shows the intro.
 
 ## Recording input, and replaying it
 

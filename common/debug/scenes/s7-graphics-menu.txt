@@ -1,0 +1,32 @@
+# S7: level 1; in its graphics menu 4x multisampling and VSync go on, and
+# later both off again, while the level goes on behind the menu (#50).
+# Format: common/debug/input_script.h.  Run: docs/agents/game-data.md.
+150 press ENTER	# New game
+200 press ENTER	# start at level 1
+250 press ENTER	# difficulty: the default
+300 press ESC	# skip the briefing
+440 press F2	# options
+450 press DOWN
+455 press DOWN
+460 press ENTER	# graphics
+470 press END
+475 press UP
+480 press SPC	# 4x multisampling on
+485 press UP
+490 press SPC	# VSync on
+500 press ESC	# take them
+510 press ENTER	# "may require a restart"
+520 press ESC	# back to the game
+600 press F2
+610 press DOWN
+615 press DOWN
+620 press ENTER
+630 press END
+635 press UP
+640 press SPC	# 4x multisampling off
+645 press UP
+650 press SPC	# VSync off
+660 press ESC
+670 press ENTER
+680 press ESC
+760 end

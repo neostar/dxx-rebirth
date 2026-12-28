@@ -1,0 +1,23 @@
+# S8: level 1; its resolution menu takes 800x600 for the default 1024x768 (#50).
+# Format: common/debug/input_script.h.  Run: docs/agents/game-data.md.
+150 press ENTER	# New game
+200 press ENTER	# start at level 1
+250 press ENTER	# difficulty: the default
+300 press ESC	# skip the briefing
+440 press F2	# options
+450 press DOWN
+455 press DOWN
+460 press ENTER	# graphics
+470 press ENTER	# screen resolution
+480 press DOWN	# the resolution
+485 press 8
+487 press 0
+489 press 0
+491 press X
+493 press 6
+495 press 0
+497 press 0
+510 press ESC	# take it
+530 press ESC
+540 press ESC	# back to the game
+640 end
