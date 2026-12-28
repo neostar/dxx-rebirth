@@ -28,6 +28,20 @@ test_runs_binary_with_dev_environment()
 	assert_contains "$out" "hidpi=1"
 }
 
+# Test that RUN_PID_FILE gets the pid the binary runs under.
+test_pid_file_names_the_binary()
+{
+	local d out rc
+	d=$(make_scratch) || die "make_scratch failed"
+	printf '#!/bin/sh\necho "pid $$"\n' > "$d/bin"
+	chmod +x "$d/bin"
+	out=$(RUN_PID_FILE="$d/pid" NO_WINDOW_FRONTMOST_CMD="$(fake_sampler "$d" "1 Terminal")" \
+		NO_WINDOW_REPORTS_DIR="$d" "$RUN" "$d/bin" 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	[[ -s $d/pid ]] || die "no pid written: $out"
+	assert_eq "$out" "pid $(cat "$d/pid")"
+}
+
 # Test that a run gets SDL's real joystick backends off, whatever the
 # caller's environment held: SDL reads hints from the environment, so the
 # binary opens only virtual joysticks (game-data.md).

@@ -23,6 +23,10 @@
 # captures, which no-window.sh lets through), unless NO_WINDOW_SOUND=1.  A run that never initialised
 # audio (-nosound) writes no such line and passes.
 #
+# With RUN_PID_FILE=FILE the binary's pid is written there before it
+# starts: a caller that signals the binary alone, not run.sh, gets the
+# binary's own exit status back.
+#
 # SDL_VIDEO_HIGHDPI_DISABLED=1 renders at 1x on Retina: a bare dev binary
 # has no Info.plist with NSHighResolutionCapable=false, so the game's
 # SDL_WINDOW_ALLOW_HIGHDPI would otherwise draw into a quarter of the window.
@@ -129,7 +133,8 @@ done
 # A shell that records its pid, then execs the binary under that pid.
 set -m
 # shellcheck disable=SC2016  # expanded by that shell
-"$dev_dir/no-window.sh" /bin/sh -c 'echo "$$" > "$0" && exec "$@"' "$tmp/pid" "$bin" "${@:2}" 2>&3 3>&- &
+"$dev_dir/no-window.sh" /bin/sh -c 'echo "$$" > "$0" && { [ -z "${RUN_PID_FILE-}" ] || echo "$$" > "$RUN_PID_FILE"; } && exec "$@"' \
+	"$tmp/pid" "$bin" "${@:2}" 2>&3 3>&- &
 child=$!
 set +m
 exec 3>&-
