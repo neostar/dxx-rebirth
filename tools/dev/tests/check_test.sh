@@ -1065,7 +1065,7 @@ test_fast_allows_the_manual_d3d12_workflow()
     inputs:
       note:
         type: string' 'on: workflow_dispatch'; do
-		printf '%s\npermissions:\n  contents: read\njobs:\n  a:\n    runs-on: ubuntu-latest\n' \
+		printf '%s\npermissions:\n  contents: read\njobs:\n  a:\n    runs-on: ubuntu-24.04\n' \
 			"$on" > "$r/.github/workflows/d3d12-check.yml"
 		out=$("$r/tools/dev/check.sh" --fast 2>&1)
 		assert_eq "$?" 0 "$on: $out"
@@ -1097,13 +1097,82 @@ on: push' 'true:
   push:' 'name: no trigger' '"on": workflow_dispatch' \
 		"$d"'"o\x6e": push' "$d"'? on
 : push' "$d"'!!str on: push' "$d"'"on"   : push' "$d"'on : push'; do
-		printf '%s\njobs:\n  a:\n    runs-on: ubuntu-latest\n' "$on" \
+		printf '%s\njobs:\n  a:\n    runs-on: ubuntu-24.04\n' "$on" \
 			> "$r/.github/workflows/d3d12-check.yml"
 		out=$("$r/tools/dev/check.sh" --fast 2>&1) && rc=0 || rc=$?
 		assert_eq "$rc" 1 "$on: $out"
 		assert_contains "$out" ".github/workflows/d3d12-check.yml: its only trigger must be workflow_dispatch (ADR 4)"
 		assert_contains "$out" "failed: workflows"
 	done
+}
+
+# Test that the fast subset holds the Linux check workflow to the same one
+# trigger as the D3D12 check.
+test_fast_checks_the_linux_workflow_trigger()
+{
+	local r up fork out rc
+	read -r r up fork < <(make_forked_dev_repo)
+	[[ -n $fork ]] || die "make_forked_dev_repo failed"
+	mkdir -p "$r/.github/workflows"
+	printf 'on:\n  workflow_dispatch:\njobs:\n  a:\n    runs-on: ubuntu-24.04\n' \
+		> "$r/.github/workflows/linux-check.yml"
+	out=$("$r/tools/dev/check.sh" --fast 2>&1)
+	assert_eq "$?" 0 "$out"
+	printf 'on: push\njobs:\n  a:\n    runs-on: ubuntu-24.04\n' \
+		> "$r/.github/workflows/linux-check.yml"
+	out=$("$r/tools/dev/check.sh" --fast 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" ".github/workflows/linux-check.yml: its only trigger must be workflow_dispatch (ADR 4)"
+}
+
+# Test that the fast subset fails on a job of an allowed workflow that is
+# not plainly on a standard runner: a label outside the list, a runner
+# picked at run time, a called workflow, or a spelling the check cannot
+# read.
+test_fast_fails_on_a_runner_outside_the_list()
+{
+	local r up fork out rc jobs head='on: workflow_dispatch
+jobs:
+'
+	read -r r up fork < <(make_forked_dev_repo)
+	[[ -n $fork ]] || die "make_forked_dev_repo failed"
+	mkdir -p "$r/.github/workflows"
+	for jobs in '  a:
+    runs-on: ubuntu-latest' '  a:
+    runs-on: ubuntu-24.04-8core' '  a:
+    runs-on: macos-15' '  a:
+    runs-on: ${{ matrix.os }}' '  a:
+    runs-on: [ubuntu-24.04, self-hosted]' '  a:
+    runs-on:
+      group: large' '  a:
+    runs-on: ubuntu-24.04
+      -8core' '  a:
+    "runs-on": big' '  a:
+    runs-on: ubuntu-24.04
+    "runs-\x6fn": big' '  a:
+    runs-on : big' '  a: {runs-on: big}' '  a:
+    uses: owner/repo/.github/workflows/x.yml@main' '  a:
+    <<: *big' '  a:
+    steps:
+      - run: true' '  a:
+    runs-on: ubuntu-24.04
+  b:
+     runs-on: big' '  a:
+    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04' '  a:
+    runs-on: ubuntu-24.04
+    env: {A: 1,
+env: 2}
+  b:
+    runs-on: big' ''; do
+		printf '%s%s\n' "$head" "$jobs" > "$r/.github/workflows/linux-check.yml"
+		out=$("$r/tools/dev/check.sh" --fast 2>&1) && rc=0 || rc=$?
+		assert_eq "$rc" 1 "$jobs: $out"
+		assert_contains "$out" ".github/workflows/linux-check.yml: every job must name a standard runner"
+	done
+	printf 'on: workflow_dispatch\njobs: {a: {runs-on: big}}\n' > "$r/.github/workflows/linux-check.yml"
+	out=$("$r/tools/dev/check.sh" --fast 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
 }
 
 # Test that the workflow check is a visible SKIP without upstream/master.

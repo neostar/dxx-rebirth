@@ -127,8 +127,11 @@ step_stale_hashes()
 	return "$rc"
 }
 
-# The one fork workflow ADR 4 allows: the manual D3D12 check (#49).
-manual_workflow=.github/workflows/d3d12-check.yml
+# The fork workflows ADR 4 allows, both started by hand: the D3D12 check
+# (#49) and the Linux checks (#98); and the standard runners, free in a
+# public repository, their jobs may name.
+manual_workflows=(.github/workflows/d3d12-check.yml .github/workflows/linux-check.yml)
+runner_labels=(ubuntu-24.04 windows-2025)
 
 # Whether workflow file $1's triggers are workflow_dispatch alone.  Every
 # top-level line but a comment must be one of a workflow's keys, bare and
@@ -173,23 +176,81 @@ only_workflow_dispatch()
 		END { exit !(ons == 1 && ok == 1 && !bad) }' "$1"
 }
 
+# Whether every job of workflow file $1 is plainly on one of
+# runner_labels.  An allowlist, like the one above: `jobs:` is a block; a
+# job is a bare id at indent 2 over bare keys at indent 4 (no `uses:`,
+# which runs another file's jobs on any runner); each job has one
+# `runs-on:` naming a label on its line, with nothing nested under it.
+# Deeper lines belong to a key's value and are not read.  Nothing follows
+# the jobs at indent 0, where a continued value would end them early.
+only_standard_runners()
+{
+	awk -v labels=" ${runner_labels[*]} " '
+		function strip(s) { sub(/[ \t]+#.*$/, "", s); sub(/[ \t]+$/, "", s); return s }
+		function end_job() { if (job && runs != 1) bad++; job = runs = 0 }
+		/^[ \t]*(#|$)/ { next }
+		{
+			line = strip($0)
+			match(line, /^ */)
+			indent = RLENGTH
+		}
+		indent == 0 {
+			end_job()
+			if (injobs) bad++
+			injobs = 0
+			if (line ~ /^jobs:/) {
+				if (line != "jobs:") bad++
+				injobs = 1
+			}
+			next
+		}
+		!injobs { next }
+		after_runs && indent > 4 { bad++ }
+		{ after_runs = 0 }
+		indent == 2 {
+			end_job()
+			if (line ~ /^  [A-Za-z0-9_-]+:$/) { job = 1; jobs++ }
+			else bad++
+			next
+		}
+		indent == 4 {
+			if (!job || line !~ /^    (name|needs|runs-on|timeout-minutes|steps|strategy|outputs|if|env|permissions|defaults|concurrency|continue-on-error):( |$)/) bad++
+			else if (line ~ /^    runs-on:/) {
+				runs++
+				after_runs = 1
+				value = line
+				sub(/^    runs-on: */, "", value)
+				if (value == "" || value ~ / / || !index(labels, " " value " ")) bad++
+			}
+			next
+		}
+		indent < 4 { bad++ }
+		END { end_job(); exit !(jobs && !bad) }' "$1"
+}
+
 # Fail on any file under .github/workflows/ that upstream/master does not
-# have, but the manual D3D12 check: the fork's CI is local (ADR 4), and
-# GitHub must not run a workflow of its own, but by hand.  That one fails
-# when it has any trigger but workflow_dispatch.  Without upstream/master
-# the check is a SKIP.
+# have, but manual_workflows: the fork's CI is local (ADR 4), and GitHub
+# must not run a workflow of its own, but by hand.  Those fail when they
+# have any trigger but workflow_dispatch, or a job on a runner outside
+# runner_labels.  Without upstream/master the check is a SKIP.
 step_workflows()
 {
 	local f rc=0
 	need_upstream workflows || return 0
 	while IFS= read -r f; do
-		if [[ $f == "$manual_workflow" ]]; then
-			only_workflow_dispatch "$root/$f" && continue
-			echo "$f: its only trigger must be workflow_dispatch (ADR 4)"
-		else
+		if [[ " ${manual_workflows[*]} " != *" $f "* ]]; then
 			echo "$f: a GitHub workflow upstream does not have; the fork's CI is tools/dev/ci.sh"
+			rc=1
+			continue
 		fi
-		rc=1
+		if ! only_workflow_dispatch "$root/$f"; then
+			echo "$f: its only trigger must be workflow_dispatch (ADR 4)"
+			rc=1
+		fi
+		if ! only_standard_runners "$root/$f"; then
+			echo "$f: every job must name a standard runner (${runner_labels[*]}) (ADR 4)"
+			rc=1
+		fi
 	done < <(comm -23 \
 		<(git -C "$root" ls-files -co --exclude-standard -- .github/workflows | sort -u) \
 		<(git -C "$root" ls-tree -r --name-only upstream/master -- .github/workflows | sort -u))
