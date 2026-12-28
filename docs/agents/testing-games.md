@@ -5,7 +5,7 @@ for a port like ours, which they find wasteful, and how they build the useful on
 our rubric (R1-R16, `docs/agents/rubric.md`), ADRs 4-6,
 the unit tests and `tools/dev/`. The R-numbers used here: R1 every GL frame stays bit-identical to
 the base commit; R3 synthetic SDL_GPU frames match GL; R4 recorded scenes on SDL_GPU match GL
-(Metal bit-exact, Vulkan/D3D12 within FLIP bounds); R11 SDL_GPU frame time no worse than GL;
+(each backend bit-exact to its own pins and within FLIP bounds of GL); R11 SDL_GPU frame time no worse than GL;
 R12 SDL3 input and audio behave as on SDL2.
 
 Coverage is partial: no id, Valve, EA SEED or Ubisoft source was reached, and none of the
@@ -58,8 +58,9 @@ Verdicts: **have** (we do it), **gap** (we should add it), **skip** (not worth i
   variability in every pixel's color introduced by Temporal Anti-Aliasing.", and adds "Add As Alternative" ground truths per platform
   [S6]. FifoCI and Mesa use exact hashes per device and no tolerance [S2][S4]. Bevy uploads
   screenshots and warns on any difference [S9].
-- **Ours: have, one gap.** R4 compares SDL_GPU with GL each run (Metal bit-exact, Vulkan/D3D12
-  FLIP mean ≤ 0.01). Nothing yet holds SDL_GPU on Vulkan/D3D12 to **its own** previous frames, so
+- **Ours: have, one gap.** R4 compares SDL_GPU with GL each run (FLIP mean p95 ≤ 0.01, worst
+  ≤ 0.03, every backend). On recorded scenes, only Metal's local run (`game-data.md`) holds a
+  backend to **its own** previous frames; nothing does so on Vulkan/D3D12, so
   a regression smaller than the FLIP bound passes unseen.
 - **Recommendation.** Once #37 passes, record exact per-backend baselines of the SDL_GPU frames
   (an R1 for SDL_GPU, on lavapipe after #65) and keep the FLIP check against GL as the parity test.
@@ -147,8 +148,8 @@ Verdicts: **have** (we do it), **gap** (we should add it), **skip** (not worth i
 
 1. **Exact per-backend baselines for SDL_GPU** after #37 (and on lavapipe with #65): reuse
    `r1.sh` to hold each SDL_GPU backend to its own previous frames, bit for bit. The gain is on
-   Vulkan and D3D12, where regressions inside the FLIP bound now pass; Metal is already
-   bit-exact to GL (R4). The infrastructure exists. [S1][S2][S4]
+   Vulkan and D3D12, where regressions inside the FLIP bound now pass. The infrastructure
+   exists. [S1][S2][S4]
 2. **A week of report-only for new nightly steps** before a red one holds merges (an ADR 6
    amendment and a `nightly.sh` list): stops #70-style flakes blocking merges. Inference from
    [S12][S3].

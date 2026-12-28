@@ -198,13 +198,14 @@ ties, and that sticky state is what lets the alpha test leak into 2D.
     against GL's classic frame: GL's classic frame against GL's anisotropic one measures
     0.24, the look the decided D3D12 sampler gives up. The bounds are first values: #37
     calibrates them from the Vulkan and D3D12 runs.
-  - **Minified nearest is not bit-exact on Metal.** Classic is the game's default filter,
-    and in-game scenes are full of distant minified textures, so R4's "Metal bit-exact"
-    will likely fail on scenes for this reason, as on #18's opaque texel ties. The cause is
-    not measured: the classic frame's 3x magnified quad matches GL exactly, so the texel
-    centre is right; sample-coordinate precision under strong minification is more likely
-    than exact ties. R4's Metal rule for minified nearest is the owner's decision in #37
-    ([comment](https://github.com/neostar/dxx-rebirth/issues/37#issuecomment-6484114572)).
+  - **Minified nearest and opaque texel ties differ from GL on Metal.** Classic is the game's
+    default filter, and in-game scenes are full of distant minified textures. The classic frame's
+    3x magnified quad matches GL exactly, so the texel centre is right; the cause under strong
+    minification is not measured (sample-coordinate precision is more likely than exact ties).
+    A real scene (S2, #18) differs from GL on 248 px over 1601 frames, 231 of them a GL colour of
+    their 3x3 neighbourhood: nearest texel or edge ties. R4 therefore holds Metal, like every
+    backend, to its own hashes exactly and to GL by FLIP (owner,
+    [2026-10-29](https://github.com/neostar/dxx-rebirth/issues/37#issuecomment-6490196689)).
 - GL-only features (quad-buffer stereo, `copy_region`) stay behind `caps`.
 - No command list in the interface; SDL_GPU collects a frame internally and submits at `present`.
 

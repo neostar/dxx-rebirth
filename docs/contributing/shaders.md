@@ -10,15 +10,22 @@ and for the trace.
 
 ## What counts as a match
 
-- **Metal** must be bit-exact: every pixel of every frame equal to GL's.
-- **Vulkan and D3D12** may differ a little, because each GPU rounds in its own way. The
-  difference is measured with [FLIP](https://github.com/NVlabs/flip), a metric for how visible an
-  error is to a person (0 is identical, 1 is very different). Per trace, the 95th percentile of
-  the frames' mean FLIP error must be 0.01 or less, and the worst frame's must be 0.03 or less.
+Every backend, Metal included, may differ from GL a little, because each GPU and driver rounds in
+its own way. The difference is measured with [FLIP](https://github.com/NVlabs/flip), a metric for
+how visible an error is to a person (0 is identical, 1 is very different). Per trace, the 95th
+percentile of the frames' mean FLIP error must be 0.01 or less, and the worst frame's must be 0.03
+or less.
 
-The lines and filters traces differ from GL on Metal by a few pixels by design (their own
-tolerances are pinned in `tools/dev/rtrace-pins.sh`), so `compare-backends.sh` fails them on Metal.
-Judge a change with the other committed traces, or with your own scenes.
+A backend must also draw exactly what it drew before. On Metal, the committed traces that match GL
+pixel for pixel (all but `lines` and `filters`) are therefore held bit-exact. To hold any other
+trace or backend to its own earlier frames, keep them with `--out` before your change and compare
+the new ones with `--exact` (see "Frames from another machine"):
+
+```sh
+tools/dev/compare-backends.sh --out before TRACE metal      # before the change
+tools/dev/compare-backends.sh --out after TRACE metal       # after it, rebuilt
+tools/dev/compare-backends.sh --exact --gl-frames before/gpu --gpu-frames after/gpu metal
+```
 
 ## What you need
 
@@ -43,11 +50,10 @@ passing.
   ticket #25. Until then, take the frames from elsewhere (see "Frames from another machine").
 - The reference container (`tools/dev/container.sh build`, then `container.sh run ...`) holds all
   the pinned tools. You need Docker and nothing else from the list above.
-- Outside the container, Vulkan and D3D12 frames that differ from GL's (any non-Metal frame that is
-  not identical) need Python 3.13 with numpy and flip-evaluator, at the versions pinned in
+- Outside the container, frames that differ from GL's need Python 3.13 with numpy and flip-evaluator, at the versions pinned in
   `tools/dev/requirements.lock` (`pip install --require-hashes -r tools/dev/requirements.lock`
   in a virtual environment, or `uv pip sync` with it). Without them, `compare-backends.sh` fails
-  such a frame with "cannot run FLIP". Metal needs only `python3`.
+  such a frame with "cannot run FLIP". Identical frames need only `python3`.
 
 ### Windows (Git Bash)
 
@@ -94,7 +100,7 @@ tools/dev/compare-backends.sh common/render/rtrace/synthetic/sample.rtr metal
 ```
 
 ```
-compare-backends: sample, Metal against GL (R4: bit-exact)
+compare-backends: sample, Metal against GL (exact: bit-exact)
   frame 0 (64x48): identical
   frame 1 (64x48): identical
 compare-backends: sample: PASS (2 of 2 frames bit-exact)
