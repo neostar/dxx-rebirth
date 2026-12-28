@@ -141,8 +141,10 @@ Retina display draws 2048x1536. `common/sdl/display.h` holds the rules and
 - `SDL_WINDOW_HIGH_PIXEL_DENSITY` on every platform. The SDL2 build sets `ALLOW_HIGHDPI` only
   under `__APPLE__`.
 - Window size = configured size times `SDL_GetDisplayContentScale` (1.0 on macOS [S10]), so that a
-  640x480 window is not tiny at 200% on Windows: a query, not a platform `#if`. The game does not
-  cap it: a configured size chosen to fill a scaled Windows display now asks for more than fits.
+  640x480 window is not tiny at 200% on Windows: a query, not a platform `#if`.
+- That size has to fit the display (`fitting_scale`): 1024x768 at 150% on a 1920x1080 display would
+  put the title bar off screen, on a window that cannot be resized. The scale gives way to the width
+  and seven eighths of the height of `SDL_GetDisplayUsableBounds`, and never drops below 1.
 - `gr_set_mode` takes the configured mode: it sizes the window and waits for it
   (`set_windowed_size`), then makes the canvas the window's `SDL_GetWindowSizeInPixels`. A size
   event sets only the canvas (`gr_set_canvas_mode`): sizing the window from pixels would double it

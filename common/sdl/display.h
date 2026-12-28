@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -146,6 +147,29 @@ inline pixel_size scaled_window_size(const pixel_size configured, const float sc
 	return {.width = scaled(configured.width), .height = scaled(configured.height)};
 }
 
+/* The content scale to size a window of the configured size with, on a display
+ * with `usable` room for windows: `scale`, or the largest that fits, but at
+ * least 1, since the player chose the configured size itself.  Size 0x0, when
+ * SDL cannot say, limits nothing.
+ *
+ * SDL centres a new window's content, not its frame, so content as high as the
+ * room would push the title bar off the top, and the game's window cannot be
+ * resized.  The frame's size is known only once the window exists; an eighth
+ * of the height, half of it above, holds a title bar at 150% on a 1080 pixel
+ * display.
+ */
+[[nodiscard]]
+constexpr float fitting_scale(const pixel_size configured, const float scale,
+                              const pixel_size usable)
+{
+	if (!(scale > 1.f) || usable.width <= 0 || usable.height <= 0)
+		return scale;
+	const float width{static_cast<float>(usable.width) / static_cast<float>(configured.width)};
+	const float height{static_cast<float>(usable.height) * 0.875f /
+	                   static_cast<float>(configured.height)};
+	return std::max(1.f, std::min({scale, width, height}));
+}
+
 /* The size to give a windowed game's window, in window coordinates.  `window`
  * is the window, or null before SDL makes it: the scale is then the display's
  * that SDL will open it on.
@@ -155,7 +179,10 @@ template <typename Ops, typename Window>
 pixel_size windowed_size(const pixel_size configured, const bool hidden, Window *const window,
                          Ops ops)
 {
-	return hidden ? configured : scaled_window_size(configured, ops.content_scale(window));
+	if (hidden)
+		return configured;
+	return scaled_window_size(
+	    configured, fitting_scale(configured, ops.content_scale(window), ops.usable_size(window)));
 }
 
 template <typename Ops>
@@ -364,13 +391,26 @@ struct sdl_display_ops
 	{
 		return SDL_GL_SetSwapInterval(interval);
 	}
-	/* The content scale of the display `window` is on, or without a window
-	 * of the primary display, where SDL_CreateWindow puts one.
+	/* The display `window` is on, or without a window the primary one, where
+	 * SDL_CreateWindow puts it.
 	 */
+	static SDL_DisplayID display_of(SDL_Window *const window)
+	{
+		return window ? SDL_GetDisplayForWindow(window) : SDL_GetPrimaryDisplay();
+	}
 	static float content_scale(SDL_Window *const window)
 	{
-		return SDL_GetDisplayContentScale(window ? SDL_GetDisplayForWindow(window)
-		                                         : SDL_GetPrimaryDisplay());
+		return SDL_GetDisplayContentScale(display_of(window));
+	}
+	/* The display's size without the taskbar, menu bar and dock, in window
+	 * coordinates; 0x0 if SDL cannot say.
+	 */
+	static pixel_size usable_size(SDL_Window *const window)
+	{
+		SDL_Rect r;
+		if (!SDL_GetDisplayUsableBounds(display_of(window), &r))
+			return {};
+		return {.width = r.w, .height = r.h};
 	}
 	/* 0x0 if SDL cannot say. */
 	static pixel_size window_pixels(SDL_Window *const window)

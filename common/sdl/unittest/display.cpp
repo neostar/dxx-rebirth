@@ -42,6 +42,8 @@ struct fake_sdl
 	bool sync_times_out{false};
 	/* The display's content scale: 1 on macOS, 1.5 for 150% on Windows, 0 when SDL cannot say. */
 	float content_scale{1.f};
+	/* The display's room for windows; 0x0 when SDL cannot say. */
+	pixel_size usable_size{};
 	/* Pixels per point: 2 on a Retina display, 1 on Windows and X11. */
 	int pixel_density{1};
 	/* What SDL ended up with. */
@@ -79,6 +81,10 @@ struct fake_ops
 	float content_scale(fake_handle *) const
 	{
 		return sdl->content_scale;
+	}
+	pixel_size usable_size(fake_handle *) const
+	{
+		return sdl->usable_size;
 	}
 	pixel_size window_pixels(fake_handle *) const
 	{
@@ -250,6 +256,38 @@ BOOST_AUTO_TEST_CASE(window_opens_at_the_configured_size_times_the_content_scale
 	BOOST_TEST((opened_at(1.5f) == pixel_size{960, 720}));
 	/* SDL could not tell the scale. */
 	BOOST_TEST((opened_at(0.f) == pixel_size{640, 480}));
+}
+
+/* Test that a scaled window fits its display, title bar included, whether it
+ * opens or gets a new resolution: 1024x768 at 150% would be 1152 pixels high
+ * on a 1080 pixel display.  The scale gives way, both sides alike, but never
+ * below the configured size.
+ */
+BOOST_AUTO_TEST_CASE(a_scaled_window_fits_its_display)
+{
+	fake_sdl sdl;
+	sdl.content_scale = 1.5f;
+	/* 1920x1080 less the taskbar at 150%. */
+	sdl.usable_size = {1920, 1008};
+	auto r{gl_request()};
+	const auto size_for{[&](const pixel_size configured) {
+		r.size = configured;
+		const auto opened{dcx::sdl::open_display(r, fake_ops{&sdl})};
+		const auto at_opening{sdl.window_size};
+		r.size = {320, 240};
+		auto resized{dcx::sdl::open_display(r, fake_ops{&sdl})};
+		dcx::sdl::set_windowed_size(resized, configured, fake_ops{&sdl});
+		BOOST_TEST((sdl.window_size == at_opening));
+		return at_opening;
+	}};
+	/* Seven eighths of 1008 is 882: the rest is the title bar's. */
+	BOOST_TEST((size_for({1024, 768}) == pixel_size{1176, 882}));
+	/* A wide one is held by the width. */
+	BOOST_TEST((size_for({1600, 400}) == pixel_size{1920, 480}));
+	BOOST_TEST((size_for({640, 480}) == pixel_size{960, 720}));
+	BOOST_TEST((size_for({1920, 1080}) == pixel_size{1920, 1080}));
+	sdl.usable_size = {};
+	BOOST_TEST((size_for({1024, 768}) == pixel_size{1536, 1152}));
 }
 
 /* Test that a hidden window has the configured size on every display: its
