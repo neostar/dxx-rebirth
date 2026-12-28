@@ -49,9 +49,10 @@ struct gl_front_end
 	 * through the front end's shadows of both (OGL_ENABLE and the
 	 * texture's wrap state), which the code not yet drawing through the
 	 * device reads.  That code binds textures behind the state shadow's
-	 * back, so the adapter calls this on every textured draw.
+	 * back, so the adapter calls this on every textured draw.  False skips
+	 * the draw.
 	 */
-	std::function<void(texture_slot, std::uint32_t name, render::wrap)> textured;
+	std::function<bool(texture_slot, std::uint32_t name, render::wrap)> textured;
 	/* GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, 0 without the extension: the
 	 * anisotropy an anisotropic texture gets above 1.
 	 */
@@ -132,12 +133,10 @@ class gl_device final : public device
 	 * did.  The pixels go up as GL_RGBA in the image's internal format
 	 * (GL_RGBA on GLES, where the two must match).  A null image deletes
 	 * the slot's texture; texture_slot::none holds none and throws
-	 * std::invalid_argument.
+	 * std::invalid_argument, and an image for a slot past
+	 * gl::texture_names::max_slot throws std::length_error.
 	 */
 	void texture(texture_slot slot, const texture_image *image) override;
-	/* The GL texture name of slot, 0 when it holds none. */
-	[[nodiscard]]
-	std::uint32_t gl_name(texture_slot slot) const;
 	/* Takes the textures of from, a device of the same GL context that
 	 * this one replaces, as upstream keeps them across an SDL2 mode change;
 	 * from is left with none.  Throws std::logic_error when this device

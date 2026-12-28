@@ -302,7 +302,11 @@ void gl_device::draw(const draw_call &call)
 	shadow_.apply(gl, call);
 	const bool textured{call.texture != texture_slot::none};
 	if (textured)
-		front_end_.textured(call.texture, names_.find(call.texture), call.state.wrap);
+	{
+		if (!front_end_.textured(call.texture, names_.find(call.texture), call.state.wrap))
+		    [[unlikely]]
+			return;
+	}
 	else
 		front_end_.untextured();
 	if (call.vertices.empty())
@@ -328,6 +332,9 @@ void gl_device::texture(const texture_slot slot, const texture_image *const imag
 {
 	if (slot == texture_slot::none)
 		throw std::invalid_argument("gl_device::texture: texture_slot::none holds no texture");
+	/* Before GL makes a name that the table would then refuse. */
+	if (image && slot.index > gl::texture_names::max_slot)
+		throw std::length_error("gl_device::texture: a slot past texture_names::max_slot");
 	if (const GLuint old{names_.exchange(slot, 0)}; old != 0)
 		glDeleteTextures(1, &old);
 	if (!image)
@@ -337,11 +344,6 @@ void gl_device::texture(const texture_slot slot, const texture_image *const imag
 	(void)names_.exchange(slot, name);
 	glBindTexture(GL_TEXTURE_2D, name);
 	upload(*image, front_end_.max_anisotropy);
-}
-
-std::uint32_t gl_device::gl_name(const texture_slot slot) const
-{
-	return names_.find(slot);
 }
 
 void gl_device::take_textures(gl_device &from)

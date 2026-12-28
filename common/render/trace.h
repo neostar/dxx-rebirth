@@ -20,7 +20,8 @@
  * Payloads by kind (enums as u8, booleans as u8 0 or 1):
  *   1 clear: u8 flags, bit 0 colour, bit 1 depth, at least one set
  *   2 present: u32 frame
- *   3 texture: u32 slot (not 0, which is none), u8 has image; with one:
+ *   3 texture: u32 slot (not 0, which is none; the GL replay takes an
+ *     image up to slot 2^20-1, texture_names::max_slot), u8 has image; with one:
  *     u32 width, u32 height (each at most max_texture_side), format,
  *     filter, anisotropic, has_transparency, width*height*4 bytes
  *   4 draw: topology, u32 slot, blend, depth, cull, f32 alpha_ref, wrap,

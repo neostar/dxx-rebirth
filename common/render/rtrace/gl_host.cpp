@@ -247,6 +247,7 @@ gl_host::gl_host(const extent target, const std::uint32_t samples)
 						                                                : GL_CLAMP_TO_EDGE};
 	                      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, mode);
 	                      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, mode);
+	                      return true;
                       },
                   .max_anisotropy = context_max_anisotropy(),
               }}

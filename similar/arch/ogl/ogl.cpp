@@ -1323,11 +1323,17 @@ void ogl_create_device()
 		.untextured = []() { OGL_DISABLE(TEXTURE_2D); },
 		.textured = [](const render::texture_slot slot, const GLuint name, const render::wrap wrap) {
 			const auto tex{ogl_texture_of(slot)};
-			if (!tex || !name) [[unlikely]]
+			if (!tex || !tex->handle) [[unlikely]]
 				throw std::logic_error("ogl_device: textured draw of a slot that holds no texture");
+			/* GL made no texture, as without a current context: the game
+			 * goes on without the draw.
+			 */
+			if (!name) [[unlikely]]
+				return false;
 			OGL_ENABLE(TEXTURE_2D);
 			OGL_BINDTEXTURE(name);
 			ogl_texwrap(tex, wrap == render::wrap::repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+			return true;
 		},
 		.max_anisotropy = ogl_maxanisotropy,
 	})};

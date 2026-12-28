@@ -790,7 +790,7 @@ BOOST_AUTO_TEST_CASE(gl_mipmaps_are_glus_box_filter)
 		                                   .has_transparency = true},
 		                                  level};
 		d.texture({1}, &image);
-		glBindTexture(GL_TEXTURE_2D, d.gl_name({1}));
+		/* The upload left it bound (gl_device::texture). */
 		render::extent s{size};
 		const std::uint32_t levels{render::mip_level_count(size)};
 		for (std::uint32_t l{1}; l != levels; ++l)
@@ -915,6 +915,44 @@ BOOST_AUTO_TEST_CASE(textured_draw_takes_its_wrap)
 		BOOST_TEST((column(rgb, 24) == blue_rgb));
 		BOOST_TEST((column(rgb, 40) == (wrap == render::wrap::repeat ? red_rgb : blue_rgb)));
 	}
+}
+
+/* Test that a textured draw whose texture the front end cannot give draws
+ * nothing, as the game wants when GL made no texture, and that the draw
+ * after it draws.
+ */
+BOOST_AUTO_TEST_CASE(draw_the_front_end_skips_draws_nothing)
+{
+	const render::rtrace::gl_host host{target};
+	render::gl_device d{
+	    render::gl_caps(0),
+	    {.swap = [] {},
+		 .target = [] { return target; },
+		 .untextured = [] { glDisable(GL_TEXTURE_2D); },
+		 .textured = [](render::texture_slot, std::uint32_t, render::wrap) { return false; },
+		 .max_anisotropy = 0}};
+	d.clear({.color = true, .depth = true});
+	const textured_quad skipped{{1}, render::wrap::clamp, 1};
+	d.draw(skipped.call);
+	BOOST_TEST(every_pixel_is(drawing(d), {{0, 0, 0}}));
+	const quad q{red};
+	d.draw(q.call);
+	BOOST_TEST(every_pixel_is(drawing(d), {{255, 0, 0}}));
+}
+
+/* Test that an image for a slot past the last the adapter keeps is refused. */
+BOOST_AUTO_TEST_CASE(image_past_the_last_slot_is_refused)
+{
+	render::rtrace::gl_host host{target};
+	constexpr std::array<std::uint8_t, 4> white{{255, 255, 255, 255}};
+	const render::texture_image image{{.size = {.width = 1, .height = 1},
+	                                   .format = render::texture_format::rgba8,
+	                                   .filter = render::filter::nearest,
+	                                   .anisotropic = false,
+	                                   .has_transparency = false},
+	                                  white};
+	BOOST_CHECK_THROW(host.device().texture({render::gl::texture_names::max_slot + 1}, &image),
+	                  std::length_error);
 }
 
 /* Test that a textured draw of a slot that holds no texture, which a
