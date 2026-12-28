@@ -5551,6 +5551,10 @@ class DXXArchive(DXXCommon):
 	get_objects_sdl_harness = DXXCommon.create_lazy_object_getter((
 'common/sdl/harness_record.cpp',
 ))
+	# A hidden SDL3 run ends on an SDL assertion, which SDL shows in a dialog.
+	get_objects_sdl3_harness = DXXCommon.create_lazy_object_getter((
+'common/sdl/assertion_exit.cpp',
+))
 	get_objects_arch_sdlmixer = DXXCommon.create_lazy_object_getter((
 'common/arch/sdl/digi_mixer_music.cpp',
 'common/arch/sdl/jukebox.cpp',
@@ -6094,6 +6098,8 @@ class DXXProgram(DXXCommon):
 			objects.extend(static_archive_construction.get_objects_arch_ogl_trace())
 		if user_settings.dbg_harness:
 			objects.extend(static_archive_construction.get_objects_sdl_harness())
+			if user_settings.sdl3:
+				objects.extend(static_archive_construction.get_objects_sdl3_harness())
 		if user_settings.editor:
 			objects.extend(self.get_objects_editor())
 			objects.extend(static_archive_construction.get_objects_editor())

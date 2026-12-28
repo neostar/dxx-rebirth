@@ -173,7 +173,8 @@ DXX_DBG_HIDDEN=1 DXX_DBG_FIXED_FRAMETIME=30 DXX_DBG_FRAMEHASH=$PWD/traces/local/
   opens no real controller: the harness sets `SDL_JOYSTICK_HIDAPI`, `SDL_JOYSTICK_IOKIT` and
   `SDL_JOYSTICK_MFI` to 0 before `SDL_Init` (`common/debug/harness_joysticks.h`), and `run.sh`
   exports the same three for every binary. Set `SDL_ASSERT=ignore` so an SDL assertion logs
-  instead of opening a dialog: fail a run whose output holds `Assertion`.
+  instead of opening a dialog: fail a run whose output holds `Assertion`. A hidden SDL3 run ends
+  with status 1 on one, whatever `SDL_ASSERT` says, once `gr_init` has begun.
 - On SDL3 a pad plugged in at tick 0 opens at the first `event_poll`, so a pilot that `-pilot`
   creates before any frame (harness builds with `-notitles` only) gets the keyboard's defaults
   where SDL2 gives the pad's. S6 plugs its pad in during the titles; release builds create pilots

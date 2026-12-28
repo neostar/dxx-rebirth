@@ -70,6 +70,7 @@
 #include "common/debug/hidden_window.h"
 #endif
 #if SDL_MAJOR_VERSION == 3
+#include "common/sdl/assertion_exit.h"
 #include "common/sdl/display.h"
 #include "event.h"
 #endif
@@ -974,6 +975,7 @@ int gr_init()
 	else if (window.value() == harness_window::hidden)
 	{
 		request.hidden = true;
+		sdl::exit_on_sdl_assertion();
 		con_puts(CON_NORMAL, "DXX_DBG_HIDDEN: the window stays hidden");
 	}
 #endif
