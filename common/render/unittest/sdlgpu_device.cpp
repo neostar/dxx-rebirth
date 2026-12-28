@@ -2286,6 +2286,48 @@ BOOST_AUTO_TEST_CASE(presents_after_the_swapchain_changes_its_format)
 	BOOST_TEST(d->window_frames().drawn == 3u);
 }
 
+/* Test that a window of the target's size shows the presented picture bit
+ * for bit, black and white by turns, at the size of a 16-inch MacBook Pro's
+ * display.  A guard for GPUs whose smoothing sampler rounds between texels:
+ * an M1 Max's does not, at any size tried up to 7677x4319.
+ */
+BOOST_AUTO_TEST_CASE(a_window_of_the_targets_size_is_not_smoothed)
+{
+	constexpr render::extent size{.width = 3456, .height = 2234};
+	std::vector<std::uint8_t> rgba;
+	rgba.reserve(render::image_bytes(size, render::pixel_format::rgba8));
+	for (std::uint32_t y{0}; y != size.height; ++y)
+		for (std::uint32_t x{0}; x != size.width; ++x)
+		{
+			const auto level{static_cast<std::uint8_t>((x + y) % 2 == 0 ? 0 : 255)};
+			rgba.insert(rgba.end(), {level, level, level, 255});
+		}
+	const render::texture_image image{{.size = size,
+	                                   .format = render::texture_format::rgba8,
+	                                   .filter = render::filter::nearest,
+	                                   .anisotropic = false,
+	                                   .has_transparency = false},
+	                                  rgba};
+	const auto w{make_hidden_window()};
+	const auto d{sdlgpu::device::create(test_config(size))};
+	const auto claim{d->claim(w.get())};
+	BOOST_REQUIRE(claim);
+	d->texture({1}, &image);
+	textured_quad q{{1}};
+	q.call.viewport.size = size;
+	d->draw(q.call);
+	d->present();
+	std::vector<std::uint8_t> rgb(render::image_bytes(size, render::pixel_format::rgb8));
+	d->read_pixels(render::read_source::presented, {.x = 0, .y = 0, .size = size},
+	               render::pixel_format::rgb8, rgb);
+	BOOST_TEST(rgb.at(0) != rgb.at(3));
+	const auto shown{window_image(*d, size)};
+	std::size_t other{0};
+	for (std::size_t i{0}; i != rgb.size(); ++i)
+		other += shown.at(i) != rgb.at(i);
+	BOOST_TEST(other == 0u);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 /* Test the D3D12 clear-value rule (sdlgpu_clears.h) without a GPU: the

@@ -1042,14 +1042,14 @@ struct device::state
 		return window && window->window != nullptr ? window.get() : nullptr;
 	}
 	/* Records a pass that draws the presented picture over all of texture, a
-	 * colour target of w's format; false when SDL refuses the pass.  Not
-	 * SDL_BlitGPUTexture: its pass sets the full-target viewport a second
-	 * time, which Metal's validation reports ("redundant setViewport.",
-	 * 3.4.22).
+	 * colour target of w's format and of size; false when SDL refuses the
+	 * pass.  Not SDL_BlitGPUTexture: its pass sets the full-target viewport
+	 * a second time, which Metal's validation reports ("redundant
+	 * setViewport.", 3.4.22).
 	 */
 	[[nodiscard]]
 	bool draw_presented(SDL_GPUCommandBuffer *const cb, const claimed_window &w,
-	                    SDL_GPUTexture *const texture) const
+	                    SDL_GPUTexture *const texture, const render::extent size) const
 	{
 		SDL_GPUColorTargetInfo target{};
 		target.texture = texture;
@@ -1061,8 +1061,9 @@ struct device::state
 		SDL_BindGPUGraphicsPipeline(pass, w.pipeline.get());
 		const SDL_GPUBufferBinding vertex_binding{.buffer = w.triangle.get(), .offset = 0};
 		SDL_BindGPUVertexBuffers(pass, 0, &vertex_binding, 1);
-		/* Smoothed; texel for pixel where the sizes match. */
-		const sampler_key sampler{.filter = render::filter::trilinear};
+		/* Texel for pixel where the sizes match, else smoothed. */
+		const sampler_key sampler{.filter = size == cfg.target ? render::filter::nearest
+		                                                       : render::filter::trilinear};
 		const SDL_GPUTextureSamplerBinding picture{.texture = targets.presented.get(),
 		                                           .sampler = samplers.at(index_of(sampler)).get()};
 		SDL_BindGPUFragmentSamplers(pass, 0, &picture, 1);
@@ -1120,7 +1121,7 @@ struct device::state
 		try
 		{
 			w->match_format(*ledger);
-			drew = draw_presented(cb.get(), *w, texture);
+			drew = draw_presented(cb.get(), *w, texture, size);
 			if (!drew)
 				failed = sdl_error("SDL_BeginGPURenderPass");
 		}
@@ -1506,7 +1507,7 @@ void device::read_window_image(const render::extent size, const std::span<std::u
 	const auto image{create_target(d, *s.ledger, w->format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, size,
 	                               target_clears_of({}))};
 	command_buffer cb{d};
-	if (!s.draw_presented(cb.get(), *w, image.get()))
+	if (!s.draw_presented(cb.get(), *w, image.get(), size))
 		sdl_failed("SDL_BeginGPURenderPass");
 	const read_clip whole{.source_x = 0, .source_y = 0, .size = size, .dest_x = 0, .dest_y = 0};
 	const auto download{record_download(d, *s.ledger, cb.get(), image.get(), whole)};
