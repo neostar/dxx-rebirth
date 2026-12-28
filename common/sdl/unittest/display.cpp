@@ -178,6 +178,12 @@ struct fake_ops
 			sdl->error = "no swapchain";
 			return nullptr;
 		}
+		/* As render::sdlgpu::device::claim: one claim at a time. */
+		if (sdl->claims != 0)
+		{
+			sdl->error = "claimed already";
+			return nullptr;
+		}
 		sdl->has_swapchain = true;
 		return std::make_unique<fake_handle>(&sdl->claims);
 	}
