@@ -5254,6 +5254,9 @@ class DXXArchive(DXXCommon):
 		RuntimeTest('test-direct-front', (
 			'common/render/unittest/direct_front.cpp',
 			)),
+		RuntimeTest('test-fatal-device', (
+			'common/render/unittest/fatal_device.cpp',
+			)),
 		RuntimeTest('test-gl-texture-names', (
 			'common/render/unittest/gl_texture_names.cpp',
 			)),
