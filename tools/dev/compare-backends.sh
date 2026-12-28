@@ -14,9 +14,10 @@
 # gate).  On Metal, a committed synthetic trace that is pinned as identical
 # to GL (every one but lines and filters, pinned to Metal's own frames) is
 # held bit-exact instead, as are all traces with --exact.
-# Prints a verdict per frame and one per trace.  Exit status 0 when the
-# trace passes, 1 when it fails (also a missing or failed program, a frame
-# that is missing, empty or of another size, or SDL_GPU running another
+# Prints rtrace-gpu's counts of clamped and dropped viewports, and a verdict
+# per frame and one per trace.  Exit status 0 when the trace passes, 1 when it
+# fails (also a missing or failed program, a frame that is missing, empty or
+# of another size, or SDL_GPU running another
 # driver than BACKEND), 2 on a usage error.  A platform piece that does not
 # exist yet is a SKIP line naming its ticket, no verdict, exit status 0 --
 # which reads as a pass to a caller that checks only the status: a gate
@@ -286,6 +287,9 @@ if [[ -z $gpu_frames ]]; then
 		echo "compare-backends: rtrace-gpu ran on $ran, not $driver_name, on $trace" >&2
 		exit 1
 	fi
+	# The clamped and dropped viewports of the replay (#37): the count, and
+	# the adapter's line naming the first of each, which says what caused it.
+	tr -d '\r' < "$out/gpu.out" | grep -E '^rtrace-gpu: viewports: |sdlgpu: viewport '
 fi
 
 # A committed synthetic trace pinned as identical to GL stays exact on Metal.

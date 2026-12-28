@@ -22,7 +22,8 @@ export NO_WINDOW_FRONTMOST_CMD=$_scratch_root/frontmost
 # "PIXELS DELTA" adds DELTA to the first PIXELS pixels of every frame;
 # $FAKE_DROP_<SIDE> deletes that frame's file after the log is written;
 # $FAKE_STATUS_<SIDE> is the exit status (default 0).  The GPU program
-# prints SDL's driver line for $FAKE_DRIVER (default Metal; empty: none).
+# prints SDL's driver line for $FAKE_DRIVER (default Metal; empty: none),
+# and $FAKE_GPU_SAYS, a line, when set.
 # Each call goes to calls.log beside the fakes.
 fake_bins()
 {
@@ -36,6 +37,9 @@ side=@SIDE@
 echo "$side ${1##*/} driver=${SDL_GPU_DRIVER-unset} logging=${SDL_LOGGING-unset} frames=${RTRACE_FRAMES_DIR-unset}" >> "$here/calls.log"
 if [[ $side == GPU && -n ${FAKE_DRIVER-Metal} ]]; then
 	echo "INFO: SDL_GPU Driver: ${FAKE_DRIVER-Metal}"
+fi
+if [[ $side == GPU && -n ${FAKE_GPU_SAYS-} ]]; then
+	echo "$FAKE_GPU_SAYS"
 fi
 v=FAKE_FILLS_$side; fills=${!v-100 100}
 v=FAKE_SIZE_$side; size=${!v-64x48}
@@ -121,6 +125,20 @@ cb()
 	out=$("$CB" --rtrace "$f/fake-GL" --rtrace-gpu "$f/fake-GPU" \
 		"$@" 2>&1) && rc=0 || rc=$?
 	printf '%s\nstatus %s\n' "$out" "$rc"
+}
+
+# Test that the viewport count rtrace-gpu reports, and SDL_GPU's line naming
+# the first clamped viewport, appear in the output (#37), also on a pass.
+test_viewport_counts_are_reported()
+{
+	local f out line
+	f=$(fake_bins)
+	line='INFO: sdlgpu: viewport (-1, 0, 66x48) reaches past the 64x48 target: clamped to it'
+	out=$(FAKE_GPU_SAYS="$line
+rtrace-gpu: viewports: 7 draws clamped, 0 dropped" cb "$f" "$TRACE" metal)
+	assert_contains "$out" "rtrace-gpu: viewports: 7 draws clamped, 0 dropped"
+	assert_contains "$out" "viewport (-1, 0, 66x48) reaches past"
+	assert_contains "$out" "status 0"
 }
 
 # Test that identical frames of a trace pinned as identical pass on Metal,
