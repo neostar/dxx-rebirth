@@ -17,6 +17,7 @@
 #include <string_view>
 
 #include "common/render/device.h"
+#include "common/render/recording_device.h"
 #include "common/render/render_device.h"
 
 namespace dcx::render::rtrace {
@@ -32,12 +33,16 @@ using device_host = std::function<void(extent, const std::function<void(device &
  * be written fails the replay.  With game_log, each frame's line also goes
  * there with the hash of its rows bottom first, the order GL reads them in
  * and the game's frame hash log hashes them in (DXX_DBG_FRAMEHASH), so a
- * replay's frames compare with the game's line by line.
+ * replay's frames compare with the game's line by line.  With record_log,
+ * the record hashes of the frames record_frames names go there
+ * (record_hashes.h), numbered by the replay's presents.
  */
 struct replay_outputs
 {
 	std::string_view frames_dir;
 	std::ostream *game_log;
+	std::ostream *record_log{nullptr};
+	frame_range record_frames{.first = 0, .last = 0};
 };
 
 /* Replays the trace at path through host's device, writing the frame hash
@@ -52,9 +57,10 @@ int replay_file(std::string_view path, std::ostream &log, const device_host &hos
 /* The whole program: `name TRACE [LOG]`, the lines to LOG, created or
  * emptied first, or to stdout; with RTRACE_FRAMES_DIR set, each frame to
  * that directory, and with RTRACE_GAME_LOG set, the game-order lines to
- * that file, created or emptied first (replay_outputs); 2 on a usage
- * error, else replay_file's status, 1 when a log cannot be written or an
- * exception escapes.
+ * that file, created or emptied first, and with RTRACE_RECORD_HASHES and
+ * RTRACE_RECORD_HASH_FRAMES=FIRST-LAST set, both or neither, the record
+ * hashes to that file (replay_outputs); 2 on a usage error, else replay_file's status, 1 when a log
+ * cannot be written or an exception escapes.
  */
 [[nodiscard]]
 int run(int argc, char **argv, const char *name, const device_host &host);

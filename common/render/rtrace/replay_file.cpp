@@ -18,6 +18,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <ostream>
 #include <span>
 #include <stdexcept>
@@ -26,8 +27,10 @@
 #include <vector>
 
 #include "common/debug/frame_hash.h"
+#include "common/debug/trace_harness.h"
 #include "common/render/device.h"
 #include "common/render/readback.h"
+#include "common/render/record_hashes.h"
 #include "common/render/replay.h"
 #include "common/render/trace.h"
 
@@ -109,7 +112,13 @@ int replay_file(const std::string_view path, std::ostream &log, const device_hos
 	unsigned frames{0};
 	std::expected<void, render::trace::read_error> done;
 	host(h.value().target, [&](render::device &d) {
-		done = render::replay(r, d, [&](const render::replayed_frame &f) {
+		std::optional<render::record_hash_device> hasher;
+		if (outputs.record_log)
+			hasher.emplace(
+			    d, outputs.record_frames, [t = h.value().target] { return t; },
+			    [&outputs](const std::string_view line) { *outputs.record_log << line; });
+		render::device &to{hasher ? hasher.value() : d};
+		done = render::replay(r, to, [&](const render::replayed_frame &f) {
 			++frames;
 			if (!outputs.frames_dir.empty())
 				write_frame(outputs.frames_dir, f);
@@ -132,7 +141,8 @@ int replay_file(const std::string_view path, std::ostream &log, const device_hos
 		std::cerr << name << ": " << path << ": no frame presented\n";
 		return 1;
 	}
-	if (!log.flush() || (outputs.game_log && !outputs.game_log->flush()))
+	if (!log.flush() || (outputs.game_log && !outputs.game_log->flush()) ||
+	    (outputs.record_log && !outputs.record_log->flush()))
 	{
 		std::cerr << name << ": cannot write the frame hashes\n";
 		return 1;
@@ -151,8 +161,31 @@ int run(const int argc, char **const argv, const char *const name, const device_
 	}
 	const char *const dir_env{std::getenv("RTRACE_FRAMES_DIR")};
 	const char *const game_env{std::getenv("RTRACE_GAME_LOG")};
+	const char *const hashes_env{std::getenv("RTRACE_RECORD_HASHES")};
+	const char *const range_env{std::getenv("RTRACE_RECORD_HASH_FRAMES")};
+	const bool hashes{hashes_env && *hashes_env};
+	std::optional<frame_range> range;
+	if (range_env && *range_env)
+		range = dcx::parse_frame_range(range_env);
+	if (hashes != (range_env && *range_env) || (hashes && !range))
+	{
+		std::cerr
+		    << name
+		    << ": RTRACE_RECORD_HASHES and RTRACE_RECORD_HASH_FRAMES=FIRST-LAST go together\n";
+		return 2;
+	}
 	try
 	{
+		std::ofstream record_log;
+		if (hashes)
+		{
+			record_log.open(hashes_env, std::ios::binary | std::ios::trunc);
+			if (!record_log)
+			{
+				std::cerr << name << ": cannot create " << hashes_env << '\n';
+				return 1;
+			}
+		}
 		std::ofstream game_log;
 		if (game_env && *game_env)
 		{
@@ -164,7 +197,10 @@ int run(const int argc, char **const argv, const char *const name, const device_
 			}
 		}
 		const replay_outputs outputs{.frames_dir = dir_env ? dir_env : "",
-		                             .game_log = game_log.is_open() ? &game_log : nullptr};
+		                             .game_log = game_log.is_open() ? &game_log : nullptr,
+		                             .record_log = hashes ? &record_log : nullptr,
+		                             .record_frames =
+		                                 range.value_or(frame_range{.first = 0, .last = 0})};
 		int rc{0};
 		if (args.size() == 2)
 			rc = replay_file(args[1], std::cout, host, name, outputs);
@@ -190,6 +226,15 @@ int run(const int argc, char **const argv, const char *const name, const device_
 			if (rc == 0 && !game_log)
 			{
 				std::cerr << name << ": cannot write " << game_env << '\n';
+				return 1;
+			}
+		}
+		if (record_log.is_open())
+		{
+			record_log.close();
+			if (rc == 0 && !record_log)
+			{
+				std::cerr << name << ": cannot write " << hashes_env << '\n';
 				return 1;
 			}
 		}

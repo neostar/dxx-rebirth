@@ -16,6 +16,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -1434,4 +1435,69 @@ BOOST_AUTO_TEST_CASE(replay_logs_the_games_bottom_first_hashes)
 	std::string extra;
 	BOOST_TEST(!(game_lines >> extra));
 	std::filesystem::remove_all(dir);
+}
+
+/* Test that a replay asked for record hashes writes, for the frames of the
+ * range alone, one line per record numbered from 0, the last at the present
+ * with the hash of the frame the replay's log holds.
+ */
+BOOST_AUTO_TEST_CASE(replay_writes_record_hashes_of_the_range)
+{
+	const auto &suite{boost::unit_test::framework::master_test_suite()};
+	BOOST_REQUIRE(suite.argc == 12);
+	// NOLINTNEXTLINE(clang-diagnostic-unsafe-buffer-usage-in-container): argv holds argc pointers
+	const std::span<char *const> args{suite.argv, static_cast<std::size_t>(suite.argc)};
+	const render::rtrace::device_host host{
+	    [](const render::extent t, const std::function<void(render::device &)> &use) {
+		    render::rtrace::gl_host h{t};
+		    use(h.device());
+	    }};
+	std::ostringstream log, record_log;
+	BOOST_REQUIRE(render::rtrace::replay_file(args[1], log, host, "test-rtrace",
+	                                          {.frames_dir = {},
+	                                           .game_log = nullptr,
+	                                           .record_log = &record_log,
+	                                           .record_frames = {.first = 1, .last = 1}}) == 0);
+	std::istringstream frames{log.str()}, records{record_log.str()};
+	std::string frame, size, hash, frame_hash;
+	while (frames >> frame >> size >> hash)
+		if (frame == "1")
+			frame_hash = hash;
+	std::string record, call, last_hash;
+	std::size_t count{0};
+	while (records >> frame >> record >> hash)
+	{
+		BOOST_TEST(frame == "1");
+		BOOST_TEST(record == std::to_string(count));
+		std::getline(records, call);
+		last_hash = hash;
+		++count;
+	}
+	BOOST_TEST(count > 1u);
+	BOOST_TEST(call == " present");
+	BOOST_TEST(last_hash == frame_hash);
+}
+
+/* Test that rtrace refuses a record hash file without its frame range, or
+ * the range without the file, before it replays anything.
+ */
+BOOST_AUTO_TEST_CASE(record_hash_variables_go_together)
+{
+	bool hosted{false};
+	const render::rtrace::device_host host{
+	    [&hosted](const render::extent, const std::function<void(render::device &)> &) {
+		    hosted = true;
+	    }};
+	std::string name{"rtrace"}, trace_path{"/nonexistent.rtr"};
+	std::array<char *, 2> argv{name.data(), trace_path.data()};
+	BOOST_REQUIRE(unsetenv("RTRACE_RECORD_HASH_FRAMES") == 0);
+	BOOST_REQUIRE(setenv("RTRACE_RECORD_HASHES", "/x", 1) == 0);
+	BOOST_TEST(render::rtrace::run(2, argv.data(), "rtrace", host) == 2);
+	BOOST_REQUIRE(setenv("RTRACE_RECORD_HASH_FRAMES", "2-1", 1) == 0);
+	BOOST_TEST(render::rtrace::run(2, argv.data(), "rtrace", host) == 2);
+	BOOST_REQUIRE(unsetenv("RTRACE_RECORD_HASHES") == 0);
+	BOOST_REQUIRE(setenv("RTRACE_RECORD_HASH_FRAMES", "1-2", 1) == 0);
+	BOOST_TEST(render::rtrace::run(2, argv.data(), "rtrace", host) == 2);
+	BOOST_REQUIRE(unsetenv("RTRACE_RECORD_HASH_FRAMES") == 0);
+	BOOST_TEST(!hosted);
 }
