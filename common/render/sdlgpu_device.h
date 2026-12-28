@@ -266,8 +266,8 @@ class device final : public render::device
 	 * as resize does: for choose_samples' answer or, where that cannot be
 	 * made, for the next lower count the device supports.  Returns the count
 	 * the device now has; the one it had when none could be made, with the
-	 * targets and pipelines it had.  The count the device has changes
-	 * nothing.
+	 * targets and pipelines it had, but without what was recorded where a
+	 * submit failed.  The count the device has changes nothing.
 	 */
 	std::uint32_t set_samples(std::uint32_t wanted);
 
@@ -281,7 +281,8 @@ class device final : public render::device
 	/* Presents to the claimed window as the VSync setting asks
 	 * (choose_present_mode) and returns the mode it now has; a claim starts
 	 * with VSYNC.  A change waits for the GPU.  Throws std::logic_error
-	 * without a claimed window, std::runtime_error when SDL fails.
+	 * without a claimed window, std::runtime_error when SDL fails, which may
+	 * leave the window without a swapchain: end the claim and claim again.
 	 */
 	present_mode set_vsync(bool vsync, macos_immediate m = macos_immediate::refuse);
 	/* The presents since the device was made that drew into a window, and

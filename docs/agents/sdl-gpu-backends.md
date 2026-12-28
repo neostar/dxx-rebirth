@@ -266,12 +266,19 @@ second without a free one (V-A1); holding three did not provoke it on a hidden w
 size, in a second command buffer, so that the wait for the display holds up no draws.
 
 - `window_takes_frames` skips the acquire while the window is minimised or occluded, where
-  drawables may run out. A nil drawable for a visible window stays open: setting
-  `allowsNextDrawableTimeout` to NO on the layer (found by `SDL_PROP_WINDOW_COCOA_METAL_VIEW_TAG_NUMBER`)
-  would wait instead of aborting; untried.
-- The picture goes through a pass of the adapter's own, one triangle with the smooth clamp sampler.
-  `SDL_BlitGPUTexture` sets the full-target viewport that its pass already has, and Metal's
-  validation reports "redundant setViewport.", which `gpu-validate.sh` fails on.
+  drawables may run out, and waits for the GPU to be idle instead. Only a command buffer that asked
+  for a swapchain texture makes the Vulkan backend free finished ones while a window is claimed (S4
+  `:10132`, `:10794`), and the texture is what bounds the frames in flight. A frame that SDL answers
+  with a NULL texture ends the same way.
+- A nil drawable for a window that is seen stays open. SDL main answers it with a NULL texture and no
+  error ("Present with the core animation transaction during live resize on macOS"), which `present`
+  then skips; 3.4.22 needs that hunk as a patch. `allowsNextDrawableTimeout` = NO is no way out: it
+  hangs the main thread for as long as the display sleeps.
+- The picture goes through a pass of the adapter's own, one triangle, sampled nearest at the
+  target's size and smoothed at another. The pipeline follows the swapchain's format, which SDL may
+  change when it makes the swapchain again. `SDL_BlitGPUTexture` sets the full-target viewport that
+  its pass already has, and Metal's validation reports "redundant setViewport.", which
+  `gpu-validate.sh` fails on.
 - `choose_present_mode` maps the VSync setting; on macOS off stays VSYNC until the caller passes
   `macos_immediate::allow`. No run has presented with IMMEDIATE or MAILBOX, or to a Vulkan or D3D12
   window.
