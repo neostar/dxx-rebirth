@@ -72,3 +72,25 @@ BOOST_AUTO_TEST_CASE(negative_initial_right_sample_is_preserved)
 {
 	check_initial_samples(256, -256);
 }
+
+/* Test that a predictor which leaves the 16-bit range wraps, in both
+ * directions, and that the samples after it carry on from the wrapped value.
+ */
+BOOST_AUTO_TEST_CASE(predictor_wraps_at_16_bits)
+{
+	/* The table's largest steps up and down. */
+	const auto up = std::ranges::max_element(audio_exp_table);
+	const auto down = std::ranges::min_element(audio_exp_table);
+	const auto index = [](const auto i) {
+		return static_cast<uint8_t>(std::distance(audio_exp_table.begin(), i));
+	};
+	const auto segment = make_segment(30000, -30000, std::array<uint8_t, 4>{{index(up), index(down), 0, 0}});
+	std::array<int16_t, 6> output{};
+	mveaudio_uncompress(output, segment.data());
+	const int left = 30000 + *up - 65536;
+	const int right = -30000 + *down + 65536;
+	BOOST_TEST(output[2] == left);
+	BOOST_TEST(output[3] == right);
+	BOOST_TEST(output[4] == left);
+	BOOST_TEST(output[5] == right);
+}

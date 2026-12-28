@@ -4,7 +4,6 @@
  * project's Git history.  See COPYING.txt at the top level for license
  * terms and a link to the Git history.
  */
-#include <algorithm>
 #include <ranges>
 #include "mve_audio.h"
 #include "dxxsconf.h"
@@ -37,8 +36,13 @@ static void processSwath(std::span<int16_t> fout, const uint8_t *const data, std
 	for (const auto &&[i, d] : enumerate(std::ranges::subrange(data, std::next(data, fout.size()))))
     {
 		auto &o = offsets[i & 1];
-		o += audio_exp_table[d];
-		fout.front() = std::ranges::clamp(o, int32_t{INT16_MIN}, int32_t{INT16_MAX});
+		/* The predictor is 16 bits wide and wraps.  The table relies on
+		 * it: entries 120-136 are steps of 35563 to 65535 in either
+		 * direction, stored modulo 65536.  Saturating instead puts the
+		 * rest of the segment off by 65536.
+		 */
+		o = static_cast<int16_t>(o + audio_exp_table[d]);
+		fout.front() = o;
 		fout = fout.subspan<1>();
     }
 }
