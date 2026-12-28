@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -374,6 +375,11 @@ BOOST_AUTO_TEST_CASE(game_and_mix_threads_share_only_the_batch)
 			if (MIX_Generate(m, out.data(), bytes) >= 0)
 				pulls.fetch_add(1);
 	}};
+	/* Start with the mix running: on a loaded machine every frame below could
+	 * otherwise be over before its thread's first turn. */
+	const auto deadline{std::chrono::steady_clock::now() + std::chrono::seconds{60}};
+	while (pulls.load() == 0u && std::chrono::steady_clock::now() < deadline)
+		std::this_thread::yield();
 	const auto segment{movie_samples(256)};
 	for (unsigned frame{0}; frame < 400; ++frame)
 	{
