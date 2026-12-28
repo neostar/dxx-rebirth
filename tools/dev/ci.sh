@@ -268,7 +268,15 @@ fi
 # taking over at once one gets the lock, and none removes a lock taken
 # since its check.  The exit removes a lock only while its pid file is ours.
 owned=() takeover='' logs=
-trap '[[ -z $takeover ]] || rmdir "$takeover"
+# The pids of the container runs in progress, each container.sh itself: a
+# signal to ci.sh alone does not reach them, so the exit sends them TERM
+# and waits until they have removed their containers.
+legs_running=()
+trap 'for p in "${legs_running[@]+"${legs_running[@]}"}"; do
+	kill -TERM "$p" 2>/dev/null
+	wait "$p" 2>/dev/null
+done
+[[ -z $takeover ]] || rmdir "$takeover"
 for l in "${owned[@]+"${owned[@]}"}"; do
 	[[ $(cat "$l/pid" 2>/dev/null) != "$$" ]] || rm -rf "$l"
 done
@@ -434,25 +442,39 @@ run_legs()
 		legs+=(container)
 		{
 			echo "== ci: container check.sh ${clean[*]-} ${fast[*]-}"
-			"$dev_dir/container.sh" check "${clean[@]+"${clean[@]}"}" "${fast[@]+"${fast[@]}"}"
+			exec "$dev_dir/container.sh" check "${clean[@]+"${clean[@]}"}" "${fast[@]+"${fast[@]}"}"
 		} > "$logs/container" 2>&1 &
 		pid[container]=$!
+		legs_running+=("$!")
 	fi
 	for leg in "${legs[@]}"; do
 		wait "${pid[$leg]}" || failed+=("$leg")
 		tee -a "$log" < "$logs/$leg"
 	done
+	legs_running=()
 }
 
 # Run part $1 of the merge gate, the command "${@:2}", its output also
-# into the log; add $1 to failed when it fails.
+# into the log; add $1 to failed when it fails.  The container part runs as
+# a job, its pid kept (legs_running): ci.sh can end while it waits.
 gate_part()
 {
 	local part=$1 start=$EPOCHSECONDS rc
 	shift
 	say "== ci: gate part $part: $*"
-	"$@" 2>&1 | tee -a "$log"
-	rc=${PIPESTATUS[0]}
+	if [[ $part == container ]]; then
+		exec 3> >(tee -a "$log")
+		local tee_pid=$!
+		"$@" >&3 2>&1 &
+		legs_running+=("$!")
+		wait "$!" && rc=0 || rc=$?
+		legs_running=()
+		exec 3>&-
+		wait "$tee_pid"
+	else
+		"$@" 2>&1 | tee -a "$log"
+		rc=${PIPESTATUS[0]}
+	fi
 	say "-- ci: gate part $part: $((EPOCHSECONDS - start)) s"
 	[[ $rc -eq 0 ]] || failed+=("$part")
 }

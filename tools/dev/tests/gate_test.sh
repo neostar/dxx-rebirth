@@ -286,6 +286,77 @@ test_without_a_github_pass_the_container_leg_runs()
 	assert_contains "$out" "container ran"
 }
 
+# Put a fake docker into $1 whose `run` makes a container, a file under
+# $1/containers, and whose client ignores INT and TERM, as the real one
+# does; `rm -f NAME` removes it.  After 20 s the client notes that the run
+# was never ended in $1/ran-out.
+lasting_docker()
+{
+	mkdir -p "$1/containers"
+	cat > "$1/docker" <<DOCKER
+#!/usr/bin/env bash
+case \$1 in
+image) exit 0 ;;
+rm) rm -f "$1/containers/\${!#}"; exit 0 ;;
+run) ;;
+*) exit 9 ;;
+esac
+trap '' INT TERM
+while [[ \$# -gt 1 && \$1 != --name ]]; do shift; done
+name=\$2
+: > "$1/containers/\$name"
+: > "$1/started"
+for _ in \$(seq 200); do
+	[[ -e "$1/containers/\$name" ]] || exit 137
+	sleep 0.1
+done
+: > "$1/ran-out"
+DOCKER
+	chmod +x "$1/docker"
+}
+
+# Test that TERM to ci.sh's pid alone, while the container part or the full
+# run's container leg runs, ends the container before ci.sh is gone.
+test_term_to_ci_alone_leaves_no_container()
+{
+	local bin r path ci job
+	for path in tools/dev/toolchain.pins contrib/planted.txt; do
+		bin=$(make_scratch) || die "make_scratch failed"
+		r=$(make_gate_repo "$bin") || die "make_gate_repo failed"
+		change "$r" "$path"
+		lasting_docker "$bin"
+		run_gate "$r" "$bin" --gate --base base > "$bin/out" &
+		job=$!
+		for _ in $(seq 300); do
+			[[ -e $bin/started ]] && break
+			sleep 0.1
+		done
+		[[ -e $bin/started ]] || die "$path: no container started: $(cat "$bin/out")"
+		ci=$(cat "$r/build/ci/lock/pid") || die "$path: no ci.sh lock"
+		kill -TERM "$ci"
+		wait "$job"
+		assert_eq "$(ls "$bin/containers")" "" "$path: containers left"
+		[[ ! -e $bin/ran-out ]] || fail "$path: the run went on to its own end"
+	done
+}
+
+# Test that the container part's output reaches the log, in full, and that
+# its failure fails the gate, naming the part.
+test_container_part_keeps_its_log_and_status()
+{
+	local bin r out rc
+	bin=$(make_scratch) || die "make_scratch failed"
+	r=$(make_gate_repo "$bin") || die "make_gate_repo failed"
+	change "$r" tools/dev/toolchain.pins
+	printf '#!/bin/sh\n[ "$1" = run ] || exit 0\necho first; echo to-stderr >&2; echo last; exit 4\n' \
+		> "$bin/docker"
+	out=$(run_gate "$r" "$bin" --gate --base base) && rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "ci.sh: failed: container"
+	assert_contains "$(cat "$r/build/ci/ci.log")" $'first\nto-stderr\nlast\n-- ci: gate part container'
+	assert_contains "$out" $'first\nto-stderr\nlast\n-- ci: gate part container'
+}
+
 # Test that a change to the SDL_GPU device's sources adds the gpu part,
 # check.sh --gpu, after the gate (#24), and that other game code does not.
 test_gpu_sources_run_the_gpu_programs()
