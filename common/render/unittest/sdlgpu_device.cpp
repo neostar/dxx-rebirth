@@ -42,6 +42,7 @@
 #include "common/render/rtrace/lines_coverage.h"
 #include "common/render/rtrace/sample_trace.h"
 #include "common/render/sdlgpu_clears.h"
+#include "common/render/sdlgpu_window.h"
 #include "common/render/trace.h"
 #include "common/render/unittest/pixel_counts.h"
 #include "common/sdl/dxx-sdl.h"
@@ -362,6 +363,17 @@ hidden_window make_hidden_window()
 	hidden_window w{SDL_CreateWindow("test-sdlgpu", 320, 240, SDL_WINDOW_HIDDEN)};
 	BOOST_REQUIRE(w);
 	return w;
+}
+
+/* The picture d, whose window is claimed, draws into a swapchain texture
+ * of size, as RGB.
+ */
+[[nodiscard]]
+std::vector<std::uint8_t> window_image(sdlgpu::device &d, const render::extent size)
+{
+	std::vector<std::uint8_t> rgb(render::image_bytes(size, render::pixel_format::rgb8));
+	d.read_window_image(size, rgb);
+	return rgb;
 }
 
 /* M6 (research #71): how long the pipeline set took to build from MSL. */
@@ -1949,6 +1961,97 @@ BOOST_AUTO_TEST_CASE(viewport_fixes_are_counted_for_the_devices_life)
 	BOOST_TEST(d->viewport_fixes().dropped == 1u);
 }
 
+/* Test that a device with a claimed, hidden window presents each frame into
+ * it: the presented picture bit for bit where the swapchain has the
+ * target's size, scaled to all of it, upright, where it has another; that
+ * read_pixels still reads the presented picture; and that the window stays
+ * hidden.
+ */
+BOOST_AUTO_TEST_CASE(presents_into_a_claimed_window)
+{
+	const auto w{make_hidden_window()};
+	const auto d{sdlgpu::device::create(test_config(target))};
+	const auto claim{d->claim(w.get())};
+	BOOST_REQUIRE(claim);
+	const auto pixels{checker()};
+	d->texture({1}, &pixels.image);
+	for (unsigned i{0}; i != 4; ++i)
+	{
+		d->draw(textured_quad{{1}}.call);
+		d->present();
+	}
+	BOOST_TEST(d->window_frames().drawn == 4u);
+	BOOST_TEST(d->window_frames().skipped == 0u);
+	const auto rgb{presented(*d)};
+	BOOST_TEST(block_other_than(rgb, 0, 0, 32, 24, blue) == 0u);
+	BOOST_TEST(window_image(*d, target) == rgb, boost::test_tools::per_element());
+	/* Four times as wide, twice as high; away from the quadrants' edges,
+	 * where the filter mixes them.
+	 */
+	constexpr render::extent size{.width = 256, .height = 96};
+	const auto scaled{window_image(*d, size)};
+	const auto at{[&](const std::uint32_t x, const std::uint32_t y) {
+		return pixels_other_than(
+		    std::span{scaled}.subspan((std::size_t{y} * size.width + x) * 3, 300), blue);
+	}};
+	BOOST_TEST(at(0, 0) == 0u);
+	BOOST_TEST(at(20, 40) == 0u);
+	BOOST_TEST(at(150, 0) == 100u);
+	BOOST_TEST(at(0, 60) == 100u);
+	/* Smoothed: column 128, the first right of the middle, is no pure white. */
+	const std::span edge{std::span{scaled}.subspan(std::size_t{128} * 3, 3)};
+	BOOST_TEST(pixels_other_than(edge, white) == 1u);
+	BOOST_TEST(pixels_other_than(edge, blue) == 1u);
+	const std::size_t corner{std::size_t{size.width} * size.height * 3 - 3};
+	BOOST_TEST(pixels_other_than(std::span{scaled}.subspan(corner, 3), green) == 0u);
+	BOOST_TEST((SDL_GetWindowFlags(w.get()) & SDL_WINDOW_HIDDEN) != 0u);
+}
+
+/* Test that a window that changed its size, whose swapchain differs from the
+ * target until the game follows, still gets each frame, before and after
+ * the device is resized to it.
+ */
+BOOST_AUTO_TEST_CASE(presents_while_the_window_is_resized)
+{
+	const auto w{make_hidden_window()};
+	const auto d{sdlgpu::device::create(test_config(target))};
+	const auto claim{d->claim(w.get())};
+	BOOST_REQUIRE(claim);
+	d->draw(quad{{{1, 0, 0, 1}}}.call);
+	d->present();
+	BOOST_REQUIRE(SDL_SetWindowSize(w.get(), 400, 300));
+	SDL_PumpEvents();
+	d->present();
+	d->resize({.width = 400, .height = 300});
+	d->present();
+	BOOST_TEST(d->set_samples(4) == 4u);
+	d->present();
+	BOOST_TEST(d->window_frames().drawn == 4u);
+}
+
+/* Test that a minimised window's frames are skipped, without an error, while
+ * the presented picture goes on for read_pixels, and that a restored one
+ * gets them again.  SDL keeps the minimise of a hidden window pending, in
+ * its flags, and shows nothing.
+ */
+BOOST_AUTO_TEST_CASE(minimised_window_skips_the_frame)
+{
+	const auto w{make_hidden_window()};
+	const auto d{sdlgpu::device::create(test_config(target))};
+	const auto claim{d->claim(w.get())};
+	BOOST_REQUIRE(claim);
+	BOOST_REQUIRE(SDL_MinimizeWindow(w.get()));
+	d->draw(quad{{{1, 0, 0, 1}}}.call);
+	d->present();
+	BOOST_TEST(d->window_frames().drawn == 0u);
+	BOOST_TEST(d->window_frames().skipped == 1u);
+	BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
+	BOOST_REQUIRE(SDL_RestoreWindow(w.get()));
+	d->present();
+	BOOST_TEST(d->window_frames().drawn == 1u);
+	BOOST_TEST((SDL_GetWindowFlags(w.get()) & SDL_WINDOW_HIDDEN) != 0u);
+}
+
 /* Test that a released claim makes the device headless again and frees the
  * window for another claim; that one device holds one window; that a claim
  * SDL refuses is empty, with SDL's reason, and leaves the device headless;
@@ -1974,6 +2077,7 @@ BOOST_AUTO_TEST_CASE(a_claim_is_released_with_its_owner)
 	BOOST_TEST((d->ledger()->counts() == headless));
 	d->draw(quad{{{1, 0, 0, 1}}}.call);
 	d->present();
+	BOOST_TEST(d->window_frames().drawn == 1u);
 	BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
 	const auto again{d->claim(w.get())};
 	BOOST_TEST(!!again);
@@ -2059,6 +2163,19 @@ BOOST_AUTO_TEST_CASE(multisampled_passes_resolve_and_store)
 	const auto single{sdlgpu::pass_targets_of(nullptr, nullptr, ops, clears)};
 	BOOST_TEST((single.color.store_op == SDL_GPU_STOREOP_STORE));
 	BOOST_TEST((single.color.resolve_texture == nullptr));
+}
+
+/* Test that a present asks for no swapchain texture while the window is
+ * minimised or occluded, and does for a hidden, focused or fullscreen one.
+ */
+BOOST_AUTO_TEST_CASE(unseen_windows_take_no_frames)
+{
+	using sdlgpu::window_takes_frames;
+	BOOST_TEST(window_takes_frames(0));
+	BOOST_TEST(window_takes_frames(SDL_WINDOW_HIDDEN));
+	BOOST_TEST(window_takes_frames(SDL_WINDOW_FULLSCREEN | SDL_WINDOW_INPUT_FOCUS));
+	BOOST_TEST(!window_takes_frames(SDL_WINDOW_MINIMIZED));
+	BOOST_TEST(!window_takes_frames(SDL_WINDOW_OCCLUDED | SDL_WINDOW_FULLSCREEN));
 }
 
 /* Test that the ledger counts a release of a kind with none alive as bad

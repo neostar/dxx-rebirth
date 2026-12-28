@@ -28,6 +28,8 @@
 #include "common/render/sdlgpu_clears.h"
 #include "common/render/sdlgpu_frame.h"
 #include "common/render/sdlgpu_probe.h"
+#include "common/render/sdlgpu_window.h"
+#include "common/render/transform_matrix.h"
 #include "common/sdl/dxx-sdl.h"
 #include "common/sdl/sdl_deleter.h"
 #include "common/sdl/sdl_properties.h"
@@ -983,6 +985,7 @@ struct device::state
 	 * device (window_claim).
 	 */
 	std::shared_ptr<claimed_window> window;
+	window_frame_counts window_frames{.drawn = 0, .skipped = 0};
 
 	/* The claimed window, or null. */
 	[[nodiscard]]
@@ -990,6 +993,67 @@ struct device::state
 	{
 		return window && window->window != nullptr ? window.get() : nullptr;
 	}
+	/* Records a pass that draws the presented picture over all of texture, a
+	 * colour target of w's format; false when SDL refuses the pass.  Not
+	 * SDL_BlitGPUTexture: its pass sets the full-target viewport a second
+	 * time, which Metal's validation reports ("redundant setViewport.",
+	 * 3.4.22).
+	 */
+	[[nodiscard]]
+	bool draw_presented(SDL_GPUCommandBuffer *const cb, const claimed_window &w,
+	                    SDL_GPUTexture *const texture) const
+	{
+		SDL_GPUColorTargetInfo target{};
+		target.texture = texture;
+		target.load_op = SDL_GPU_LOADOP_DONT_CARE;
+		target.store_op = SDL_GPU_STOREOP_STORE;
+		SDL_GPURenderPass *const pass{SDL_BeginGPURenderPass(cb, &target, 1, nullptr)};
+		if (pass == nullptr)
+			return false;
+		SDL_BindGPUGraphicsPipeline(pass, w.pipeline.get());
+		const SDL_GPUBufferBinding vertex_binding{.buffer = w.triangle.get(), .offset = 0};
+		SDL_BindGPUVertexBuffers(pass, 0, &vertex_binding, 1);
+		/* Smoothed; texel for pixel where the sizes match. */
+		const sampler_key sampler{.filter = render::filter::trilinear};
+		const SDL_GPUTextureSamplerBinding picture{.texture = targets.presented.get(),
+		                                           .sampler = samplers.at(index_of(sampler)).get()};
+		SDL_BindGPUFragmentSamplers(pass, 0, &picture, 1);
+		const vertex_uniforms clip_space{.projection = matrix_of(render::identity{}),
+		                                 .modelview = matrix_of(render::identity{})};
+		SDL_PushGPUVertexUniformData(cb, 0, &clip_space, sizeof clip_space);
+		const fragment_uniforms textured{.alpha_ref = 0, .use_texture = 1, .pad = {}};
+		SDL_PushGPUFragmentUniformData(cb, 0, &textured, sizeof textured);
+		SDL_DrawGPUPrimitives(pass, window_triangle.size(), 1, 0, 0);
+		SDL_EndGPURenderPass(pass);
+		return true;
+	}
+	/* Records the claimed window's frame into cb, which must then be
+	 * submitted, never cancelled (SDL_AcquireGPUSwapchainTexture), so this
+	 * returns what failed instead of throwing it.
+	 */
+	[[nodiscard]]
+	std::optional<std::string> show(SDL_GPUCommandBuffer *const cb)
+	{
+		const auto *const w{shown_window()};
+		if (w == nullptr)
+			return std::nullopt;
+		SDL_GPUTexture *texture{nullptr};
+		render::extent size{};
+		if (window_takes_frames(SDL_GetWindowFlags(w->window)) &&
+		    !SDL_WaitAndAcquireGPUSwapchainTexture(cb, w->window, &texture, &size.width,
+		                                           &size.height))
+			return std::string{"sdlgpu: SDL_WaitAndAcquireGPUSwapchainTexture: "} + SDL_GetError();
+		if (texture == nullptr || size.width == 0 || size.height == 0)
+		{
+			++window_frames.skipped;
+			return std::nullopt;
+		}
+		if (!draw_presented(cb, *w, texture))
+			return std::string{"sdlgpu: SDL_BeginGPURenderPass: "} + SDL_GetError();
+		++window_frames.drawn;
+		return std::nullopt;
+	}
+
 	/* The single-sample image of what was drawn, which present copies and
 	 * read_pixels downloads.
 	 */
@@ -1219,6 +1283,7 @@ void device::present()
 	SDL_CopyGPUTextureToTexture(copy, &from, &to, s.cfg.target.width, s.cfg.target.height, 1,
 	                            false);
 	SDL_EndGPUCopyPass(copy);
+	const auto failed{s.show(cb.get())};
 	cb.submit();
 	s.flushed();
 	s.has_presented = true;
@@ -1237,6 +1302,8 @@ void device::present()
 		s.textures.erase(p.slot);
 		return true;
 	});
+	if (failed)
+		throw std::runtime_error(failed.value());
 }
 
 void device::read_pixels(const read_source source, const read_rect &rect, const pixel_format format,
@@ -1317,6 +1384,32 @@ window_claim device::claim(SDL_Window *const w)
 		return {};
 	}
 	return window_claim{s.window.get(), {.window = s.window}};
+}
+
+device::window_frame_counts device::window_frames() const
+{
+	return state_->window_frames;
+}
+
+void device::read_window_image(const render::extent size, const std::span<std::uint8_t> pixels)
+{
+	const auto &s{*state_};
+	const auto *const w{s.shown_window()};
+	if (w == nullptr)
+		throw std::logic_error("read_window_image: no claimed window");
+	SDL_GPUDevice *const d{s.gpu.get()};
+	const auto image{create_target(d, *s.ledger, w->format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, size,
+	                               target_clears_of({}))};
+	command_buffer cb{d};
+	if (!s.draw_presented(cb.get(), *w, image.get()))
+		sdl_failed("SDL_BeginGPURenderPass");
+	const read_clip whole{.source_x = 0, .source_y = 0, .size = size, .dest_x = 0, .dest_y = 0};
+	const auto download{record_download(d, *s.ledger, cb.get(), image.get(), whole)};
+	cb.submit_and_wait(d);
+	take_download(d, download, whole, size, pixel_format::rgb8, pixels);
+	if (w->format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM)
+		for (std::size_t i{0}; i + 2 < pixels.size(); i += 3)
+			std::swap(pixels[i], pixels[i + 2]);
 }
 
 const device_caps &device::probed() const

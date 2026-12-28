@@ -8,15 +8,16 @@
 /*
  * The SDL_GPU adapter of the render device (ADR 2): it draws into an
  * offscreen R8G8B8A8_UNORM colour target with D32_FLOAT depth, which
- * read_pixels reads (#24), and can hold the claim on a window
- * (#50).  Draws go through
+ * read_pixels reads (#24), and present shows the picture in the window the
+ * device holds a claim on (#50), or nowhere without one.  Draws go through
  * the frame record and the GPU command seam (sdlgpu_frame.h).  Design:
  * docs/agents/sdl-gpu-backends.md.
  *
  * SDL's video subsystem must be initialised: SDL_CreateGPUDevice needs it,
- * though a device needs no window.  On macOS that makes the process a foreground
- * app; a tool or test sets SDL's background-app hint in its own main(),
- * never here, since the game is a foreground app (check.sh's gpu_gate).  SDL3 only.
+ * though a device needs no window.  On macOS that makes the process a
+ * foreground app; a tool or test sets SDL's background-app hint in its own
+ * main(), never here, since the game is a foreground app (check.sh's
+ * gpu_gate).  SDL3 only.
  */
 
 #pragma once
@@ -230,6 +231,14 @@ class device final : public render::device
 	void texture(texture_slot slot, const texture_image *image) override;
 
 	void clear(clear_targets targets) override;
+	/* Ends the frame: read_source::presented is now this picture.  With a
+	 * claimed window it is also drawn over the window's whole swapchain
+	 * texture, whose size may differ from the target's; the call may then
+	 * wait for the display.  Without a texture (the window is minimised or
+	 * occluded, or SDL has none) the window's frame is skipped, at once and
+	 * without an error: the caller paces itself.  Throws std::runtime_error
+	 * when SDL fails.
+	 */
 	void present() override;
 	/* Reads rect of the target: zero outside it (readback.h).  Throws
 	 * std::length_error on a buffer of the wrong size, std::runtime_error
@@ -261,6 +270,23 @@ class device final : public render::device
 	 */
 	[[nodiscard]]
 	window_claim claim(SDL_Window *w);
+	/* The presents since the device was made that drew into a window, and
+	 * those that skipped it for want of a texture.
+	 */
+	struct window_frame_counts
+	{
+		std::size_t drawn;
+		std::size_t skipped;
+	};
+	[[nodiscard]]
+	window_frame_counts window_frames() const;
+	/* Test surface, since a swapchain texture cannot be read: what present
+	 * draws into one of size for the claimed window, as RGB8, top row
+	 * first.  Throws std::logic_error without a claimed window and
+	 * std::length_error on a buffer of the wrong size.
+	 */
+	void read_window_image(render::extent size, std::span<std::uint8_t> pixels);
+
 	/* Test and measurement surface: what the probe found, the ledger, and
 	 * M6's time.
 	 */
