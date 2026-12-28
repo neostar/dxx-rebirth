@@ -10,6 +10,8 @@
  * a trace of a frame range (common/render/recording_device.h, #18), its
  * frames numbered by presents from the start of the run.
  * Without DXX_DBG_TRACE nothing is recorded and no recorder is made.
+ * DXX_DBG_RECORD_HASHES and DXX_DBG_RECORD_HASH_FRAMES ask likewise for
+ * record hashes (common/render/record_hashes.h, #68).
  */
 
 #pragma once
@@ -23,6 +25,7 @@
 #include <system_error>
 
 #include "common/render/device.h"
+#include "common/render/record_hashes.h"
 #include "common/render/recording_device.h"
 #include "common/render/render_device.h"
 
@@ -81,6 +84,32 @@ inline std::optional<trace_request> read_harness_trace()
 	                     .frames = frames ? parse_frame_range(frames) : std::nullopt};
 }
 
+/* The record hashes the harness was asked for, as trace_request. */
+struct record_hash_request
+{
+	/* The file the lines are written to, created or emptied. */
+	const char *path;
+	/* DXX_DBG_RECORD_HASH_FRAMES as given, for the error naming it. */
+	const char *frames_text;
+	/* nullopt when the variable is missing or malformed. */
+	std::optional<render::frame_range> frames;
+};
+
+/* The request of the environment: nullopt without DXX_DBG_RECORD_HASHES
+ * (or with it empty).
+ */
+[[nodiscard]]
+inline std::optional<record_hash_request> read_harness_record_hashes()
+{
+	const char *const path{std::getenv("DXX_DBG_RECORD_HASHES")};
+	if (!path || !*path)
+		return std::nullopt;
+	const char *const frames{std::getenv("DXX_DBG_RECORD_HASH_FRAMES")};
+	return record_hash_request{.path = path,
+	                           .frames_text = frames ? frames : "",
+	                           .frames = frames ? parse_frame_range(frames) : std::nullopt};
+}
+
 /* How a harness run reports, given by the game (device_front.h): fail ends
  * the run with the message (UserError) and does not return; note logs a
  * line; exit_note writes one at exit, after the console is gone (stderr).
@@ -94,7 +123,8 @@ struct harness_reporter
 
 /* The device the front end draws through in a dbg_harness build
  * (common/render/device_front.h): with a trace asked for, a recorder
- * around the device of now, else that device itself.  At exit it is
+ * around the device of now, else that device itself; with record hashes
+ * asked for, a record_hash_device between the two.  At exit it is
  * destroyed before the device (declared after it), nulling its pointer
  * first, so the texture releases that later static destructors make (the
  * fonts') reach no device.
@@ -104,6 +134,10 @@ class harness_front
 	harness_reporter report_;
 	/* The trace asked for, until the first bind makes its recorder. */
 	std::optional<trace_request> request_;
+	/* Likewise the record hashes asked for. */
+	std::optional<record_hash_request> hash_request_;
+	/* Before recorder_, which may pass its calls on to it. */
+	std::unique_ptr<render::record_hash_device> hasher_;
 	std::unique_ptr<render::recording_device> recorder_;
 	render::device *front_{nullptr};
 	/* Declared last, so destroyed first: front_ is null before the
@@ -111,8 +145,13 @@ class harness_front
 	 */
 	render::front_reset reset_{front_};
 
+	/* Makes hasher_ for request around inner. */
+	void start_record_hashes(const record_hash_request &request, render::device &inner,
+	                         const render::target_size &target);
+
   public:
-	harness_front(harness_reporter report, std::optional<trace_request> request);
+	harness_front(harness_reporter report, std::optional<trace_request> request,
+	              std::optional<record_hash_request> hashes = std::nullopt);
 	/* With a recorder, notes at exit what it recorded (recording_summary):
 	 * a run that ended before the range's last frame gives a shorter trace.
 	 */
@@ -123,8 +162,8 @@ class harness_front
 	harness_front &operator=(harness_front &&) = delete;
 	/* Draws through inner from now on.  The first bind makes the recorder
 	 * of the trace asked for, its header of the size target gives when
-	 * the range starts; a malformed range or a file that cannot be written
-	 * fails the run.
+	 * the range starts, and the record hasher asked for; a malformed range
+	 * or a file that cannot be written fails the run.
 	 */
 	void bind(render::device &inner, render::target_size target);
 	/* The device the front end draws through; throws std::logic_error

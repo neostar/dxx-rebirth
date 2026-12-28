@@ -51,7 +51,8 @@ class device_front : public harness_front
 	          {.fail = [](const char *const m) { UserError("%s", m); },
 			   .note = [](const char *const m) { con_printf(CON_NORMAL, "%s", m); },
 			   .exit_note = [](const char *const m) { (void)std::fprintf(stderr, "%s\n", m); }},
-	          read_harness_trace()}
+	          read_harness_trace(),
+	          read_harness_record_hashes()}
 	{}
 	void bind(gl_device &inner, const screen_size size)
 	{

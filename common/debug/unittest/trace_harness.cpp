@@ -14,6 +14,7 @@
 #include <iterator>
 #include <optional>
 #include <span>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -308,4 +309,96 @@ BOOST_AUTO_TEST_CASE(screen_resized_ends_the_recording_with_a_note)
 	BOOST_REQUIRE(notes.size() == 2u);
 	BOOST_TEST(notes.back() == "DXX_DBG_TRACE: recording ended: the render target changed from "
 	                           "32x16 to 64x64 at frame 1");
+}
+
+/* Test that record hashes are asked for only with a file, with their range;
+ * a missing range is a request without one, which fails the run.
+ */
+BOOST_AUTO_TEST_CASE(record_hashes_asked_for_only_with_their_path)
+{
+	BOOST_REQUIRE(unsetenv("DXX_DBG_RECORD_HASHES") == 0);
+	BOOST_REQUIRE(setenv("DXX_DBG_RECORD_HASH_FRAMES", "3-4", 1) == 0);
+	BOOST_TEST(!dcx::read_harness_record_hashes().has_value());
+	BOOST_REQUIRE(setenv("DXX_DBG_RECORD_HASHES", "/x.txt", 1) == 0);
+	const auto r{dcx::read_harness_record_hashes()};
+	BOOST_REQUIRE(r.has_value());
+	BOOST_TEST(std::string_view{r.value().path} == "/x.txt");
+	BOOST_REQUIRE(r.value().frames.has_value());
+	BOOST_TEST((r.value().frames.value() == render::frame_range{.first = 3, .last = 4}));
+	BOOST_REQUIRE(unsetenv("DXX_DBG_RECORD_HASH_FRAMES") == 0);
+	const auto missing{dcx::read_harness_record_hashes()};
+	BOOST_REQUIRE(missing.has_value());
+	BOOST_TEST(!missing.value().frames.has_value());
+	BOOST_REQUIRE(unsetenv("DXX_DBG_RECORD_HASHES") == 0);
+}
+
+/* Test that a front asked for record hashes writes a line for each record
+ * of the frames in range, numbered as a recording beside it numbers them,
+ * and records the same trace.
+ */
+BOOST_AUTO_TEST_CASE(record_hashes_are_written_beside_the_trace)
+{
+	const temp_file trace_to{"test-trace-harness-hashed"};
+	const temp_file hashes_to{"test-trace-harness-hashes"};
+	const std::string trace_path{trace_to.path.string()};
+	const std::string hashes_path{hashes_to.path.string()};
+	{
+		fake_device inner;
+		dcx::harness_front front{
+		    report,
+		    dcx::trace_request{.path = trace_path.c_str(),
+			                   .frames_text = "0-2",
+			                   .frames = render::frame_range{.first = 0, .last = 2}},
+		    dcx::record_hash_request{.path = hashes_path.c_str(),
+			                         .frames_text = "1-1",
+			                         .frames = render::frame_range{.first = 1, .last = 1}}};
+		front.bind(inner, [] { return screen; });
+		for (unsigned f{0}; f != 3; ++f)
+		{
+			front.get().clear({.color = true, .depth = false});
+			front.get().present();
+		}
+		BOOST_TEST(inner.presents == 3u);
+	}
+	const auto written{hashes_to.bytes()};
+	std::istringstream lines{std::string{written.begin(), written.end()}};
+	std::vector<std::string> calls;
+	for (std::string frame, record, hash, call; lines >> frame >> record >> hash;)
+	{
+		std::getline(lines, call);
+		calls.push_back(frame + ' ' + record + call);
+	}
+	BOOST_TEST(calls == (std::vector<std::string>{"1 0 clear color", "1 1 present"}),
+	           boost::test_tools::per_element());
+	const auto traced{trace_to.bytes()};
+	const auto records{render::trace::read_all(traced)};
+	BOOST_REQUIRE(records.has_value());
+	BOOST_TEST(records.value().size() == 6u);
+}
+
+/* Test that a malformed DXX_DBG_RECORD_HASH_FRAMES, and a hash file that
+ * cannot be written, fail the run, naming them.
+ */
+BOOST_AUTO_TEST_CASE(bad_record_hash_requests_fail_the_run)
+{
+	fake_device inner;
+	dcx::harness_front malformed{
+	    report, std::nullopt,
+	    dcx::record_hash_request{.path = "/x.txt", .frames_text = "9-1", .frames = std::nullopt}};
+	BOOST_CHECK_EXCEPTION(malformed.bind(inner, [] { return screen; }), harness_failure,
+	                      [](const harness_failure &e) {
+		                      return std::string_view{e.what()}.starts_with(
+		                          "DXX_DBG_RECORD_HASH_FRAMES=\"9-1\": not FIRST-LAST");
+	                      });
+	dcx::harness_front unwritable{
+	    report, std::nullopt,
+	    dcx::record_hash_request{.path = "/nonexistent-test-trace-harness/h.txt",
+		                         .frames_text = "0-0",
+		                         .frames = render::frame_range{.first = 0, .last = 0}}};
+	BOOST_CHECK_EXCEPTION(unwritable.bind(inner, [] { return screen; }), harness_failure,
+	                      [](const harness_failure &e) {
+		                      return std::string_view{e.what()}.starts_with(
+		                          "DXX_DBG_RECORD_HASHES=\"/nonexistent-test-trace-harness/h.txt\""
+		                          ": cannot write: ");
+	                      });
 }

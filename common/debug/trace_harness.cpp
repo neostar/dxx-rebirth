@@ -19,6 +19,8 @@
 #include <string_view>
 #include <utility>
 
+#include "common/debug/frame_hash_log.h"
+
 namespace dcx {
 
 namespace {
@@ -79,12 +81,50 @@ class trace_file
 
 }
 
-harness_front::harness_front(const harness_reporter report, std::optional<trace_request> request)
-    : report_{report}, request_{std::move(request)}
+harness_front::harness_front(const harness_reporter report, std::optional<trace_request> request,
+                             std::optional<record_hash_request> hashes)
+    : report_{report}, request_{std::move(request)}, hash_request_{std::move(hashes)}
 {}
+
+void harness_front::start_record_hashes(const record_hash_request &request, render::device &inner,
+                                        const render::target_size &target)
+{
+	const std::string path{request.path};
+	if (!request.frames)
+	{
+		fail_run(report_, std::string{"DXX_DBG_RECORD_HASH_FRAMES=\""} + request.frames_text +
+		                      "\": not FIRST-LAST, two frame indices in order");
+		return;
+	}
+	auto opened{frame_hash_file_writer::open(request.path)};
+	if (!opened)
+	{
+		fail_run(report_,
+		         "DXX_DBG_RECORD_HASHES=\"" + path + "\": cannot write: " + std::strerror(errno));
+		return;
+	}
+	const auto file{std::make_shared<const frame_hash_file_writer>(std::move(opened.value()))};
+	hasher_ = std::make_unique<render::record_hash_device>(
+	    inner, request.frames.value(), target,
+	    [file, path = std::string{path}, report = report_](const std::string_view line) {
+		    if (!(*file)(line))
+			    fail_run(report, "DXX_DBG_RECORD_HASHES=\"" + path +
+				                     "\": write failed: " + std::strerror(errno));
+	    });
+}
 
 void harness_front::bind(render::device &inner, render::target_size target)
 {
+	if (hash_request_)
+	{
+		const record_hash_request request{hash_request_.value()};
+		hash_request_.reset();
+		start_record_hashes(request, inner, target);
+	}
+	if (hasher_)
+		hasher_->rebind(inner);
+	/* The device the recorder, or the front end, passes its calls to. */
+	render::device &below{hasher_ ? *hasher_ : inner};
 	if (request_)
 	{
 		const trace_request request{request_.value()};
@@ -109,13 +149,13 @@ void harness_front::bind(render::device &inner, render::target_size target)
 		                          std::to_string(frames.last) + " to " + path};
 		report_.note(started.c_str());
 		recorder_ = std::make_unique<render::recording_device>(
-		    inner, frames, std::move(target),
+		    below, frames, std::move(target),
 		    [file](const std::span<const std::uint8_t> bytes) { file->write(bytes); },
 		    [file](const render::stop_reason r, const std::string_view why) {
 			    file->stopped(r, why);
 		    });
 	}
-	front_ = &render::front_device(inner, recorder_.get());
+	front_ = &render::front_device(below, recorder_.get());
 }
 
 harness_front::~harness_front()
