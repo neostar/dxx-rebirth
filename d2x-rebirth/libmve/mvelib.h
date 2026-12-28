@@ -131,7 +131,10 @@ struct MVESTREAM
 #if DXX_USE_SDLMIXER && SDL_MAJOR_VERSION == 2
 	MVE_audio_stream_ptr mve_audio_stream;
 #elif SDL_MAJOR_VERSION == 3
-	/* No stream of its own: see above. */
+	/* No stream of its own: see above.  Whether this movie has logged that
+	 * its audio runs too far ahead.
+	 */
+	bool mve_audio_drop_logged{};
 #endif
 	const MVE_play_sounds mve_audio_enabled;
 	bool mve_audio_playing{};

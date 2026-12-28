@@ -595,7 +595,8 @@ MVESTREAM::handle_result MVESTREAM::handle_mve_segment_audioframedata(const mve_
 					case dcx::sdl::movie_audio_put::queued:
 						break;
 					case dcx::sdl::movie_audio_put::full:
-						con_printf(CON_URGENT, "Movie audio is %u s ahead: dropping %u bytes", dcx::sdl::movie_audio_lead_seconds, nsamp);
+						if (!std::exchange(mve_audio_drop_logged, true))
+							con_printf(CON_URGENT, "Movie audio is %u s ahead: dropping what exceeds it", dcx::sdl::movie_audio_lead_seconds);
 						break;
 					case dcx::sdl::movie_audio_put::failed:
 						con_printf(CON_URGENT, "Cannot queue movie audio: %s", SDL_GetError());
