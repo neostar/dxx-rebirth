@@ -12,17 +12,17 @@ unreachable topology=triangles : no draw of the front end asks for triangles (th
 
 unreachable topology=strip,lines,line_loop,points format=rgba8,rgb8,intensity4,luminance4_alpha4,rgba2 : only ambient::fan takes a texture and it draws a fan, common/render/ambient.h:91 `.topology = topology::fan,`; every other topology comes from ambient::call, common/render/ambient.h:77 `.texture = texture_slot::none,`.  The test greps the front end for a texture set or a draw call built outside ambient.h.
 
-unreachable blend=palfx_neg topology=strip,lines,line_loop,points : palfx_neg is made only for the palette flash, common/render/frame_setup.h:75 `blend::palfx_neg`, which draws a fan, common/render/frame_setup.h:93 `a.call(topology::fan, corners)`; ogl_set_blending gives any other blend function normal, similar/arch/ogl/ogl.cpp:1165 `b = render::blend::normal;`.
+unreachable blend=palfx_neg topology=strip,lines,line_loop,points : palfx_neg is made only for the palette flash, common/render/frame_setup.h:75 `blend::palfx_neg`, which draws a fan, common/render/frame_setup.h:93 `a.call(topology::fan, corners)`; ogl_set_blending gives any other blend function normal, similar/arch/ogl/ogl.cpp:1173 `b = render::blend::normal;`.
 
 unreachable blend=palfx_neg format=rgba8,rgb8,intensity4,luminance4_alpha4,rgba2 : the palette flash, the only palfx_neg draw, is untextured, common/render/frame_setup.h:93 `a.call(topology::fan, corners)`, common/render/ambient.h:77 `.texture = texture_slot::none,`.
 
-unreachable blend=none format=none : blending is off only around a movie frame, d2x-rebirth/main/movie.cpp:233 `ogl_enable_blending(false);` to d2x-rebirth/main/movie.cpp:245 `ogl_enable_blending(true);` (and d1x-rebirth/main/movie.cpp:153 `ogl_enable_blending(false);`), and both draws it can make there are textured, similar/arch/ogl/ogl.cpp:1133 `ogl_texture_slot(tex), render::wrap::clamp`, similar/arch/ogl/ogl.cpp:1793 `ogl_texture_slot(*gltexture), render::wrap::clamp`.
+unreachable blend=none format=none : blending is off only around a movie frame, d2x-rebirth/main/movie.cpp:233 `ogl_enable_blending(false);` to d2x-rebirth/main/movie.cpp:245 `ogl_enable_blending(true);` (and d1x-rebirth/main/movie.cpp:153 `ogl_enable_blending(false);`), and both draws it can make there are textured, similar/arch/ogl/ogl.cpp:1141 `ogl_texture_slot(tex), render::wrap::clamp`, similar/arch/ogl/ogl.cpp:1812 `ogl_texture_slot(*gltexture), render::wrap::clamp`.
 
-unreachable blend=none wrap=repeat : the movie frame's draws clamp, similar/arch/ogl/ogl.cpp:1133 `render::wrap::clamp`, similar/arch/ogl/ogl.cpp:1793 `render::wrap::clamp`; blending is off nowhere else, d2x-rebirth/main/movie.cpp:233 `ogl_enable_blending(false);`.
+unreachable blend=none wrap=repeat : the movie frame's draws clamp, similar/arch/ogl/ogl.cpp:1141 `render::wrap::clamp`, similar/arch/ogl/ogl.cpp:1812 `render::wrap::clamp`; blending is off nowhere else, d2x-rebirth/main/movie.cpp:233 `ogl_enable_blending(false);`.
 
 unreachable blend=none format=intensity4,luminance4_alpha4,rgba2 : blending is off only for a movie frame, d2x-rebirth/main/movie.cpp:233 `ogl_enable_blending(false);`, and only a font without colour gets these formats, common/2d/font.cpp:523 `oglflags |= OGL_FLAG_NOCOLOR;`.
 
-unreachable wrap=repeat format=intensity4,luminance4_alpha4,rgba2 : only a font without colour gets these formats, common/2d/font.cpp:523 `oglflags |= OGL_FLAG_NOCOLOR;`, its glyphs are drawn by common/2d/font.cpp:676 `ogl_ubitmapm_cs`, which clamps, similar/arch/ogl/ogl.cpp:1793 `render::wrap::clamp`.
+unreachable wrap=repeat format=intensity4,luminance4_alpha4,rgba2 : only a font without colour gets these formats, common/2d/font.cpp:523 `oglflags |= OGL_FLAG_NOCOLOR;`, its glyphs are drawn by common/2d/font.cpp:676 `ogl_ubitmapm_cs`, which clamps, similar/arch/ogl/ogl.cpp:1812 `render::wrap::clamp`.
 
 unreachable depth=test_and_write alpha_ref=off : the depth test comes on with the alpha test, common/render/frame_setup.h:36 `a.alpha_test = true;` and common/render/frame_setup.h:38 `a.depth = depth::test_and_write;`, goes off at the frame's end, common/render/frame_setup.h:50 `a.depth = depth::off;`, and the one other switch to on is inside a 3D frame, similar/main/endlevel.cpp:646 `ogl_toggle_depth_test(1);`.
 
@@ -30,15 +30,15 @@ unreachable alpha_ref=wall blend=additive_a,additive_c,palfx_neg,none : 0.8 hold
 
 unreachable alpha_ref=wall topology=strip,line_loop,points : render_side draws polygons, similar/main/render.cpp:266 `g3_draw_poly`, similar/main/render.cpp:388 `g3_draw_tmap_2`, similar/main/render.cpp:391 `g3_draw_tmap`, and outline lines, similar/main/render.cpp:401 `draw_outline`; nothing else is drawn at 0.8, similar/main/render.cpp:1715 `ogl_set_alpha_ref(render::default_alpha_ref);`.
 
-unreachable alpha_ref=wall wrap=clamp : render_side's textured draws are texture maps, similar/main/render.cpp:388 `draw_tmap);`, similar/main/render.cpp:391 `draw_tmap);`, which repeat, similar/arch/ogl/ogl.cpp:968 `wrap = render::wrap::repeat;`, similar/arch/ogl/ogl.cpp:1046 `render::wrap::repeat`.
+unreachable alpha_ref=wall wrap=clamp : render_side's textured draws are texture maps, similar/main/render.cpp:388 `draw_tmap);`, similar/main/render.cpp:391 `draw_tmap);`, which repeat, similar/arch/ogl/ogl.cpp:976 `wrap = render::wrap::repeat;`, similar/arch/ogl/ogl.cpp:1054 `render::wrap::repeat`.
 
-unreachable blend=additive_a alpha_ref=off : the alpha test is off only in a new GL context before its first 3D frame, similar/arch/ogl/ogl.cpp:1353 `ambient.alpha_test = context.alpha_test;`, since a frame's start turns it on, common/3d/setup.cpp:61 `ogl_start_frame(canvas);`, common/render/frame_setup.h:36 `a.alpha_test = true;`; additive_a is set only while an object is drawn inside a frame, similar/main/object.cpp:595 `gr_blend::additive_a`, similar/main/object.cpp:619 `gr_blend::additive_a`, similar/main/object.cpp:828 `gr_blend::additive_a`, similar/main/object.cpp:856 `gr_blend::additive_a`, similar/main/object.cpp:879 `gr_blend::additive_a`, similar/main/object.cpp:946 `gr_blend::additive_a`, and set back to normal there, similar/main/object.cpp:630 `gr_blend::normal`, similar/main/object.cpp:957 `gr_blend::normal`.
+unreachable blend=additive_a alpha_ref=off : the alpha test is off only in a new GL context before its first 3D frame, similar/arch/ogl/ogl.cpp:1372 `ambient.alpha_test = context.alpha_test;`, since a frame's start turns it on, common/3d/setup.cpp:61 `ogl_start_frame(canvas);`, common/render/frame_setup.h:36 `a.alpha_test = true;`; additive_a is set only while an object is drawn inside a frame, similar/main/object.cpp:595 `gr_blend::additive_a`, similar/main/object.cpp:619 `gr_blend::additive_a`, similar/main/object.cpp:828 `gr_blend::additive_a`, similar/main/object.cpp:856 `gr_blend::additive_a`, similar/main/object.cpp:879 `gr_blend::additive_a`, similar/main/object.cpp:946 `gr_blend::additive_a`, and set back to normal there, similar/main/object.cpp:630 `gr_blend::normal`, similar/main/object.cpp:957 `gr_blend::normal`.
 
 unreachable blend=additive_c alpha_ref=off format=rgba8,rgb8,intensity4,luminance4_alpha4,rgba2 : as above, the alpha test is off only before a context's first 3D frame, common/render/frame_setup.h:36 `a.alpha_test = true;`; additive_c is set for texture draws only inside a frame and set back to normal there, similar/main/render.cpp:376 `gr_blend::additive_c` to similar/main/render.cpp:394 `gr_blend::normal`, similar/main/object.cpp:845 `gr_blend::additive_c` to similar/main/object.cpp:957 `gr_blend::normal`, similar/main/endlevel.cpp:654 `gr_blend::additive_c` to similar/main/endlevel.cpp:661 `gr_blend::normal` within similar/main/endlevel.cpp:1180 `g3_start_frame(canvas);`.  The palette flash also draws additive_c, but untextured.
 
 # Reachable: a site of the game draws each.
 
-reachable topology=fan blend=normal depth=test_and_write alpha_ref=default wrap=repeat format=rgba8,rgb8 : walls and models, similar/arch/ogl/ogl.cpp:1004 `fan(std::span(vertices).first(nv), texture, wrap)`; filter and aniso are the player's settings, similar/arch/ogl/ogl.cpp:1656 `.anisotropic = texanis,`.
+reachable topology=fan blend=normal depth=test_and_write alpha_ref=default wrap=repeat format=rgba8,rgb8 : walls and models, similar/arch/ogl/ogl.cpp:1012 `fan(std::span(vertices).first(nv), texture, wrap)`; filter and aniso are the player's settings, similar/arch/ogl/ogl.cpp:1675 `.anisotropic = texanis,`.
 
 reachable topology=fan blend=normal depth=test_and_write alpha_ref=wall wrap=repeat format=rgba8 : grates, similar/main/render.cpp:1713 `ogl_set_alpha_ref(0.8);`.
 
@@ -48,25 +48,25 @@ reachable topology=fan blend=additive_c depth=test_and_write alpha_ref=default w
 
 reachable topology=fan blend=additive_a depth=test_and_write alpha_ref=default wrap=repeat format=rgba8,rgb8 : weapon models with an inner model, similar/main/object.cpp:595 `gr_blend::additive_a`.
 
-reachable topology=fan blend=normal,additive_a,additive_c depth=test_and_write alpha_ref=default wrap=clamp format=rgba8 : sprites, similar/arch/ogl/ogl.cpp:1098 `render::wrap::clamp`; fireballs and weapons blend, similar/main/object.cpp:845 `gr_blend::additive_c`, similar/main/object.cpp:856 `gr_blend::additive_a`.
+reachable topology=fan blend=normal,additive_a,additive_c depth=test_and_write alpha_ref=default wrap=clamp format=rgba8 : sprites, similar/arch/ogl/ogl.cpp:1106 `render::wrap::clamp`; fireballs and weapons blend, similar/main/object.cpp:845 `gr_blend::additive_c`, similar/main/object.cpp:856 `gr_blend::additive_a`.
 
-reachable topology=fan blend=normal depth=off alpha_ref=off,default wrap=clamp format=rgba8,rgb8 : 2D bitmaps, titles (before the first 3D frame) and HUD, similar/arch/ogl/ogl.cpp:1793 `ogl_texture_slot(*gltexture), render::wrap::clamp`.
+reachable topology=fan blend=normal depth=off alpha_ref=off,default wrap=clamp format=rgba8,rgb8 : 2D bitmaps, titles (before the first 3D frame) and HUD, similar/arch/ogl/ogl.cpp:1812 `ogl_texture_slot(*gltexture), render::wrap::clamp`.
 
-reachable topology=fan blend=normal depth=off alpha_ref=off,default wrap=clamp aniso=off format=intensity4,luminance4_alpha4,rgba2 : text in a font without colour, common/2d/font.cpp:676 `ogl_ubitmapm_cs`; luminance4_alpha4 needs -gl_intensity4_ok 0, similar/arch/ogl/ogl.cpp:239 `DbgGlIntensity4Ok`, and rgba2 also -gl_luminance4_alpha4_ok 0, similar/arch/ogl/ogl.cpp:244 `DbgGlLuminance4Alpha4Ok`.
+reachable topology=fan blend=normal depth=off alpha_ref=off,default wrap=clamp aniso=off format=intensity4,luminance4_alpha4,rgba2 : text in a font without colour, common/2d/font.cpp:676 `ogl_ubitmapm_cs`; luminance4_alpha4 needs -gl_intensity4_ok 0, similar/arch/ogl/ogl.cpp:248 `DbgGlIntensity4Ok`, and rgba2 also -gl_luminance4_alpha4_ok 0, similar/arch/ogl/ogl.cpp:253 `DbgGlLuminance4Alpha4Ok`.
 
 reachable topology=fan blend=none depth=off alpha_ref=off,default wrap=clamp aniso=off format=rgba8 : movies, d2x-rebirth/main/movie.cpp:240 `ogl_ubitblt_i(`.
 
-reachable topology=fan blend=normal depth=off alpha_ref=off,default format=none : boxes and disks, similar/arch/ogl/gr.cpp:1129 `render::topology::fan`, similar/arch/ogl/ogl.cpp:923 `render::topology::fan`.
+reachable topology=fan blend=normal depth=off alpha_ref=off,default format=none : boxes and disks, similar/arch/ogl/gr.cpp:1170 `render::topology::fan`, similar/arch/ogl/ogl.cpp:931 `render::topology::fan`.
 
-reachable topology=lines,points blend=normal depth=off alpha_ref=default format=none : 2D lines and pixels, similar/arch/ogl/gr.cpp:1150 `render::topology::lines`, similar/arch/ogl/gr.cpp:1093 `render::topology::points`.
+reachable topology=lines,points blend=normal depth=off alpha_ref=default format=none : 2D lines and pixels, similar/arch/ogl/gr.cpp:1191 `render::topology::lines`, similar/arch/ogl/gr.cpp:1134 `render::topology::points`.
 
-reachable topology=strip,lines,line_loop blend=normal depth=off alpha_ref=default format=none : the vertex reticle and circles, similar/arch/ogl/ogl.cpp:784 `render::topology::lines`, similar/arch/ogl/ogl.cpp:815 `render::topology::strip`, similar/arch/ogl/ogl.cpp:840 `render::topology::line_loop`, similar/arch/ogl/ogl.cpp:904 `render::topology::line_loop`.
+reachable topology=strip,lines,line_loop blend=normal depth=off alpha_ref=default format=none : the vertex reticle and circles, similar/arch/ogl/ogl.cpp:792 `render::topology::lines`, similar/arch/ogl/ogl.cpp:823 `render::topology::strip`, similar/arch/ogl/ogl.cpp:848 `render::topology::line_loop`, similar/arch/ogl/ogl.cpp:912 `render::topology::line_loop`.
 
-reachable topology=fan,lines blend=normal depth=test_and_write alpha_ref=default format=none : flat polygons and 3D lines, similar/arch/ogl/ogl.cpp:951 `render::texture_slot::none`, similar/arch/ogl/ogl.cpp:614 `render::topology::lines`.
+reachable topology=fan,lines blend=normal depth=test_and_write alpha_ref=default format=none : flat polygons and 3D lines, similar/arch/ogl/ogl.cpp:959 `render::texture_slot::none`, similar/arch/ogl/ogl.cpp:622 `render::topology::lines`.
 
 reachable topology=fan blend=normal depth=test_and_write alpha_ref=wall format=none : cloaked walls in the first pass (Descent 2), similar/main/render.cpp:266 `g3_draw_poly`.
 
-reachable topology=fan blend=palfx_neg,additive_c depth=off alpha_ref=default format=none : the palette flash, similar/arch/ogl/gr.cpp:1159 `render::draw_palette_flash`.
+reachable topology=fan blend=palfx_neg,additive_c depth=off alpha_ref=default format=none : the palette flash, similar/arch/ogl/gr.cpp:1200 `render::draw_palette_flash`.
 
 # Neither: counted as reachable, so missing coverage until a trace hits it or
 # a rule above settles it.
