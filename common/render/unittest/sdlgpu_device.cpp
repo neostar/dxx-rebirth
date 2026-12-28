@@ -45,6 +45,7 @@
 #include "common/render/trace.h"
 #include "common/render/unittest/pixel_counts.h"
 #include "common/sdl/dxx-sdl.h"
+#include "common/sdl/sdl_deleter.h"
 
 #define BOOST_TEST_DYN_LINK
 #define BOOST_TEST_NO_MAIN
@@ -350,6 +351,17 @@ sdlgpu::config multisampled_config(const std::uint32_t samples)
 	auto c{test_config(target)};
 	c.samples = samples;
 	return c;
+}
+
+/* A window that stays hidden, 320x240: SDL shows it only when asked to. */
+using hidden_window = dcx::sdl::sdl_unique_ptr<SDL_Window, SDL_DestroyWindow>;
+
+[[nodiscard]]
+hidden_window make_hidden_window()
+{
+	hidden_window w{SDL_CreateWindow("test-sdlgpu", 320, 240, SDL_WINDOW_HIDDEN)};
+	BOOST_REQUIRE(w);
+	return w;
 }
 
 /* M6 (research #71): how long the pipeline set took to build from MSL. */
@@ -1935,6 +1947,55 @@ BOOST_AUTO_TEST_CASE(viewport_fixes_are_counted_for_the_devices_life)
 	d->draw(q.call);
 	BOOST_TEST(d->viewport_fixes().clamped == 2u);
 	BOOST_TEST(d->viewport_fixes().dropped == 1u);
+}
+
+/* Test that a released claim makes the device headless again and frees the
+ * window for another claim; that one device holds one window; that a claim
+ * SDL refuses is empty, with SDL's reason, and leaves the device headless;
+ * and that nothing the claim made outlives it.
+ */
+BOOST_AUTO_TEST_CASE(a_claim_is_released_with_its_owner)
+{
+	const auto w{make_hidden_window()};
+	const auto other{make_hidden_window()};
+	const auto d{sdlgpu::device::create(test_config(target))};
+	const auto headless{d->ledger()->counts()};
+	SDL_ClearError();
+	BOOST_TEST(!d->claim(nullptr));
+	BOOST_TEST(std::string{SDL_GetError()} != "");
+	{
+		const auto claim{d->claim(w.get())};
+		BOOST_REQUIRE(claim);
+		SDL_ClearError();
+		BOOST_TEST(!d->claim(other.get()));
+		BOOST_TEST(std::string{SDL_GetError()} != "");
+		d->present();
+	}
+	BOOST_TEST((d->ledger()->counts() == headless));
+	d->draw(quad{{{1, 0, 0, 1}}}.call);
+	d->present();
+	BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
+	const auto again{d->claim(w.get())};
+	BOOST_TEST(!!again);
+}
+
+/* Test that a claim may outlive its device, as it does when exit destroys
+ * them in the other order: the device releases the window, which another
+ * device can then claim, and the claim nothing.
+ */
+BOOST_AUTO_TEST_CASE(a_claim_may_outlive_its_device)
+{
+	const auto w{make_hidden_window()};
+	auto d{sdlgpu::device::create(test_config(target))};
+	const auto ledger{d->ledger()};
+	const auto claim{d->claim(w.get())};
+	BOOST_REQUIRE(claim);
+	d->present();
+	d.reset();
+	BOOST_TEST((ledger->counts() == sdlgpu::resource_counts{}));
+	const auto next{sdlgpu::device::create(test_config(target))};
+	const auto next_claim{next->claim(w.get())};
+	BOOST_TEST(!!next_claim);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

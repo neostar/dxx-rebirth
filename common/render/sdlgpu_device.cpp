@@ -832,6 +832,56 @@ void take_download(SDL_GPUDevice *const d, const transfer_handle &download, cons
 	SDL_UnmapGPUTransferBuffer(d, download.get());
 }
 
+/* The pipeline that draws the presented picture into a swapchain texture of
+ * format: textured, opaque, no depth.
+ */
+[[nodiscard]]
+pipeline_handle build_window_pipeline(SDL_GPUDevice *const d, resource_ledger &l,
+                                      const SDL_GPUTextureFormat format)
+{
+	const auto formats{SDL_GetGPUShaderFormats(d)};
+	const auto vertex{create_vertex_shader(d, l, formats)};
+	const auto fragment{create_opaque_shader(d, l, formats)};
+	SDL_GPUColorTargetDescription target{};
+	target.format = format;
+	SDL_GPUGraphicsPipelineCreateInfo info{};
+	info.vertex_shader = vertex.get();
+	info.fragment_shader = fragment.get();
+	info.vertex_input_state = vertex_input;
+	info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+	info.target_info.color_target_descriptions = &target;
+	info.target_info.num_color_targets = 1;
+	return {d, SDL_CreateGPUGraphicsPipeline(d, &info), &l, "SDL_CreateGPUGraphicsPipeline"};
+}
+
+/* One triangle in clip space that covers the target, which shows a texture
+ * upright over all of it: v is 0 at the texture's top row.
+ */
+constexpr std::array<render::vertex, 3> window_triangle{{
+    {.pos = {{-1, -1, 0}}, .rgba = {{1, 1, 1, 1}}, .uv = {{0, 1}}},
+    {.pos = {{3, -1, 0}}, .rgba = {{1, 1, 1, 1}}, .uv = {{2, 1}}},
+    {.pos = {{-1, 3, 0}}, .rgba = {{1, 1, 1, 1}}, .uv = {{0, -1}}},
+}};
+
+/* window_triangle in a vertex buffer. */
+[[nodiscard]]
+buffer_handle create_window_triangle(SDL_GPUDevice *const d, resource_ledger &l)
+{
+	SDL_GPUBufferCreateInfo info{};
+	info.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+	info.size = sizeof window_triangle;
+	buffer_handle triangle{d, SDL_CreateGPUBuffer(d, &info), &l, "SDL_CreateGPUBuffer"};
+	upload_once(d, l, std::as_bytes(std::span{window_triangle}),
+	            [&triangle](SDL_GPUCopyPass *const pass, SDL_GPUTransferBuffer *const upload) {
+		            const SDL_GPUTransferBufferLocation from{.transfer_buffer = upload,
+					                                         .offset = 0};
+		            const SDL_GPUBufferRegion to{
+		                .buffer = triangle.get(), .offset = 0, .size = sizeof window_triangle};
+		            SDL_UploadToGPUBuffer(pass, &from, &to, false);
+	            });
+	return triangle;
+}
+
 /* What the device draws into, all of one size. */
 struct target_set
 {
@@ -848,6 +898,44 @@ static_assert(sizeof(vertex_uniforms) == 128);
 static_assert(sizeof(fragment_uniforms) == 16);
 
 }
+
+/* Owns the claim of window by gpu, until release or its own end. */
+struct claimed_window
+{
+	SDL_GPUDevice *gpu;
+	/* Null once released. */
+	SDL_Window *window;
+	SDL_GPUTextureFormat format{SDL_GPU_TEXTUREFORMAT_INVALID};
+	pipeline_handle pipeline;
+	buffer_handle triangle;
+
+	claimed_window(SDL_GPUDevice *const d, SDL_Window *const w) : gpu{d}, window{w}
+	{}
+	claimed_window(const claimed_window &) = delete;
+	claimed_window &operator=(const claimed_window &) = delete;
+	claimed_window(claimed_window &&) = delete;
+	claimed_window &operator=(claimed_window &&) = delete;
+	~claimed_window()
+	{
+		release();
+	}
+	void prepare(resource_ledger &l)
+	{
+		format = SDL_GetGPUSwapchainTextureFormat(gpu, window);
+		if (format == SDL_GPU_TEXTUREFORMAT_INVALID)
+			sdl_failed("SDL_GetGPUSwapchainTextureFormat");
+		pipeline = build_window_pipeline(gpu, l, format);
+		triangle = create_window_triangle(gpu, l);
+	}
+	void release()
+	{
+		if (window == nullptr)
+			return;
+		pipeline.reset();
+		triangle.reset();
+		SDL_ReleaseWindowFromGPUDevice(gpu, std::exchange(window, nullptr));
+	}
+};
 
 /* Members are released in reverse: every object before the device. */
 struct device::state
@@ -891,7 +979,17 @@ struct device::state
 	 */
 	bool targets_defined{false};
 	bool has_presented{false};
+	/* The window last claimed; shared so that its claim may outlive the
+	 * device (window_claim).
+	 */
+	std::shared_ptr<claimed_window> window;
 
+	/* The claimed window, or null. */
+	[[nodiscard]]
+	const claimed_window *shown_window() const
+	{
+		return window && window->window != nullptr ? window.get() : nullptr;
+	}
 	/* The single-sample image of what was drawn, which present copies and
 	 * read_pixels downloads.
 	 */
@@ -1189,6 +1287,36 @@ std::uint32_t device::set_samples(const std::uint32_t wanted)
 		log_fallback("keeping " + std::to_string(s.samples) + " samples: " + e.what());
 	}
 	return s.samples;
+}
+
+void claim_releaser::operator()(const claimed_window *) const
+{
+	if (const auto w{window.lock()})
+		w->release();
+}
+
+window_claim device::claim(SDL_Window *const w)
+{
+	auto &s{*state_};
+	if (s.shown_window() != nullptr)
+	{
+		SDL_SetError("the SDL_GPU device holds a window already");
+		return {};
+	}
+	if (!SDL_ClaimWindowForGPUDevice(s.gpu.get(), w))
+		return {};
+	s.window = std::make_shared<claimed_window>(s.gpu.get(), w);
+	try
+	{
+		s.window->prepare(*s.ledger);
+	}
+	catch (const std::runtime_error &e)
+	{
+		s.window.reset();
+		SDL_SetError("%s", std::string{e.what()}.c_str());
+		return {};
+	}
+	return window_claim{s.window.get(), {.window = s.window}};
 }
 
 const device_caps &device::probed() const

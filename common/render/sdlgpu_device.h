@@ -6,18 +6,15 @@
  */
 
 /*
- * The SDL_GPU adapter of the render device (ADR 2), headless (#24): it
- * draws into an offscreen R8G8B8A8_UNORM colour target with D32_FLOAT
- * depth, which read_pixels reads, and needs no window; the swapchain blit
- * comes with #50.  It clears, presents and reads back, and draws
- * triangles in 2D (#26) through the frame record and the GPU
- * command seam (sdlgpu_frame.h), textured through the closed sampler set
- * (#27).  Built from the
- * spike's headless replayer (#55, K1) and research #71
- * (docs/agents/sdl-gpu-backends.md, areas 2, 3, 5, 8).
+ * The SDL_GPU adapter of the render device (ADR 2): it draws into an
+ * offscreen R8G8B8A8_UNORM colour target with D32_FLOAT depth, which
+ * read_pixels reads (#24), and can hold the claim on a window
+ * (#50).  Draws go through
+ * the frame record and the GPU command seam (sdlgpu_frame.h).  Design:
+ * docs/agents/sdl-gpu-backends.md.
  *
  * SDL's video subsystem must be initialised: SDL_CreateGPUDevice needs it,
- * though no window is made.  On macOS that makes the process a foreground
+ * though a device needs no window.  On macOS that makes the process a foreground
  * app; a tool or test sets SDL's background-app hint in its own main(),
  * never here, since the game is a foreground app (check.sh's gpu_gate).  SDL3 only.
  */
@@ -37,6 +34,8 @@
 #include "common/render/device.h"
 #include "common/render/sdlgpu_frame.h"
 #include "common/render/sdlgpu_probe.h"
+
+struct SDL_Window;
 
 namespace dcx::render::sdlgpu {
 
@@ -164,6 +163,24 @@ class resource_ledger
 	}
 };
 
+/* A window claimed by a device (device::claim): what present draws into it
+ * with.
+ */
+struct claimed_window;
+
+struct claim_releaser
+{
+	std::weak_ptr<claimed_window> window;
+	void operator()(const claimed_window *) const;
+};
+
+/* The owner of a window's claim, empty when the claim failed.  Its end
+ * releases the window from the device, which is headless again; so does the
+ * device's own end, after which the claim's does nothing.  Either comes
+ * before the window's.
+ */
+using window_claim = std::unique_ptr<claimed_window, claim_releaser>;
+
 class device final : public render::device
 {
 	struct state;
@@ -237,6 +254,13 @@ class device final : public render::device
 	 */
 	std::uint32_t set_samples(std::uint32_t wanted);
 
+	/* Claims w, which present then shows each picture in, until the claim
+	 * ends.  The claim is empty when SDL refuses the window, its pipeline
+	 * cannot be built or the device holds a claim already; SDL_GetError says
+	 * why, and the device goes on as it was.
+	 */
+	[[nodiscard]]
+	window_claim claim(SDL_Window *w);
 	/* Test and measurement surface: what the probe found, the ledger, and
 	 * M6's time.
 	 */
