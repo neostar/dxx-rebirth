@@ -364,8 +364,8 @@ Interface (what a caller must know):
   renderer preference (GL, or SDL_GPU with a driver name), fullscreen, borderless, windowed size
   in points, `hidden`, vsync and SDL_GPU's sample count. It creates the GPU device first, creates
   the window with the matching flag, claims it or makes the GL context current, then sets the swap
-  interval and syncs the window. A device, probe or claim that fails falls back to GL with a reason
-  for the log (#52): what was made for SDL_GPU goes, and GL gets a window of its own. A refused
+  interval and syncs the window. A device, probe, claim or first canvas (targets of the window's
+  size) that fails falls back to GL with a reason for the log (#52): what was made for SDL_GPU goes, and GL gets a window of its own. A refused
   VSync setting costs the claim, which is made again with VSync on. The result owns device,
   window, claim and context (RAII) and the window's `window_state`. `ops` is SDL
   (`sdl_display_ops`) or a fake for unit tests. The device is the game's renderer itself, the

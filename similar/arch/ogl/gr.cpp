@@ -174,7 +174,7 @@ struct canvas_follower
 		if (const auto gpu{gr_gpu_device()})
 			if (const auto refused{render::sdlgpu::fit_canvas(gpu->inner(), {static_cast<std::uint32_t>(size.width), static_cast<std::uint32_t>(size.height)}, configured_samples())})
 			{
-				/* The first canvas: there is none to keep. */
+				/* The first canvas, for a window that changed after open_display fitted it: there is none to keep. */
 				if (canvas_size() == sdl::pixel_size{})
 					UserError("SDL_GPU cannot draw at %dx%d: %s", size.width, size.height, refused->c_str());
 				con_printf(CON_URGENT, "SDL_GPU cannot draw at %dx%d, keeping the size: %s", size.width, size.height, refused->c_str());

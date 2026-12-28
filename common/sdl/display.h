@@ -18,6 +18,7 @@
 #include <utility>
 
 #include "common/render/fatal_device.h"
+#include "common/render/sdlgpu_canvas.h"
 #include "common/render/sdlgpu_device.h"
 #include "common/sdl/dxx-sdl.h"
 #include "common/sdl/load_pump.h"
@@ -233,6 +234,27 @@ bool claim_for_gpu(display<Ops> &d, const bool vsync, Ops ops)
 	return static_cast<bool>(d.claim);
 }
 
+/* The size to draw at in a window of `pixels`: its own, or the configured size
+ * for a window without any, as a minimised one can be.
+ */
+[[nodiscard]]
+constexpr pixel_size canvas_size_for(const pixel_size pixels, const pixel_size configured)
+{
+	return pixels.width > 0 && pixels.height > 0 ? pixels : configured;
+}
+
+/* Makes d's device draw at its window's size, once the window has it: at
+ * startup, where there is no earlier canvas to keep; false when it cannot.
+ */
+template <typename Ops>
+[[nodiscard]]
+bool fit_first_canvas(display<Ops> &d, const display_request &r, Ops ops)
+{
+	ops.sync_window(d.window.get());
+	return ops.fit_gpu_canvas(*d.gpu, canvas_size_for(ops.window_pixels(d.window.get()), r.size),
+	                          r.samples);
+}
+
 template <typename Ops>
 [[nodiscard]]
 display<Ops> open_display(const display_request &r, Ops ops)
@@ -261,10 +283,14 @@ display<Ops> open_display(const display_request &r, Ops ops)
 	d.configured = r.size;
 	const auto size{windowed_size(r.size, d.hidden, d.borderless, d.window.get(), ops)};
 	d.window = ops.create_window(r.title, size, window_flags(r, d.chosen));
-	if (d.window && d.chosen == renderer::sdl_gpu && !claim_for_gpu(d, r.vsync, ops))
+	if (d.window && d.chosen == renderer::sdl_gpu)
 	{
-		fall_back("cannot claim the window for SDL_GPU");
-		d.window = ops.create_window(r.title, size, window_flags(r, d.chosen));
+		if (!claim_for_gpu(d, r.vsync, ops))
+			fall_back("cannot claim the window for SDL_GPU");
+		else if (!fit_first_canvas(d, r, ops))
+			fall_back("SDL_GPU cannot draw at the window's size");
+		if (d.chosen == renderer::gl)
+			d.window = ops.create_window(r.title, size, window_flags(r, d.chosen));
 	}
 	if (!d.window)
 	{
@@ -362,8 +388,7 @@ template <typename Ops, typename Game>
 void set_mode(display<Ops> &d, const pixel_size configured, Ops ops, Game &&game)
 {
 	set_windowed_size(d, configured, ops);
-	const auto pixels{ops.window_pixels(d.window.get())};
-	(void)game.set_canvas(pixels.width > 0 && pixels.height > 0 ? pixels : configured);
+	(void)game.set_canvas(canvas_size_for(ops.window_pixels(d.window.get()), configured));
 }
 
 /* What the game does about one SDL event: nothing unless it is a window event
@@ -459,6 +484,17 @@ struct sdl_display_ops
 		{
 			return set_error(e);
 		}
+	}
+	static bool fit_gpu_canvas(const gpu_device &device, const pixel_size size,
+	                           const std::uint32_t samples)
+	{
+		const auto refused{
+		    render::sdlgpu::fit_canvas(device.inner(),
+			                           {.width = static_cast<std::uint32_t>(size.width),
+			                            .height = static_cast<std::uint32_t>(size.height)},
+			                           samples)};
+		// NOLINTNEXTLINE(clang-diagnostic-unsafe-buffer-usage-in-format-attr-call): a C string
+		return !refused || SDL_SetError("%s", refused->c_str());
 	}
 	static window_ptr create_window(const char *const title, const pixel_size size,
 	                                const SDL_WindowFlags flags)

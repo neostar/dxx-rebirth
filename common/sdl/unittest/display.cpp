@@ -38,6 +38,8 @@ struct fake_sdl
 	 * window without a swapchain until it is claimed again.
 	 */
 	bool present_mode_changes{true};
+	/* The device has no memory for targets of the window's size. */
+	bool canvas_possible{true};
 	bool window_possible{true};
 	bool swap_interval_supported{true};
 	/* The window manager refuses fullscreen: SDL drops the flag by the
@@ -68,6 +70,8 @@ struct fake_sdl
 	int windows{0};
 	int claims{0};
 	bool has_swapchain{false};
+	/* The size SDL_GPU draws at. */
+	pixel_size gpu_canvas{};
 	/* The present mode follows VSync off. */
 	bool presents_at_once{false};
 	bool context_current{false};
@@ -201,6 +205,16 @@ struct fake_ops
 			return false;
 		}
 		sdl->presents_at_once = !vsync;
+		return true;
+	}
+	bool fit_gpu_canvas(fake_handle &, const pixel_size size, std::uint32_t) const
+	{
+		if (!sdl->canvas_possible)
+		{
+			sdl->error = "no memory";
+			return false;
+		}
+		sdl->gpu_canvas = size;
 		return true;
 	}
 	gl_context_ptr create_gl_context(fake_handle *) const
@@ -590,6 +604,41 @@ BOOST_AUTO_TEST_CASE(a_refused_claim_falls_back_to_gl_with_a_new_window)
 	BOOST_TEST((sdl.swap_interval == std::optional{1}));
 	BOOST_REQUIRE(d.fallback_reason.has_value());
 	BOOST_TEST(d.fallback_reason.value().contains("no swapchain"));
+}
+
+/* Test that SDL_GPU draws at the window's pixels from the start, which are not
+ * the size the device was made for.
+ */
+BOOST_AUTO_TEST_CASE(sdl_gpu_starts_at_the_windows_pixels)
+{
+	fake_sdl sdl{.pixel_density = 2};
+	auto r{gl_request()};
+	r.preferred = renderer::sdl_gpu;
+	const auto d{dcx::sdl::open_display(r, fake_ops{&sdl})};
+	BOOST_TEST((d.chosen == renderer::sdl_gpu));
+	BOOST_TEST((sdl.gpu_canvas == pixel_size{1280, 960}));
+}
+
+/* Test that a device that cannot draw at the window's size leaves the game to
+ * GL, as a refused claim does: there is no canvas to keep yet.
+ */
+BOOST_AUTO_TEST_CASE(a_refused_first_canvas_falls_back_to_gl_with_a_new_window)
+{
+	fake_sdl sdl;
+	sdl.canvas_possible = false;
+	auto r{gl_request()};
+	r.preferred = renderer::sdl_gpu;
+	const auto d{dcx::sdl::open_display(r, fake_ops{&sdl})};
+	BOOST_TEST(static_cast<bool>(d));
+	BOOST_TEST((d.chosen == renderer::gl));
+	BOOST_TEST(sdl.claims == 0);
+	BOOST_TEST(sdl.gpu_devices == 0);
+	BOOST_TEST(sdl.windows == 1);
+	BOOST_TEST((sdl.window_flags ==
+	            std::optional<SDL_WindowFlags>{SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY}));
+	BOOST_TEST(sdl.context_current);
+	BOOST_REQUIRE(d.fallback_reason.has_value());
+	BOOST_TEST(d.fallback_reason.value().contains("no memory"));
 }
 
 /* Test that without an SDL_GPU device the window opens on GL, with the
