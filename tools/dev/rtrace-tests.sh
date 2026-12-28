@@ -41,8 +41,10 @@
 #   at 2 samples (RTRACE_SAMPLES) on rtrace and rtrace-gpu, each of which
 #   must say it got that many, judged by rubric R4's FLIP bounds
 #   (compare_frames.py metal-msaa: p95 frame mean <= 0.01, worst <= 0.03).
-#   The lines trace misses them on points' edge samples; its FAIL is
-#   reported as OPEN and rtrace-gpu's frames are held to pinned hashes.
+#   One exception: frame 2 of the lines trace misses the p95 bound on its
+#   points' edge samples, so it is held to the worst bound alone and reported
+#   as OPEN when it is over 0.01.  rtrace-gpu's lines frames are also held to
+#   pinned hashes.
 # A wrapper may drop the program's status and stdout (leaks.sh), so each
 # outcome is read from a file as well as from the status.  Each run is
 # killed after RTRACE_TEST_TIMEOUT seconds (default 300), which fails it.
@@ -401,11 +403,16 @@ check_msaa()
 			return 1
 		fi
 	fi
-	python3 "$dev_dir/compare_frames.py" metal-msaa "$name at $n samples" "$o/gl" "$o/gpu" &&
-		return 0
-	[[ $name == lines ]] || return 1
-	printf 'OPEN rtrace-msaa (%s, lines, %s samples): over the FLIP limit, not judged (#35)\n' \
-		"$profile" "$n"
+	local exempt=() verdict status
+	[[ $name == lines ]] && exempt=(--p95-exempt 2)
+	verdict=$(python3 "$dev_dir/compare_frames.py" metal-msaa "$name at $n samples" \
+		"$o/gl" "$o/gpu" ${exempt[@]+"${exempt[@]}"}) && status=0 || status=$?
+	printf '%s\n' "$verdict"
+	[[ $status -eq 0 ]] || return 1
+	if grep -q 'exempt from the p95 bound$' <<< "$verdict"; then
+		printf 'OPEN rtrace-msaa (%s, lines, %s samples): %s (#35)\n' "$profile" "$n" \
+			'frame 2 over the p95 bound, held to the worst one'
+	fi
 }
 if [[ ! -x $rtrace_gpu ]]; then
 	printf 'SKIP rtrace-gpu (%s): no build/%s-sdl3/common/rtrace-gpu; %s\n' "$profile" \

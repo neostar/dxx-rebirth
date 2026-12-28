@@ -1,10 +1,12 @@
 # Judge SDL_GPU's frames of one trace against GL's by rubric R4
 # (docs/agents/rubric.md), printing a verdict per frame and one per trace.
 #
-#   python3 compare_frames.py BACKEND NAME GL_DIR GPU_DIR
+#   python3 compare_frames.py BACKEND NAME GL_DIR GPU_DIR [--p95-exempt FRAME]
 #
 # BACKEND is metal, vulkan or d3d12, or metal-msaa: Metal's multisampled
-# frames, judged by the FLIP bounds (rtrace-tests.sh, #35).  Each directory holds what rtrace and
+# frames, judged by the FLIP bounds (rtrace-tests.sh, #35).  --p95-exempt
+# leaves frame FRAME out of the p95 bound, and holds it to the worst one
+# alone; a trace without that frame fails.  Each directory holds what rtrace and
 # rtrace-gpu write: FRAME.rgb, the frame's RGB bytes top row first, and
 # frames.log, the frame hash log (their LOG argument), whose lines
 # "INDEX WxH HASH" give each frame's size.  R4:
@@ -78,10 +80,14 @@ def flip_mean(gl, gpu, size):
 
 
 def main(argv):
+	exempt = None
+	if len(argv) == 7 and argv[5] == '--p95-exempt' and argv[6].isdigit():
+		exempt = int(argv[6])
+		argv = argv[:5]
 	if len(argv) != 5 or argv[1] not in BACKENDS:
 		print(__doc__.split('\n\n')[0].replace('#', '').strip(), file=sys.stderr)
-		print('usage: compare_frames.py metal|vulkan|d3d12|metal-msaa NAME GL_DIR GPU_DIR',
-		      file=sys.stderr)
+		print('usage: compare_frames.py metal|vulkan|d3d12|metal-msaa NAME GL_DIR GPU_DIR '
+		      '[--p95-exempt FRAME]', file=sys.stderr)
 		return 2
 	backend, name = argv[1], argv[2]
 	gl_dir, gpu_dir = Path(argv[3]), Path(argv[4])
@@ -96,8 +102,12 @@ def main(argv):
 			print(f'  {p}')
 		print(f'compare-backends: {name}: FAIL (no frame log to judge)')
 		return 1
+	if exempt is not None and (exact or exempt >= len(gl_sizes)):
+		print(f'compare-backends: {name}: FAIL (no frame {exempt} to exempt from a p95 bound)')
+		return 1
 	failed = []
 	means = []
+	exempt_means = []
 	for i, size in enumerate(gl_sizes):
 		label = f'  frame {i} ({size[0]}x{size[1]}): '
 		if i >= len(gpu_sizes):
@@ -118,7 +128,7 @@ def main(argv):
 			continue
 		if gl == gpu:
 			print(label + 'identical' if exact else label + 'FLIP mean 0.00000  ok (identical)')
-			means.append(0.0)
+			(exempt_means if i == exempt else means).append(0.0)
 			continue
 		mean = flip_mean(gl, gpu, size)
 		if exact:
@@ -131,10 +141,12 @@ def main(argv):
 			print(label + 'cannot run FLIP (flip_evaluator or numpy missing)  FAIL')
 			failed.append(i)
 		else:
-			means.append(mean)
+			(exempt_means if i == exempt else means).append(mean)
 			if mean > WORST_BOUND:
 				print(label + f'FLIP mean {mean:.5f} > {WORST_BOUND}  FAIL')
 				failed.append(i)
+			elif mean > P95_BOUND and i == exempt:
+				print(label + f'FLIP mean {mean:.5f} > {P95_BOUND}  ok: exempt from the p95 bound')
 			elif mean > P95_BOUND:
 				print(label + f'FLIP mean {mean:.5f} > {P95_BOUND}  over the p95 bound')
 			else:
@@ -150,9 +162,12 @@ def main(argv):
 	if exact:
 		print(f'compare-backends: {name}: PASS ({total} of {total} frames bit-exact)')
 		return 0
+	if not means:
+		print(f'compare-backends: {name}: FAIL (every frame is exempt from the p95 bound)')
+		return 1
 	ranked = sorted(means)
 	p95 = ranked[math.ceil(0.95 * len(ranked)) - 1]
-	worst = ranked[-1]
+	worst = max(ranked[-1], *exempt_means) if exempt_means else ranked[-1]
 	if p95 > P95_BOUND:
 		print(f'compare-backends: {name}: FAIL (p95 frame FLIP mean {p95:.5f} > {P95_BOUND}, '
 		      f'worst {worst:.5f}, {total} frames)')

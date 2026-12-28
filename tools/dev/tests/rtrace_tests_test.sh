@@ -28,8 +28,10 @@ source "$(dirname "$0")/lib.sh"
 # stderr that it got $FAKE_SAMPLES_GL or $FAKE_SAMPLES_GPU samples (default:
 # those asked; "none": no line) and writes black frames (fakes/msaa): one,
 # or the lines trace's five with rtrace-gpu's pinned hashes, rtrace-gpu's
-# white instead on the trace $FAKE_MSAA_DRIFT names and the first lines
-# hash $FAKE_MSAA_LINES0 when set.
+# white instead on the trace $FAKE_MSAA_DRIFT names ("NAME", every frame;
+# "NAME FRAME PIXELS", that frame's first PIXELS pixels), none for the
+# frame $FAKE_MSAA_DROP names ("NAME FRAME"), and the first lines hash
+# $FAKE_MSAA_LINES0 when set.
 make_rtrace_repo()
 {
 	local r
@@ -219,11 +221,24 @@ fi
 : > "$3"
 for f in "${!hashes[@]}"; do
 	echo "$f 64x48 ${hashes[f]}" >> "$3"
-	if [[ $1 == rtrace-gpu && ${FAKE_MSAA_DRIFT-} == "$name" ]]; then
-		head -c $((64 * 48 * 3)) /dev/zero | LC_ALL=C tr '\0' '\377'
-	else
-		head -c $((64 * 48 * 3)) /dev/zero
-	fi > "${RTRACE_FRAMES_DIR:?}/$f.rgb" || exit 1
+	white=0
+	read -r drift frame pixels <<< "${FAKE_MSAA_DRIFT-}"
+	if [[ $1 == rtrace-gpu && $drift == "$name" ]]; then
+		[[ -z $frame ]] && white=$((64 * 48))
+		[[ $frame == "$f" ]] && white=$pixels
+	fi
+	# macOS head refuses a count of 0.
+	{
+		if ((white > 0)); then
+			head -c $((white * 3)) /dev/zero | LC_ALL=C tr '\0' '\377'
+		fi
+		if ((white < 64 * 48)); then
+			head -c $(((64 * 48 - white) * 3)) /dev/zero
+		fi
+	} > "${RTRACE_FRAMES_DIR:?}/$f.rgb" || exit 1
+	if [[ $1 == rtrace-gpu && ${FAKE_MSAA_DROP-} == "$name $f" ]]; then
+		rm "${RTRACE_FRAMES_DIR:?}/${f:?}.rgb" || exit 1
+	fi
 done
 EOF
 	cat > "$r/fakes/frames" <<'EOF'
@@ -637,9 +652,8 @@ test_msaa_needs_the_samples_of_both_sides()
 	assert_contains "$out" "rtrace-tests: rtrace did not say it got 2 samples on the walls trace"
 }
 
-# Test that a multisampled trace over R4's FLIP limit fails the run, but the
-# lines trace, which misses it (#35), is reported as open and held to
-# rtrace-gpu's pinned hashes instead; another driver is a SKIP.
+# Test that a multisampled trace over R4's FLIP limit fails the run, that
+# rtrace-gpu's lines are pinned, and that another driver is a SKIP.
 test_msaa_frames_are_judged_by_flip()
 {
 	local r out rc
@@ -648,11 +662,6 @@ test_msaa_frames_are_judged_by_flip()
 		rc=0 || rc=$?
 	assert_eq "$rc" 1 "$out"
 	assert_contains "$out" "walls at 4 samples: FAIL"
-	out=$(FAKE_GPU=1 FAKE_MSAA_DRIFT=lines "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
-		rc=0 || rc=$?
-	assert_eq "$rc" 0 "$out"
-	assert_contains "$out" "lines at 4 samples: FAIL"
-	assert_contains "$out" "OPEN rtrace-msaa (dev, lines, 4 samples): over the FLIP limit, not judged (#35)"
 	out=$(FAKE_GPU=1 FAKE_MSAA_LINES0=5555555555555555 "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
 		rc=0 || rc=$?
 	assert_eq "$rc" 1 "$out"
@@ -661,6 +670,56 @@ test_msaa_frames_are_judged_by_flip()
 		rc=0 || rc=$?
 	assert_eq "$rc" 0 "$out"
 	assert_contains "$out" "SKIP rtrace-msaa (dev, sample, 4 samples): driver Vulkan"
+}
+
+# Test that the lines trace's one exception is frame 2's p95 bound (#35):
+# frame 2 a little over 0.01 (8 white pixels: FLIP mean 0.011) is OPEN and
+# passes; frame 2 over 0.03, another frame over 0.01, every frame white, a
+# missing frame and a FLIP that cannot run all fail.
+test_msaa_lines_exception_is_frame_2s_p95_bound()
+{
+	local r out rc drift fakes
+	r=$(make_rtrace_repo) || die "make_rtrace_repo failed"
+	out=$(FAKE_GPU=1 FAKE_MSAA_DRIFT='lines 2 8' "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
+		rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	assert_contains "$out" "lines at 4 samples: PASS"
+	assert_contains "$out" "OPEN rtrace-msaa (dev, lines, 4 samples): frame 2 over the p95 bound, held to the worst one (#35)"
+	for drift in 'lines 2 64' 'lines 0 8' 'lines 4 8' lines; do
+		out=$(FAKE_GPU=1 FAKE_MSAA_DRIFT=$drift "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
+			rc=0 || rc=$?
+		assert_eq "$rc" 1 "$drift: $out"
+		assert_contains "$out" "lines at 4 samples: FAIL"
+		assert_not_contains "$out" "OPEN rtrace-msaa (dev, lines, 4 samples)"
+	done
+	# Only the lines trace has the exception.
+	out=$(FAKE_GPU=1 FAKE_MSAA_DRIFT='fonts 0 8' "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
+		rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	out=$(FAKE_GPU=1 FAKE_MSAA_DROP='lines 2' "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
+		rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "lines at 4 samples: FAIL"
+	fakes=$(make_scratch) || die "make_scratch failed"
+	echo 'raise ImportError("fake: no FLIP")' > "$fakes/flip_evaluator.py"
+	out=$(FAKE_GPU=1 FAKE_MSAA_DRIFT='lines 2 8' PYTHONPATH=$fakes \
+		"$r/tools/dev/rtrace-tests.sh" dev 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "cannot run FLIP"
+}
+
+# Test that compare_frames.py fails an exempted frame the trace does not
+# have, so that an exception cannot outlive its frame.
+test_exempted_frame_must_exist()
+{
+	local d out rc
+	d=$(make_scratch) || die "make_scratch failed"
+	echo '0 1x1 0123456789abcdef' > "$d/frames.log"
+	printf 'rgb' > "$d/0.rgb"
+	out=$(python3 "$DEV_DIR/compare_frames.py" metal-msaa one "$d" "$d" --p95-exempt 2 2>&1) &&
+		rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "no frame 2 to exempt"
 }
 
 run_tests --parallel
