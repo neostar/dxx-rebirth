@@ -69,6 +69,10 @@ source SDL3 3.4.22 https://github.com/libsdl-org/SDL/releases/download/release-3
 # runs; WASAPI and JACK change it), unreleased on release-3.4.x: drop both
 # lines once the pinned release has the change (#76).
 patch SDL3 patches/sdl3-c4cfa42f2348.patch 00c84e02b6633626bb7c846309c66be33dc6518d35a0f3cefbb577f7db0b26c8
+# An excerpt of SDL's a31530e803bb (Metal ends the process when a window gets
+# no drawable, as while the display sleeps; now the frame has no texture), on
+# main only: drop both lines with SDL 3.6 (#50, #53).
+patch SDL3 patches/sdl3-a31530e803bb-nil-drawable.patch 5a17cc56cb07254fa40fe8559eb7924dd0f2dea0ba576cceea30f12f4ad690cb
 # FluidSynth v2.6.4 (the fix for CVE-2026-111123 came in 2.6.3, #88): its
 # source archive lacks the gcem and signalsmith
 # submodules, which its CMake would then download during the build.

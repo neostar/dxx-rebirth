@@ -18,9 +18,8 @@
 namespace dcx::render::sdlgpu {
 
 /* Whether a present asks a window with flags for a swapchain texture: not
- * while nobody can see it.  Metal hands out no drawable when none comes
- * free within a second, SDL's Metal backend then presents nil, and Metal
- * ends the process for it (3.4.22, probed).  A hidden window
+ * while nobody can see it.  Metal may then have no drawable to hand out and
+ * wait a second for one, each frame.  A hidden window
  * (SDL_WINDOW_HIDDEN) is asked: Metal gives it drawables, which hidden test
  * runs need, and SDL's Vulkan backend answers it with no texture.
  */

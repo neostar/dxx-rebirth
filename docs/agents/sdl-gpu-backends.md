@@ -255,11 +255,12 @@ swapchain is B8G8R8A8_UNORM at the window's size in pixels and follows `SDL_SetW
 hidden runs test the whole present path. Vulkan gives a hidden window NULL without an error or a
 wait (S4 `:10134`).
 
-**A nil drawable ends the process on Metal**, with debug mode on or off: SDL returns its texture
-container non-NULL, then hands nil to `presentDrawable:`, where Metal asserts "drawable must not be
-nil." and aborts (probed by making `nextDrawable` return nil). SDL's API does not show the nil, and
-debug mode refuses to cancel a command buffer that acquired a texture. A drawable is nil after a
-second without a free one (V-A1); holding three did not provoke it on a hidden window.
+**A nil drawable ends the process on Metal with SDL 3.4.22 unpatched**, with debug mode on or off:
+SDL returns its texture container non-NULL, then hands nil to `presentDrawable:`, where Metal
+asserts "drawable must not be nil." and aborts (probed by making `nextDrawable` return nil). SDL's
+API does not show the nil, and debug mode refuses to cancel a command buffer that acquired a
+texture. A drawable is nil after a second without a free one (V-A1); holding three did not provoke
+it on a hidden window.
 
 **Built (#50, `sdlgpu_device.h`).** `device::claim` gives the owner of a window's claim;
 `device::present` then draws the presented picture over the whole swapchain texture, whatever its
@@ -270,10 +271,10 @@ size, in a second command buffer, so that the wait for the display holds up no d
   for a swapchain texture makes the Vulkan backend free finished ones while a window is claimed (S4
   `:10132`, `:10794`), and the texture is what bounds the frames in flight. A frame that SDL answers
   with a NULL texture ends the same way.
-- A nil drawable for a window that is seen stays open. SDL main answers it with a NULL texture and no
-  error ("Present with the core animation transaction during live resize on macOS"), which `present`
-  then skips; 3.4.22 needs that hunk as a patch. `allowsNextDrawableTimeout` = NO is no way out: it
-  hangs the main thread for as long as the display sleeps.
+- A nil drawable for a window that is seen (the display sleeps) costs that frame a second and is
+  skipped like the rest: `patches/sdl3-a31530e803bb-nil-drawable.patch`, an excerpt of SDL main,
+  makes SDL answer it with a NULL texture and no error. `allowsNextDrawableTimeout` = NO is no way
+  out: it hangs the main thread for as long as the display sleeps.
 - The picture goes through a pass of the adapter's own, one triangle, sampled nearest at the
   target's size and smoothed at another. The pipeline follows the swapchain's format, which SDL may
   change when it makes the swapchain again. `SDL_BlitGPUTexture` sets the full-target viewport that

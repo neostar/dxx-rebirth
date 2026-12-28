@@ -49,6 +49,10 @@
 #include "common/sdl/dxx-sdl.h"
 #include "common/sdl/sdl_deleter.h"
 
+#ifdef SDL_PLATFORM_MACOS
+#include <objc/runtime.h>
+#endif
+
 #define BOOST_TEST_DYN_LINK
 #define BOOST_TEST_NO_MAIN
 #define BOOST_TEST_MODULE Rebirth sdlgpu device
@@ -2208,19 +2212,20 @@ BOOST_AUTO_TEST_CASE(vsync_setting_picks_the_present_mode)
 	BOOST_TEST(d->window_frames().drawn == 3u);
 }
 
-/* How many allocations SDL holds more after frames presents to a minimised
- * window than after the first few, each frame blending layers quads over a
- * target of size.
+/* How many allocations SDL holds more after frames presents that all skip
+ * their window than after the first few, each frame blending layers quads
+ * over a target of size.  The window is minimised, or gets no drawable.
  */
 [[nodiscard]]
-std::int64_t growth_while_minimised(const render::extent size, const unsigned layers,
-                                    const unsigned frames)
+std::int64_t growth_over_skipped_frames(const render::extent size, const unsigned layers,
+                                        const unsigned frames, const bool minimised = true)
 {
 	const auto w{make_hidden_window()};
 	const auto d{sdlgpu::device::create(test_config(size))};
 	const auto claim{d->claim(w.get())};
 	BOOST_REQUIRE(claim);
-	BOOST_REQUIRE(SDL_MinimizeWindow(w.get()));
+	if (minimised)
+		BOOST_REQUIRE(SDL_MinimizeWindow(w.get()));
 	quad q{{{1, 1, 1, 0.5f}}, 0, {.blend = render::blend::normal}};
 	q.call.viewport.size = size;
 	const auto present{[&](const unsigned n) {
@@ -2246,7 +2251,7 @@ std::int64_t growth_while_minimised(const render::extent size, const unsigned la
  */
 BOOST_AUTO_TEST_CASE(skipped_frames_wait_for_the_gpu)
 {
-	BOOST_TEST(growth_while_minimised({.width = 2048, .height = 2048}, 200, 40) <= 4);
+	BOOST_TEST(growth_over_skipped_frames({.width = 2048, .height = 2048}, 200, 40) <= 4);
 }
 
 /* Test the same over many cheap frames, which shows it on Vulkan, lavapipe
@@ -2254,7 +2259,7 @@ BOOST_AUTO_TEST_CASE(skipped_frames_wait_for_the_gpu)
  */
 BOOST_AUTO_TEST_CASE(a_thousand_skipped_frames_keep_the_buffers_bounded)
 {
-	BOOST_TEST(growth_while_minimised(target, 1, 1000) <= 4);
+	BOOST_TEST(growth_over_skipped_frames(target, 1, 1000) <= 4);
 }
 
 /* Test that a swapchain whose format changes under the claim, as SDL's
@@ -2327,6 +2332,84 @@ BOOST_AUTO_TEST_CASE(a_window_of_the_targets_size_is_not_smoothed)
 		other += shown.at(i) != rgb.at(i);
 	BOOST_TEST(other == 0u);
 }
+
+#ifdef SDL_PLATFORM_MACOS
+/* While one lives and give is set, CAMetalLayer's nextDrawable returns nil,
+ * as it does after a second without a free drawable (a sleeping display).
+ */
+class nil_drawables
+{
+	using next_drawable = id (*)(id, SEL);
+	static inline IMP original{nullptr};
+	Method method;
+	static id next(const id layer, const SEL selector)
+	{
+		if (give)
+		{
+			++given;
+			return nullptr;
+		}
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): IMP is untyped
+		return reinterpret_cast<next_drawable>(original)(layer, selector);
+	}
+
+  public:
+	static inline bool give{false};
+	static inline unsigned given{0};
+	nil_drawables()
+	    : method{class_getInstanceMethod(objc_getClass("CAMetalLayer"),
+		                                 sel_registerName("nextDrawable"))}
+	{
+		BOOST_REQUIRE(method != nullptr);
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): IMP is untyped
+		original = method_setImplementation(method, reinterpret_cast<IMP>(&next));
+		given = 0;
+	}
+	~nil_drawables()
+	{
+		give = false;
+		method_setImplementation(method, original);
+	}
+	nil_drawables(const nil_drawables &) = delete;
+	nil_drawables &operator=(const nil_drawables &) = delete;
+	nil_drawables(nil_drawables &&) = delete;
+	nil_drawables &operator=(nil_drawables &&) = delete;
+};
+
+/* Test that a window that gets no drawable skips that frame, without an
+ * error, and gets the next one.  Needs SDL's nil check in the Metal
+ * backend's acquire (our patch); without it Metal ends the process.
+ */
+BOOST_AUTO_TEST_CASE(a_nil_drawable_skips_the_frame)
+{
+	const auto w{make_hidden_window()};
+	const auto d{sdlgpu::device::create(test_config(target))};
+	const auto claim{d->claim(w.get())};
+	BOOST_REQUIRE(claim);
+	const nil_drawables drawables;
+	d->present();
+	BOOST_TEST(d->window_frames().drawn == 1u);
+	nil_drawables::give = true;
+	d->draw(quad{{{1, 0, 0, 1}}}.call);
+	d->present();
+	BOOST_TEST(nil_drawables::given == 1u);
+	BOOST_TEST(d->window_frames().drawn == 1u);
+	BOOST_TEST(d->window_frames().skipped == 1u);
+	BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
+	nil_drawables::give = false;
+	d->present();
+	BOOST_TEST(d->window_frames().drawn == 2u);
+	BOOST_TEST(d->window_frames().skipped == 1u);
+}
+
+/* Test that such frames do not pile up either. */
+BOOST_AUTO_TEST_CASE(frames_without_a_drawable_wait_for_the_gpu)
+{
+	const nil_drawables drawables;
+	nil_drawables::give = true;
+	BOOST_TEST(growth_over_skipped_frames({.width = 2048, .height = 2048}, 200, 40, false) <= 4);
+}
+#endif
 
 BOOST_AUTO_TEST_SUITE_END()
 

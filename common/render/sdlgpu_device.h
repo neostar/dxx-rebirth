@@ -238,8 +238,8 @@ class device final : public render::device
 	 * wait for the display.  Minimised or occluded, or where SDL answers
 	 * with no texture, the window's frame is skipped without an error, once
 	 * the GPU is idle: it waits for no display, so the caller paces itself.
-	 * On Metal SDL 3.4.22 does not answer so for a window that is seen but
-	 * gets no drawable within a second: the process ends (area 6).  Throws
+	 * On Metal SDL answers so after waiting a second for a drawable, by our
+	 * patch of 3.4.22 (toolchain.pins); without it the process ends.  Throws
 	 * std::runtime_error when SDL fails; what was recorded is lost when the
 	 * submit does.
 	 */

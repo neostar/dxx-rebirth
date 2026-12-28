@@ -1,0 +1,56 @@
+From a31530e803bbbc5eea6e73b3c363fdbf7203b1c3 Mon Sep 17 00:00:00 2001
+From: Sam Lantinga <slouken@libsdl.org>
+Date: Thu, 19 Nov 2026 23:21:08 +0000
+Subject: [PATCH] Present with the core animation transaction during live
+ resize on macOS
+
+This makes sure rendering is synchronized with updates and looks smooth.
+
+Fixes https://github.com/libsdl-org/SDL/issues/12081
+---
+ An excerpt, against release-3.4.22: of src/gpu/metal/SDL_gpu_metal.m only what
+ the acquire of a swapchain texture does when nextDrawable gives nil: it returns
+ true with no texture and writes no size.  3.4.22 presents the nil drawable, for
+ which Metal ends the process (#50).  Nothing of the live resize change that the
+ subject names.  Drop it with SDL 3.6, which has the commit (#53).
+
+--- a/src/gpu/metal/SDL_gpu_metal.m
++++ b/src/gpu/metal/SDL_gpu_metal.m
+@@ -3898,12 +3898,6 @@
+         drawableSize = windowData->layer.drawableSize;
+         windowData->textureContainer.header.info.width = (Uint32)drawableSize.width;
+         windowData->textureContainer.header.info.height = (Uint32)drawableSize.height;
+-        if (swapchainTextureWidth) {
+-            *swapchainTextureWidth = (Uint32)drawableSize.width;
+-        }
+-        if (swapchainTextureHeight) {
+-            *swapchainTextureHeight = (Uint32)drawableSize.height;
+-        }
+ 
+         if (windowData->inFlightFences[windowData->frameCounter] != NULL) {
+             if (block) {
+@@ -3934,6 +3928,11 @@
+ 
+         // Get the drawable and its underlying texture
+         windowData->drawable = [windowData->layer nextDrawable];
++        if (windowData->drawable == nil) {
++            // This can time out, e.g. when the window is hidden or occluded.
++            // Return true to indicate that there is no error but rendering should be skipped.
++            return true;
++        }
+         windowData->texture.handle = [windowData->drawable texture];
+ 
+         // Set up presentation
+@@ -3948,6 +3947,12 @@
+ 
+         // Return the swapchain texture
+         *texture = (SDL_GPUTexture *)&windowData->textureContainer;
++        if (swapchainTextureWidth) {
++            *swapchainTextureWidth = (Uint32)drawableSize.width;
++        }
++        if (swapchainTextureHeight) {
++            *swapchainTextureHeight = (Uint32)drawableSize.height;
++        }
+         return true;
+     }
+ }
