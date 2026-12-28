@@ -2466,12 +2466,36 @@ class nil_drawables
 	nil_drawables &operator=(nil_drawables &&) = delete;
 };
 
+/* Whether SDL answers a nil drawable with no texture, as our patch
+ * (tools/dev/patches) makes it.  An SDL without it hands out a texture, and
+ * the submit of its command buffer ends the process: that buffer is left
+ * alone, since one that acquired a texture cannot be cancelled.
+ */
+[[nodiscard]]
+bool sdl_survives_a_nil_drawable()
+{
+	const nil_drawables drawables;
+	const auto w{make_hidden_window()};
+	const auto d{sdlgpu::device::create(test_config(target))};
+	const auto claim{d->claim(w.get())};
+	BOOST_REQUIRE(claim);
+	SDL_GPUCommandBuffer *const cb{SDL_AcquireGPUCommandBuffer(d->gpu())};
+	BOOST_REQUIRE(cb != nullptr);
+	nil_drawables::give = true;
+	SDL_GPUTexture *texture{nullptr};
+	BOOST_REQUIRE(SDL_AcquireGPUSwapchainTexture(cb, w.get(), &texture, nullptr, nullptr));
+	return texture == nullptr && SDL_SubmitGPUCommandBuffer(cb);
+}
+constexpr auto unpatched_sdl{
+    "this SDL presents a nil drawable, which ends the process: build it with tools/dev/deps.sh"};
+
 /* Test that a window that gets no drawable skips that frame, without an
  * error, and gets the next one.  Needs SDL's nil check in the Metal
  * backend's acquire (our patch); without it Metal ends the process.
  */
 BOOST_AUTO_TEST_CASE(a_nil_drawable_skips_the_frame)
 {
+	BOOST_REQUIRE_MESSAGE(sdl_survives_a_nil_drawable(), unpatched_sdl);
 	const auto w{make_hidden_window()};
 	const auto d{sdlgpu::device::create(test_config(target))};
 	const auto claim{d->claim(w.get())};
@@ -2495,6 +2519,7 @@ BOOST_AUTO_TEST_CASE(a_nil_drawable_skips_the_frame)
 /* Test that such frames do not pile up either. */
 BOOST_AUTO_TEST_CASE(frames_without_a_drawable_wait_for_the_gpu)
 {
+	BOOST_REQUIRE_MESSAGE(sdl_survives_a_nil_drawable(), unpatched_sdl);
 	const nil_drawables drawables;
 	nil_drawables::give = true;
 	BOOST_TEST(growth_over_skipped_frames({.width = 2048, .height = 2048}, 200, 40, false) <= 4);
