@@ -1252,8 +1252,6 @@ coverage_difference compare_coverage(const coverage &gl, const coverage &gpu)
 	return d;
 }
 
-}
-
 /* The largest channel difference between a frame and GL's colours
  * (lines_colours.h), and how many pixels differ by more than 2 levels, over
  * the pixels both cover.
@@ -1288,6 +1286,8 @@ colour_difference compare_colours(const std::span<const std::uint32_t> gl, const
 			d.over_two += largest > 2 ? 1u : 0u;
 		}
 	return d;
+}
+
 }
 
 /* Test R3 on the lines trace on Metal (#32): the loop, strip and points of
@@ -1413,8 +1413,10 @@ class divide_first_device final : public render::device
 				          static_cast<float>(w[k][2])}};
 				return v;
 			}};
-			list.insert(list.end(), {corner(0, -1), corner(0, 1), corner(1, -1), corner(1, -1),
-			                         corner(0, 1), corner(1, 1)});
+			/* One at a time: GCC's -Wmissing-braces rejects the braced list. */
+			for (const auto &[k, sign] : {std::pair{0u, -1}, std::pair{0u, 1}, std::pair{1u, -1},
+			                              std::pair{1u, -1}, std::pair{0u, 1}, std::pair{1u, 1}})
+				list.push_back(corner(k, sign));
 		}
 		render::draw_call out{call};
 		out.topology = render::topology::triangles;
