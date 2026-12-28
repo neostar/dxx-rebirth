@@ -6,24 +6,20 @@
  */
 
 /*
- * The device the GL front end (similar/arch/ogl/ogl.cpp) draws through.
- * A dbg_harness build may record a trace (#18): its front is
- * harness_front (common/debug/trace_harness.h), a recorder around the GL
- * device when DXX_DBG_TRACE asks for one.  Any other build has no
- * recorder code at all: its front is the GL device itself, by its final
- * type, so the calls through it stay direct.
+ * The device the front end (similar/arch/ogl/ogl.cpp) draws through.  A
+ * dbg_harness build may record a trace (#18): its front is harness_front
+ * (common/debug/trace_harness.h), a recorder around the renderer when
+ * DXX_DBG_TRACE asks for one.  Any other build has no recorder code at all
+ * (direct_front.h).  An SDL3 build chooses its renderer at startup, so its
+ * front holds a render::device; SDL1.2 and SDL2 have only GL, whose final
+ * type keeps the calls direct.
  */
 
 #pragma once
 
-#include <cstdio>
-#include <stdexcept>
-
-#include "common/render/device.h"
-#include "common/render/gl_device.h"
-#include "common/render/render_device.h"
-
 #if DXX_USE_DBG_HARNESS
+#include <cstdio>
+
 #include "common/debug/trace_harness.h"
 
 // clang-format off
@@ -32,12 +28,17 @@
 #include "dxxerror.h"
 #include "tools/dev/upstream_end.h"
 // clang-format on
+#else
+#include "common/render/direct_front.h"
+#include "common/sdl/dxx-sdl.h"
+#if SDL_MAJOR_VERSION == 3
+#include "common/render/device.h"
+#else
+#include "common/render/gl_device.h"
+#endif
 #endif
 
 namespace dcx::render {
-
-/* The size of the game's screen now, for a recording's header. */
-using screen_size = extent (*)();
 
 #if DXX_USE_DBG_HARNESS
 /* harness_front, reporting through the game: UserError, the console, and
@@ -54,53 +55,11 @@ class device_front : public harness_front
 	          read_harness_trace(),
 	          read_harness_record_hashes()}
 	{}
-	void bind(gl_device &inner, const screen_size size)
-	{
-		harness_front::bind(inner, size);
-	}
 };
+#elif SDL_MAJOR_VERSION == 3
+using device_front = direct_front<device>;
 #else
-class device_front
-{
-	/* Static, outside the object: GCC's lifetime dead-store elimination
-	 * drops a store to a member in its object's destructor (#18), so
-	 * a null stored there would not reach the destructors that run later.
-	 */
-	static inline gl_device *front{nullptr};
-
-  public:
-	device_front() = default;
-	/* Destroyed before the device (declared after it) at exit, so the
-	 * texture releases that later static destructors make (the fonts')
-	 * reach no device: the null is stored outside the object, and
-	 * release_texture reads it without the destroyed object.
-	 */
-	~device_front()
-	{
-		front = nullptr;
-	}
-	device_front(const device_front &) = delete;
-	device_front &operator=(const device_front &) = delete;
-	device_front(device_front &&) = delete;
-	device_front &operator=(device_front &&) = delete;
-	void bind(gl_device &inner, screen_size)
-	{
-		front = &inner;
-	}
-	/* Throws std::logic_error before the first bind. */
-	[[nodiscard]]
-	gl_device &get() const
-	{
-		if (!front) [[unlikely]]
-			throw std::logic_error("ogl_device: no render device before gr_set_mode");
-		return *front;
-	}
-	static void release_texture(const texture_slot slot)
-	{
-		if (front)
-			front->texture(slot, nullptr);
-	}
-};
+using device_front = direct_front<gl_device>;
 #endif
 
 }

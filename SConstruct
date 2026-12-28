@@ -5251,6 +5251,9 @@ class DXXArchive(DXXCommon):
 		RuntimeTest('test-texture-slots', (
 			'common/render/unittest/texture_slots.cpp',
 			)),
+		RuntimeTest('test-direct-front', (
+			'common/render/unittest/direct_front.cpp',
+			)),
 		RuntimeTest('test-gl-texture-names', (
 			'common/render/unittest/gl_texture_names.cpp',
 			)),
