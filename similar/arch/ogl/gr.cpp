@@ -1360,7 +1360,7 @@ sdl::sdl_display_ops::gpu_device *gr_gpu_device()
 void gr_handle_window_event(const SDL_Event &event)
 {
 	if (main_display)
-		sdl::handle_window_event(*main_display, event, dsx::pixel_size_of(Game_screen_mode), sdl::sdl_display_ops{}, dsx::canvas_follower{});
+		sdl::handle_window_event(*main_display, event, ::dsx::pixel_size_of(Game_screen_mode), sdl::sdl_display_ops{}, ::dsx::canvas_follower{});
 }
 
 sdl::pixel_point gr_canvas_point(const sdl::window_point p)
