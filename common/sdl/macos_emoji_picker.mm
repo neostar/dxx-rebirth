@@ -33,11 +33,13 @@ void keep_emoji_picker_closed(std::optional<int> (*const usage)())
 {
 	if (!NSApp)
 		return;
-	/* SDL_Init can run again in one process; NSApp and the first call's work stay. */
-	static bool done{false};
-	if (done)
+	/* The event monitor below, kept as long as the process: nothing removes it.
+	 * AppKit's own reference is one that `leaks` does not see.  SDL_Init can run
+	 * again in one process; NSApp and the first call's work stay.
+	 */
+	static id monitor{nil};
+	if (monitor)
 		return;
-	done = true;
 	@autoreleasepool
 	{
 		/* SDL's application class is private to SDL, so the override is added at run time;
@@ -50,14 +52,13 @@ void keep_emoji_picker_closed(std::optional<int> (*const usage)())
 			                    imp_implementationWithBlock(^(id, id){
 			                    }),
 			                    method_getTypeEncoding(inherited));
-		/* The monitor lives as long as the process: nothing removes it. */
-		(void)[NSEvent
-		    addLocalMonitorForEventsMatchingMask:NSEventMaskFlagsChanged
-		                                 handler:^(NSEvent *event) {
-			                               if (shows_emoji_picker([event keyCode], usage))
-				                               return static_cast<NSEvent *>(nil);
-			                               return event;
-		                                 }];
+		monitor =
+		    [[NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskFlagsChanged
+		                                           handler:^(NSEvent *event) {
+			                                         if (shows_emoji_picker([event keyCode], usage))
+				                                         return static_cast<NSEvent *>(nil);
+			                                         return event;
+		                                           }] retain];
 	}
 }
 
