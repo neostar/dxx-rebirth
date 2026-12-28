@@ -56,17 +56,61 @@ struct copy_rect
 	constexpr bool operator==(const copy_rect &) const = default;
 };
 
+class device;
+
+/* Told when the device it watches ends, for a front that keeps a pointer to
+ * a device it does not own: Error() ends the program without gr_close, and
+ * static objects then go in an order no owner chose.  Either may end first.
+ */
+class device_watcher
+{
+	friend class device;
+	device *watched_{nullptr};
+	/* The device is ending: call nothing on it. */
+	virtual void device_ended() noexcept = 0;
+	void leave() noexcept;
+
+  public:
+	device_watcher() = default;
+	device_watcher(const device_watcher &) = delete;
+	device_watcher &operator=(const device_watcher &) = delete;
+	device_watcher(device_watcher &&) = delete;
+	device_watcher &operator=(device_watcher &&) = delete;
+	/* Watches d instead of the device watched so far.  A device has one
+	 * watcher: d's earlier one hears no more of it.
+	 */
+	void watch(device &d) noexcept;
+
+  protected:
+	~device_watcher()
+	{
+		leave();
+	}
+};
+
 /* All calls run on the thread that created the device.  The caps are data
  * the adapter fixes when it is created, not an entry point.
  */
 class device
 {
+	friend class device_watcher;
 	render::caps caps_;
+	device_watcher *watcher_{nullptr};
 
   public:
 	explicit device(const render::caps &c) : caps_{c}
 	{}
-	virtual ~device() = default;
+	virtual ~device()
+	{
+		if (!watcher_)
+			return;
+		watcher_->watched_ = nullptr;
+		watcher_->device_ended();
+	}
+	device(const device &) = delete;
+	device &operator=(const device &) = delete;
+	device(device &&) = delete;
+	device &operator=(device &&) = delete;
 	/* Draws call.  Its vertices are read during the call only.  A call
 	 * with no vertices draws nothing: an adapter or a replay may skip it.
 	 */
@@ -117,5 +161,21 @@ class device
 		caps_ = from.caps_;
 	}
 };
+
+inline void device_watcher::leave() noexcept
+{
+	if (watched_)
+		watched_->watcher_ = nullptr;
+	watched_ = nullptr;
+}
+
+inline void device_watcher::watch(device &d) noexcept
+{
+	leave();
+	if (d.watcher_)
+		d.watcher_->watched_ = nullptr;
+	d.watcher_ = this;
+	watched_ = &d;
+}
 
 }

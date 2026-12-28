@@ -14,6 +14,7 @@
 
 #include <stdexcept>
 
+#include "common/render/device.h"
 #include "common/render/render_device.h"
 
 namespace dcx::render {
@@ -33,6 +34,15 @@ class direct_front
 	 * a null stored there would not reach the destructors that run later.
 	 */
 	static inline Target *front{nullptr};
+	/* Lets go of a device that ends before the front. */
+	class ended_device_reset final : public device_watcher
+	{
+		void device_ended() noexcept override
+		{
+			front = nullptr;
+		}
+	};
+	ended_device_reset watcher;
 
   public:
 	direct_front() = default;
@@ -51,6 +61,7 @@ class direct_front
 	direct_front &operator=(direct_front &&) = delete;
 	void bind(Target &inner, screen_size)
 	{
+		watcher.watch(inner);
 		front = &inner;
 	}
 	/* Throws std::logic_error before the first bind. */

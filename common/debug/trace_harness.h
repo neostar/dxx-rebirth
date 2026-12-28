@@ -127,7 +127,8 @@ struct harness_reporter
  * asked for, a record_hash_device between the two.  At exit it is
  * destroyed before the device (declared after it), nulling its pointer
  * first, so the texture releases that later static destructors make (the
- * fonts') reach no device.
+ * fonts') reach no device.  A device that ends first takes the recorder and
+ * the hasher around it out of reach the same way.
  */
 class harness_front
 {
@@ -144,6 +145,19 @@ class harness_front
 	 * recorder goes.
 	 */
 	render::front_reset reset_{front_};
+	class ended_device_reset final : public render::device_watcher
+	{
+		render::device *&front_;
+		void device_ended() noexcept override
+		{
+			front_ = nullptr;
+		}
+
+	  public:
+		explicit ended_device_reset(render::device *&front) : front_{front}
+		{}
+	};
+	ended_device_reset watcher_{front_};
 
 	/* Makes hasher_ for request around inner. */
 	void start_record_hashes(const record_hash_request &request, render::device &inner,

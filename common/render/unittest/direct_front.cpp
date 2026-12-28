@@ -8,6 +8,7 @@
 #include "common/render/direct_front.h"
 
 #include <cstdint>
+#include <memory>
 #include <set>
 #include <span>
 #include <stdexcept>
@@ -99,4 +100,50 @@ BOOST_AUTO_TEST_CASE(release_after_the_front_reaches_no_device)
 	}
 	any_front::release_texture({1});
 	BOOST_TEST((device.loaded == std::set<std::uint32_t>{1}));
+}
+
+/* Test that a front lets go of a device that ends before it, as the display's
+ * may at exit: no draw and no release reaches it any more, and the front
+ * can be bound again.
+ */
+BOOST_AUTO_TEST_CASE(front_lets_go_of_a_device_that_ends)
+{
+	any_front front;
+	{
+		fake_device device{{1}};
+		front.bind(device, no_size);
+	}
+	BOOST_CHECK_THROW((void)front.get(), std::logic_error);
+	front.release_texture({1});
+	fake_device next{{1}};
+	front.bind(next, no_size);
+	front.release_texture({1});
+	BOOST_TEST(next.loaded.empty());
+}
+
+/* Test that the end of a device the front has left for another one changes
+ * nothing, as when a mode change replaces GL's device.
+ */
+BOOST_AUTO_TEST_CASE(front_keeps_its_device_when_an_earlier_one_ends)
+{
+	any_front front;
+	fake_device next{{1}};
+	{
+		fake_device first{{1}};
+		front.bind(first, no_size);
+		front.bind(next, no_size);
+	}
+	BOOST_TEST(&front.get() == &next);
+}
+
+/* Test that a device may end after its front, the other order of exit. */
+BOOST_AUTO_TEST_CASE(a_device_may_outlive_its_front)
+{
+	const auto device{std::make_unique<fake_device>(std::set<std::uint32_t>{1})};
+	{
+		any_front front;
+		front.bind(*device, no_size);
+	}
+	const any_front next;
+	BOOST_CHECK_THROW((void)next.get(), std::logic_error);
 }

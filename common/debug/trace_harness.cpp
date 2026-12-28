@@ -155,6 +155,7 @@ void harness_front::bind(render::device &inner, render::target_size target)
 			    file->stopped(r, why);
 		    });
 	}
+	watcher_.watch(inner);
 	front_ = &render::front_device(below, recorder_.get());
 }
 

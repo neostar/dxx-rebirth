@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <unistd.h>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -214,6 +215,48 @@ BOOST_AUTO_TEST_CASE(request_records_its_frames_to_the_file)
 	BOOST_TEST((h.value().target == screen));
 	BOOST_REQUIRE(!notes.empty());
 	BOOST_TEST(notes.front() == "DXX_DBG_TRACE: frames 1-1 to " + path);
+}
+
+/* Test that a device that ends before the front, as the display's may at
+ * exit, takes the recorder and the record hasher around it out of reach:
+ * they hold the device too.  The run still says what it recorded.
+ */
+BOOST_AUTO_TEST_CASE(front_lets_go_of_a_device_that_ends)
+{
+	const temp_file trace{"test-trace-harness-ends"};
+	const temp_file hashes{"test-trace-harness-ends-hashes"};
+	const std::string trace_path{trace.path.string()};
+	const std::string hashes_path{hashes.path.string()};
+	const render::frame_range first_frame{.first = 0, .last = 0};
+	exit_notes.clear();
+	{
+		std::optional<fake_device> inner{std::in_place};
+		dcx::harness_front front{
+		    report,
+		    dcx::trace_request{
+		        .path = trace_path.c_str(), .frames_text = "0-0", .frames = first_frame},
+		    dcx::record_hash_request{
+		        .path = hashes_path.c_str(), .frames_text = "0-0", .frames = first_frame}};
+		front.bind(inner.value(), [] { return screen; });
+		front.get().present();
+		inner.reset();
+		BOOST_CHECK_THROW((void)front.get(), std::logic_error);
+		front.release_texture({5});
+	}
+	BOOST_REQUIRE(exit_notes.size() == 1u);
+	BOOST_TEST(exit_notes.front() == "DXX_DBG_TRACE: recorded frames 0-0 of 0-0");
+}
+
+/* Test that a device may end after the front, the other order of exit. */
+BOOST_AUTO_TEST_CASE(a_device_may_outlive_its_front)
+{
+	fake_device inner;
+	{
+		dcx::harness_front front{report, std::nullopt};
+		front.bind(inner, [] { return screen; });
+	}
+	inner.present();
+	BOOST_TEST(inner.presents == 1u);
 }
 
 /* Test that a malformed DXX_DBG_TRACE_FRAMES fails the run, naming it. */
