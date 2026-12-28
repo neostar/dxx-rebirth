@@ -47,8 +47,13 @@
 # error.  A run fails unless the game rewrote its descent.cfg keeping
 # every word, so a value the game drops is never played unseen.
 # baseline/commit records the commit a baseline was built from,
-# baseline/cfg its R1_CFG; check fails, before it builds, on a baseline of
-# another R1_CFG.
+# baseline/cfg its R1_CFG, baseline/renderer its R1_RENDERER; check fails,
+# before it builds, on a baseline of another R1_CFG or R1_RENDERER.
+#
+# R1_RENDERER=sdl_gpu plays with -renderer sdl_gpu (default gl): the build
+# is then an SDL3 one, in build/r1-sdl3, and each run goes through
+# gpu-validate.sh.  A run fails that fell back to GL or has a validation
+# message.  Its frames compare with those of SDL_GPU alone: GL's differ.
 #
 # capture builds a `git archive` copy of REV in R1_DIR/src; the scene
 # scripts always come from the working tree, so both sides play the same
@@ -104,6 +109,12 @@ demo|play)
 esac
 data=${DXX_D2_DATA-}
 [[ -n $data && -f $data/DESCENT2.HOG ]] || { echo "r1.sh: DXX_D2_DATA must name the directory of DESCENT2.HOG" >&2; exit 2; }
+renderer=${R1_RENDERER:-gl}
+case $renderer in
+gl) build_dir=build/r1 build_args=() validate=() ;;
+sdl_gpu) build_dir=build/r1-sdl3 build_args=(sdl3=1) validate=("$dev_dir/gpu-validate.sh") ;;
+*) echo "r1.sh: R1_RENDERER=$renderer is neither gl nor sdl_gpu" >&2; exit 2 ;;
+esac
 r1=${R1_DIR:-$root/traces/local/r1}
 mkdir -p "$r1" && r1=$(cd "$r1" && pwd)
 if [[ $mode == replay || $mode == demo || $mode == play ]]; then
@@ -127,8 +138,8 @@ demo_section='# demo playback'
 build()
 {
 	echo "r1.sh: building $1"
-	(cd "$1" && tools/dev/build.sh dev dbg_harness=1 builddir=build/r1 \
-		compilation_database=build/r1/compile_commands.json) > "$r1/build.log" 2>&1 ||
+	(cd "$1" && tools/dev/build.sh dev ${build_args[@]+"${build_args[@]}"} dbg_harness=1 builddir="$build_dir" \
+		compilation_database="$build_dir/compile_commands.json") > "$r1/build.log" 2>&1 ||
 		{ echo "r1.sh: build failed, see $r1/build.log" >&2; exit 1; }
 }
 
@@ -136,6 +147,26 @@ build()
 demo_closed()
 {
 	awk -v p="$demo_section" 'index($0, p) == 1 { d = 1; next } d && /^# / { f = 1 } END { exit !f }' "$1" 2>/dev/null
+}
+
+# End the run $1, run.sh or the gpu-validate.sh around it, through run.sh,
+# which kills the game; gpu-validate.sh then still judges the output.
+stop_run()
+{
+	if [[ ${#validate[@]} -gt 0 ]]; then
+		pkill -TERM -P "$1" -f /run.sh
+	else
+		kill -TERM "$1"
+	fi
+}
+
+# Succeed when output $1 is of a run that drew with SDL_GPU to its end
+# without a validation message, or none was asked to.
+drew_with_renderer()
+{
+	[[ $renderer == sdl_gpu ]] || return 0
+	grep -q '^SDL3: renderer SDL_GPU' "$1" || { echo "r1.sh: the run did not draw with SDL_GPU, see $1" >&2; return 1; }
+	grep -q '^gpu-validate: .*: no validation messages$' "$1" || { echo "r1.sh: gpu-validate.sh did not pass the run, see $1" >&2; return 1; }
 }
 
 # Have the game of run.sh $1, whose pid is in file $2, quit by itself: TERM
@@ -149,7 +180,7 @@ quit_game()
 	game=$(cat "$2" 2>/dev/null)
 	if [[ ! $game =~ ^[1-9][0-9]*$ ]]; then
 		echo "r1.sh: run.sh named no game pid; ending the run" >&2
-		kill -TERM "$1"
+		stop_run "$1"
 		return
 	fi
 	for ((i = 0; i < quit_limit; i++)); do
@@ -158,7 +189,7 @@ quit_game()
 	done
 	kill -0 "$game" 2>/dev/null || return 0
 	echo "r1.sh: the game still runs $quit_limit s after TERM; ending the run" >&2
-	kill -TERM "$1"
+	stop_run "$1"
 }
 
 # Play scene $2 (a script name, an input script's absolute path, or demo)
@@ -171,6 +202,8 @@ play()
 	local env=(DXX_DBG_HIDDEN=1 DXX_DBG_FIXED_FRAMETIME=30 DXX_DBG_FRAMEHASH="$log"
 		D2X_REBIRTH_HOME="$home")
 	local args=(-hogdir "$data" -window -pilot harness -nomovies -maxfps "$fps")
+	# An SDL2 build has no such option.
+	[[ $renderer == gl ]] || args+=(-renderer "$renderer")
 	if [[ $scene == demo ]]; then
 		# The demo goes on after TERM; its frames are written by then.
 		args+=(-autodemo)
@@ -185,20 +218,20 @@ play()
 		printf '%s\n' "${cfg_list[@]}" > "$home/descent.cfg" || return 1
 	fi
 	[[ $mode != demo ]] || env+=(RUN_PID_FILE="$home.pid")
-	env "${env[@]}" "$dev_dir/run.sh" "$bin" "${args[@]}" > "${log%.log}.out" 2>&1 &
+	env "${env[@]}" ${validate[@]+"${validate[@]}"} "$dev_dir/run.sh" "$bin" "${args[@]}" > "${log%.log}.out" 2>&1 &
 	pid=$!
 	while kill -0 "$pid" 2>/dev/null; do
 		if [[ $scene == demo ]] && demo_closed "$log"; then
 			if [[ $mode == demo ]]; then
 				quit_game "$pid" "$home.pid"
 			else
-				kill -TERM "$pid"
+				stop_run "$pid"
 			fi
 			break
 		fi
 		if ((SECONDS - start >= limit)); then
 			echo "r1.sh: $scene at $fps fps still runs after $limit s; ending it" >&2
-			kill -TERM "$pid"
+			stop_run "$pid"
 			wait "$pid"
 			return 1
 		fi
@@ -221,6 +254,7 @@ play()
 		echo "r1.sh: $scene at $fps fps: no scene section; does the build play input scripts?" >&2
 		return 1
 	fi
+	drew_with_renderer "${log%.log}.out" || return 1
 	cfg_kept "$home/descent.cfg" || { echo "r1.sh: $scene at $fps fps: the game did not keep R1_CFG in $home/descent.cfg" >&2; return 1; }
 }
 
@@ -288,7 +322,7 @@ if [[ $mode == replay ]]; then
 	run=$r1/replay/$fps/$(basename "$replay_script").log
 	mkdir -p "$r1/replay/$fps" || exit 1
 	echo "r1.sh: replaying $replay_script at $fps fps"
-	play "$root/build/r1/d2x-rebirth/d2x-rebirth" "$replay_script" "$fps" "$run" || exit 1
+	play "$root/$build_dir/d2x-rebirth/d2x-rebirth" "$replay_script" "$fps" "$run" || exit 1
 	python3 "$dev_dir/framehash_diff.py" "$(basename "$replay_script") at $fps fps" \
 		"$replay_log" "$run"
 	exit
@@ -313,10 +347,11 @@ if [[ $mode == capture ]]; then
 	# the plain one versions the build as a checkout does.
 	git -C "$root" show "$rev:SConstruct" > "$r1/src/SConstruct" || exit 1
 	build "$r1/src"
-	play_all "$r1/src/build/r1/d2x-rebirth/d2x-rebirth" "$r1/baseline.new"
+	play_all "$r1/src/$build_dir/d2x-rebirth/d2x-rebirth" "$r1/baseline.new"
 	compare_fps "$r1/baseline.new" || exit 1
 	git -C "$root" log -1 --format="%H %s" "$rev" > "$r1/baseline.new/commit" || exit 1
 	printf '%s\n' "$cfg" > "$r1/baseline.new/cfg" || exit 1
+	printf '%s\n' "$renderer" > "$r1/baseline.new/renderer" || exit 1
 	rm -rf "$r1/baseline" && mv "$r1/baseline.new" "$r1/baseline" || exit 1
 	echo "r1.sh: baseline of $(cut -c1-12 "$r1/baseline/commit") in $r1/baseline"
 else
@@ -332,8 +367,15 @@ else
 		echo "r1.sh: the baseline was played with R1_CFG='$had_cfg', not '$cfg'; run r1.sh capture$again with this R1_CFG" >&2
 		exit 2
 	fi
+	# Before R1_RENDERER every baseline was GL's.
+	had_renderer=gl
+	[[ ! -e $r1/baseline/renderer ]] || had_renderer=$(cat "$r1/baseline/renderer") || exit 1
+	if [[ $had_renderer != "$renderer" ]]; then
+		echo "r1.sh: the baseline was played with R1_RENDERER=$had_renderer, not $renderer; run r1.sh capture$again with this R1_RENDERER" >&2
+		exit 2
+	fi
 	build "$root"
-	play_all "$root/build/r1/d2x-rebirth/d2x-rebirth" "$r1/run"
+	play_all "$root/$build_dir/d2x-rebirth/d2x-rebirth" "$r1/run"
 	echo "r1.sh: baseline of $(cut -c1-12 "$r1/baseline/commit")"
 	rc=0
 	compare "$r1/baseline" "$r1/run" || rc=1

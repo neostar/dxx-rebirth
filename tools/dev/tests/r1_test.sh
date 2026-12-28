@@ -64,6 +64,7 @@ echo $$ >> "@PIDS@"
 seed=@SEED@ fps=0 scene=demo
 while [[ $# -gt 0 ]]; do
 	[[ $1 == -maxfps ]] && fps=$2
+	[[ $1 == -renderer ]] && echo "SDL3: renderer ${R1_FAKE_RENDERER:-SDL_GPU, driver fake}"
 	shift
 done
 [[ -n ${DXX_DBG_INPUT_SCRIPT-} ]] && scene=$(basename "$DXX_DBG_INPUT_SCRIPT" .txt)
@@ -117,9 +118,10 @@ r1_setup()
 #!/bin/sh
 printf '%s\n' "\$*" >> "$d/bin/scons.args"
 [ -e fail-build ] && { echo "fake scons: failing"; exit 1; }
-mkdir -p build/r1/d2x-rebirth || exit 1
-sed "s/@SEED@/\$(cat game.seed)/; s|@PIDS@|$d/bin/pids|" "$d/bin/game.in" > build/r1/d2x-rebirth/d2x-rebirth &&
-	chmod +x build/r1/d2x-rebirth/d2x-rebirth
+case "\$*" in *sdl3=1*) out=build/r1-sdl3 ;; *) out=build/r1 ;; esac
+mkdir -p \$out/d2x-rebirth || exit 1
+sed "s/@SEED@/\$(cat game.seed)/; s|@PIDS@|$d/bin/pids|" "$d/bin/game.in" > \$out/d2x-rebirth/d2x-rebirth &&
+	chmod +x \$out/d2x-rebirth/d2x-rebirth
 SCONS
 	chmod +x "$d/bin/scons"
 	fake_sampler "$d/bin" "1 Terminal" >/dev/null
@@ -363,6 +365,45 @@ test_check_needs_baseline_of_same_cfg()
 	assert_eq "$(grep -c . "$d/bin/scons.args")" 1 "check built"
 	out=$(R1_CFG='TexFilt=1' r1_run "$d" check 2>&1) && rc=0 || rc=$?
 	assert_eq "$rc" 0 "$out"
+}
+
+# Test that R1_RENDERER=sdl_gpu plays an SDL3 build on SDL_GPU, each run
+# under gpu-validate.sh, demo included, against a baseline of SDL_GPU alone;
+# that a run that fell back to GL or has a validation message fails; and
+# that another renderer's name is a usage error.
+test_sdl_gpu_has_its_own_baseline()
+{
+	local d out rc
+	r1_mac_only
+	d=$(r1_setup)
+	cat > "$d/repo/tools/dev/gpu-validate.sh" <<'SH'
+#!/usr/bin/env bash
+"$@"
+rc=$?
+[[ -n ${R1_FAKE_INVALID-} ]] && { echo "gpu-validate: a message" >&2; exit 1; }
+echo "gpu-validate: fake: no validation messages"
+exit "$rc"
+SH
+	{ tgit -C "$d/repo" commit -q -a -m validate && tgit -C "$d/repo" branch -f sdl-gpu-port; } ||
+		die "the commit failed"
+	out=$(R1_RENDERER=sdl_gpu r1_run "$d" capture 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	assert_contains "$(cat "$d/bin/scons.args")" "sdl3=1"
+	out=$(R1_RENDERER=sdl_gpu r1_run "$d" check 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	assert_contains "$out" "S2 at 60 fps: 5/5 frames identical"
+	out=$(r1_run "$d" check 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 2 "$out"
+	assert_contains "$out" "the baseline was played with R1_RENDERER=sdl_gpu, not gl"
+	out=$(R1_RENDERER=sdl_gpu R1_FAKE_RENDERER=OpenGL r1_run "$d" check 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "did not draw with SDL_GPU"
+	out=$(R1_RENDERER=sdl_gpu R1_FAKE_INVALID=1 r1_run "$d" check 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_not_contains "$out" "S1 at 60 fps: 4/4"
+	out=$(R1_RENDERER=metal r1_run "$d" check 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 2 "$out"
+	assert_contains "$out" "R1_RENDERER=metal is neither"
 }
 
 # The frame hash log the stub game writes for an input script named
