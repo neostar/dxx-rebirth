@@ -1,0 +1,19 @@
+# D1, the D1 game's scene (R1_GAME=d1x): the title screens skipped, a new
+# game on level 1 with the briefing skipped, a turn and a move, then the
+# automap, turned.
+# Format: common/debug/input_script.h.  Run: docs/agents/game-data.md.
+150 press ENTER	# skip a title screen
+200 press ENTER	# skip the next
+250 press ENTER	# New game
+300 press ENTER	# start at level 1
+350 press ENTER	# difficulty: the default
+450 press ESC	# skip the briefing
+600 down LEFT
+630 up LEFT
+640 down UP
+680 up UP
+700 press TAB	# automap
+730 down LEFT
+760 up LEFT
+820 press TAB	# back to the game
+860 end
