@@ -40,7 +40,7 @@
 # - R3 under multisampling (#35): with rtrace-gpu, each trace again at 4 and
 #   at 2 samples (RTRACE_SAMPLES) on rtrace and rtrace-gpu, each of which
 #   must say it got that many, judged by rubric R4's FLIP bounds
-#   (compare_frames.py metal-msaa: p95 frame mean <= 0.01, worst <= 0.03).
+#   (compare_frames.py metal: p95 frame mean <= 0.01, worst <= 0.03).
 #   One exception: frame 2 of the lines trace misses the p95 bound on its
 #   points' edge samples, so it is held to the worst bound alone and reported
 #   as OPEN when it is over 0.01.  rtrace-gpu's lines frames are also held to
@@ -405,7 +405,7 @@ check_msaa()
 	fi
 	local exempt=() verdict status
 	[[ $name == lines ]] && exempt=(--p95-exempt 2)
-	verdict=$(python3 "$dev_dir/compare_frames.py" metal-msaa "$name at $n samples" \
+	verdict=$(python3 "$dev_dir/compare_frames.py" metal "$name at $n samples" \
 		"$o/gl" "$o/gpu" ${exempt[@]+"${exempt[@]}"}) && status=0 || status=$?
 	printf '%s\n' "$verdict"
 	[[ $status -eq 0 ]] || return 1

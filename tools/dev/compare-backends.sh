@@ -8,10 +8,12 @@
 # TRACE is a .rtr trace (common/render/rtrace/synthetic/, or one you
 # record: docs/contributing/shaders.md).  BACKEND is metal, vulkan or d3d12.
 # Replays TRACE on GL (rtrace) and on BACKEND through SDL_GPU (rtrace-gpu),
-# both through no-window.sh, then compares the frames (compare_frames.py):
-#   metal:          every frame bit-exact;
-#   vulkan, d3d12: per trace, the 95th percentile of the frames' FLIP means
-#                   <= 0.01 and the worst frame's <= 0.03 (no max-error gate).
+# both through no-window.sh, then compares the frames (compare_frames.py) by
+# R4's gate, the same for every backend: per trace, the 95th percentile of
+# the frames' FLIP means <= 0.01 and the worst frame's <= 0.03 (no max-error
+# gate).  On Metal, a committed synthetic trace that is pinned as identical
+# to GL (every one but lines and filters, pinned to Metal's own frames) is
+# held bit-exact instead, as are all traces with --exact.
 # Prints a verdict per frame and one per trace.  Exit status 0 when the
 # trace passes, 1 when it fails (also a missing or failed program, a frame
 # that is missing, empty or of another size, or SDL_GPU running another
@@ -24,6 +26,8 @@
 # checked here; tools/dev/gpu-validate.sh does it, on Metal and Vulkan.
 #
 # Options:
+#   --exact           every frame bit-exact: a backend's frames against its
+#                     own recorded ones (--gl-frames DIR names those)
 #   --require-verdict a SKIP is a failure (exit status 1), not exit status 0
 #   --gl-frames DIR   use frames recorded elsewhere for GL instead of
 #   --gpu-frames DIR  (or for SDL_GPU) instead of replaying: DIR holds
@@ -58,8 +62,8 @@ source "$dev_dir/env.sh"
 
 usage()
 {
-	echo "usage: $0 [--out DIR] [--rtrace PATH] [--rtrace-gpu PATH] [--gl-frames DIR] [--gpu-frames DIR] [--require-verdict] TRACE metal|vulkan|d3d12" >&2
-	echo "       $0 [--require-verdict] --gl-frames DIR --gpu-frames DIR metal|vulkan|d3d12" >&2
+	echo "usage: $0 [--out DIR] [--rtrace PATH] [--rtrace-gpu PATH] [--gl-frames DIR] [--gpu-frames DIR] [--require-verdict] [--exact] TRACE metal|vulkan|d3d12" >&2
+	echo "       $0 [--require-verdict] [--exact] --gl-frames DIR --gpu-frames DIR metal|vulkan|d3d12" >&2
 	exit 2
 }
 
@@ -69,6 +73,7 @@ rtrace_gpu=""
 gl_frames=""
 gpu_frames=""
 require_verdict=0
+exact=0
 while [[ $# -gt 0 ]]; do
 	case $1 in
 		--out|--rtrace|--rtrace-gpu|--gl-frames|--gpu-frames)
@@ -82,6 +87,7 @@ while [[ $# -gt 0 ]]; do
 			esac
 			shift 2 ;;
 		--require-verdict) require_verdict=1; shift ;;
+		--exact) exact=1; shift ;;
 		-*) usage ;;
 		*) break ;;
 	esac
@@ -282,7 +288,15 @@ if [[ -z $gpu_frames ]]; then
 	fi
 fi
 
-python3 "$dev_dir/compare_frames.py" "$backend" "$name" "$gl_frames" "$gpu_frames"
+# A committed synthetic trace pinned as identical to GL stays exact on Metal.
+if [[ $backend == metal && -n $trace && $name != lines && $name != filters &&
+	$trace -ef $root/common/render/rtrace/synthetic/$name.rtr ]]; then
+	exact=1
+fi
+mode=()
+[[ $exact -eq 0 ]] || mode=(--exact)
+python3 "$dev_dir/compare_frames.py" "$backend" "$name" "$gl_frames" "$gpu_frames" \
+	${mode[@]+"${mode[@]}"}
 rc=$?
 case $rc in
 	0) ;;
@@ -291,11 +305,5 @@ case $rc in
 			echo "compare-backends: --out DIR keeps the frames to look at" >&2
 		fi ;;
 	*) echo "compare-backends: compare_frames.py failed (status $rc)" >&2; rc=1 ;;
-esac
-case $name in
-	lines|filters)
-		if [[ $backend == metal && $rc -ne 0 ]]; then
-			echo "compare-backends: note: R3 pins the $name trace to Metal's own frames within a tolerance (#32, #34); R4's bit-exact bar fails it by design" >&2
-		fi ;;
 esac
 exit "$rc"

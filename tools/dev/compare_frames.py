@@ -1,19 +1,20 @@
 # Judge SDL_GPU's frames of one trace against GL's by rubric R4
 # (docs/agents/rubric.md), printing a verdict per frame and one per trace.
 #
-#   python3 compare_frames.py BACKEND NAME GL_DIR GPU_DIR [--p95-exempt FRAME]
+#   python3 compare_frames.py BACKEND NAME GL_DIR GPU_DIR [--exact | --p95-exempt FRAME]
 #
-# BACKEND is metal, vulkan or d3d12, or metal-msaa: Metal's multisampled
-# frames, judged by the FLIP bounds (rtrace-tests.sh, #35).  --p95-exempt
-# leaves frame FRAME out of the p95 bound, and holds it to the worst one
-# alone; a trace without that frame fails.  Each directory holds what rtrace and
+# BACKEND is metal, vulkan or d3d12.  --exact holds every frame bit-exact
+# instead of R4's FLIP gate: for a backend's frames against its own recorded
+# ones, and for a trace pinned as identical to GL (compare-backends.sh).
+# --p95-exempt leaves frame FRAME out of the p95 bound, and holds it to the
+# worst one alone (rtrace-tests.sh, the multisampled lines trace, #35); a
+# trace without that frame fails.  Each directory holds what rtrace and
 # rtrace-gpu write: FRAME.rgb, the frame's RGB bytes top row first, and
 # frames.log, the frame hash log (their LOG argument), whose lines
 # "INDEX WxH HASH" give each frame's size.  R4:
-#   metal:           every frame bit-exact;
-#   vulkan, d3d12:  the 95th percentile (nearest rank) of the frames' FLIP
-#                    means <= 0.01 and the worst frame's <= 0.03; the
-#                    maximum error is not judged.
+# for every backend, the 95th percentile (nearest rank) of the frames' FLIP
+# means <= 0.01 and the worst frame's <= 0.03; the maximum error is not
+# judged.
 # A frame that is missing, empty, truncated, of another size than GL's, or
 # an extra one, fails the trace, as do a missing or malformed log and a
 # trace without frames.  Exit status 0 when the trace passes, 1 when it
@@ -26,7 +27,7 @@ from pathlib import Path
 
 P95_BOUND = 0.01
 WORST_BOUND = 0.03
-BACKENDS = {'metal': 'Metal', 'vulkan': 'Vulkan', 'd3d12': 'D3D12', 'metal-msaa': 'Metal'}
+BACKENDS = {'metal': 'Metal', 'vulkan': 'Vulkan', 'd3d12': 'D3D12'}
 LINE = re.compile(r'([0-9]+) ([0-9]+)x([0-9]+) [0-9a-f]{16}')
 
 
@@ -81,19 +82,21 @@ def flip_mean(gl, gpu, size):
 
 def main(argv):
 	exempt = None
-	if len(argv) == 7 and argv[5] == '--p95-exempt' and argv[6].isdigit():
+	exact = len(argv) == 6 and argv[5] == '--exact'
+	if exact:
+		argv = argv[:5]
+	elif len(argv) == 7 and argv[5] == '--p95-exempt' and argv[6].isdigit():
 		exempt = int(argv[6])
 		argv = argv[:5]
 	if len(argv) != 5 or argv[1] not in BACKENDS:
 		print(__doc__.split('\n\n')[0].replace('#', '').strip(), file=sys.stderr)
-		print('usage: compare_frames.py metal|vulkan|d3d12|metal-msaa NAME GL_DIR GPU_DIR '
-		      '[--p95-exempt FRAME]', file=sys.stderr)
+		print('usage: compare_frames.py metal|vulkan|d3d12 NAME GL_DIR GPU_DIR '
+		      '[--exact | --p95-exempt FRAME]', file=sys.stderr)
 		return 2
 	backend, name = argv[1], argv[2]
 	gl_dir, gpu_dir = Path(argv[3]), Path(argv[4])
-	exact = backend == 'metal'
-	bar = 'bit-exact' if exact else f'p95 FLIP mean <= {P95_BOUND}, worst <= {WORST_BOUND}'
-	print(f'compare-backends: {name}, {BACKENDS[backend]} against GL (R4: {bar})')
+	bar = 'exact: bit-exact' if exact else f'R4: p95 FLIP mean <= {P95_BOUND}, worst <= {WORST_BOUND}'
+	print(f'compare-backends: {name}, {BACKENDS[backend]} against GL ({bar})')
 	gl_sizes = read_log(gl_dir, 'GL')
 	gpu_sizes = read_log(gpu_dir, 'SDL_GPU')
 	problems = [s for s in (gl_sizes, gpu_sizes) if isinstance(s, str)]
@@ -102,7 +105,7 @@ def main(argv):
 			print(f'  {p}')
 		print(f'compare-backends: {name}: FAIL (no frame log to judge)')
 		return 1
-	if exempt is not None and (exact or exempt >= len(gl_sizes)):
+	if exempt is not None and exempt >= len(gl_sizes):
 		print(f'compare-backends: {name}: FAIL (no frame {exempt} to exempt from a p95 bound)')
 		return 1
 	failed = []

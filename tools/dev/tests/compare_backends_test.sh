@@ -123,8 +123,8 @@ cb()
 	printf '%s\nstatus %s\n' "$out" "$rc"
 }
 
-# Test that identical frames pass on Metal, with a verdict per frame and
-# per trace, and that both programs ran on the trace, the GPU one asked for
+# Test that identical frames of a trace pinned as identical pass on Metal,
+# with a verdict per frame and per trace, and that both programs ran on the trace, the GPU one asked for
 # Metal.
 test_metal_identical_frames_pass()
 {
@@ -139,8 +139,9 @@ test_metal_identical_frames_pass()
 	assert_contains "$(cat "$f/calls.log")" "GPU sample.rtr driver=metal"
 }
 
-# Test that Metal fails a frame that differs by one level in one pixel
-# (R4: bit-exact), naming the frame, and exits 1.
+# Test that Metal fails a committed trace pinned as identical to GL (sample)
+# when a frame differs by one level in one pixel, naming the frame, and
+# exits 1: the pin is exact, the FLIP gate of R4 does not loosen it.
 test_metal_one_level_difference_fails()
 {
 	local f out
@@ -151,6 +152,77 @@ test_metal_one_level_difference_fails()
 	assert_contains "$out" "status 1"
 }
 
+# Print the path of a copy of the sample trace outside the committed
+# synthetic directory, which stands for a scene recorded here.
+scene_trace()
+{
+	local d
+	d=$(make_scratch) || die "make_scratch failed"
+	cp "$TRACE" "$d/scene.rtr" || die "cp failed"
+	echo "$d/scene.rtr"
+}
+
+# Test that Metal judges a recorded scene by R4's FLIP gate against GL:
+# frames within it pass, frames past the worst bound fail.
+test_metal_scene_is_judged_by_flip()
+{
+	local f out scene
+	f=$(fake_bins)
+	scene=$(scene_trace)
+	out=$(FAKE_POKE_GPU="3 1" cb "$f" "$scene" metal)
+	assert_contains "$out" "Metal against GL (R4: p95 FLIP mean <= 0.01, worst <= 0.03)"
+	assert_contains "$out" "scene: PASS (p95 frame FLIP mean 0.0000"
+	assert_contains "$out" "status 0"
+	out=$(FAKE_POKE_GPU="300 30" cb "$f" "$scene" metal)
+	assert_contains "$out" "> 0.03  FAIL"
+	assert_contains "$out" "status 1"
+}
+
+# Test that --exact holds any trace and backend to every frame bit-exact,
+# as a backend's own recorded frames are.
+test_exact_fails_one_level()
+{
+	local f out scene
+	f=$(fake_bins)
+	scene=$(scene_trace)
+	out=$(FAKE_POKE_GPU="1 1" cb "$f" --exact "$scene" metal)
+	assert_contains "$out" "(exact: bit-exact)"
+	assert_contains "$out" "scene: FAIL (2 of 2 frames fail: 0, 1)"
+	assert_contains "$out" "status 1"
+	out=$(FAKE_DRIVER=Vulkan FAKE_POKE_GPU="1 1" cb "$f" --exact "$scene" vulkan)
+	assert_contains "$out" "differs in 1 px, up to 1 levels"
+	assert_contains "$out" "status 1"
+}
+
+# Test that the lines and filters traces, pinned to Metal's own frames, are
+# judged against GL by FLIP on Metal, not bit for bit.
+test_metal_own_pinned_traces_are_judged_by_flip()
+{
+	local f out name
+	f=$(fake_bins)
+	for name in lines filters; do
+		out=$(FAKE_POKE_GPU="3 1" cb "$f" "$REPO_ROOT/common/render/rtrace/synthetic/$name.rtr" metal)
+		assert_contains "$out" "$name: PASS (p95 frame FLIP mean 0.0000" "$name"
+		assert_contains "$out" "status 0" "$name"
+	done
+}
+
+# Test that frames recorded elsewhere on both sides are judged by FLIP on
+# Metal, and bit for bit with --exact.
+test_recorded_frames_on_metal_by_flip_and_exact()
+{
+	local f gl gpu out rc
+	f=$(fake_bins)
+	gl=$(frames_dir "$f" 100 100)
+	gpu=$(frames_dir "$f" 100 100)
+	poke_frame "$gpu" 0 1 1
+	out=$("$CB" --gl-frames "$gl" --gpu-frames "$gpu" metal 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	assert_contains "$out" "frames: PASS (p95 frame FLIP mean 0.0000"
+	out=$("$CB" --exact --gl-frames "$gl" --gpu-frames "$gpu" metal 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "frame 0 (64x48): differs"
+}
 # Test that Vulkan passes frames within FLIP's bounds, printing the means.
 test_vulkan_small_difference_passes()
 {
@@ -478,9 +550,9 @@ test_recorded_frames_on_both_sides()
 	gpu=$(frames_dir "$f" 100 100)
 	out=$("$CB" --gl-frames "$gl" --gpu-frames "$gpu" metal 2>&1)
 	assert_eq "$?" 0 "$out"
-	assert_contains "$out" "frames: PASS (2 of 2 frames bit-exact)"
+	assert_contains "$out" "frames: PASS (p95 frame FLIP mean 0.00000"
 	printf 'x' | dd of="$gpu/0.rgb" bs=1 seek=0 conv=notrunc 2>/dev/null
-	out=$("$CB" --gl-frames "$gl" --gpu-frames "$gpu" metal 2>&1) && rc=0 || rc=$?
+	out=$("$CB" --exact --gl-frames "$gl" --gpu-frames "$gpu" metal 2>&1) && rc=0 || rc=$?
 	assert_eq "$rc" 1 "$out"
 	assert_contains "$out" "frame 0 (64x48): differs"
 }

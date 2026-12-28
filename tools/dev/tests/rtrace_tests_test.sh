@@ -716,7 +716,7 @@ test_exempted_frame_must_exist()
 	d=$(make_scratch) || die "make_scratch failed"
 	echo '0 1x1 0123456789abcdef' > "$d/frames.log"
 	printf 'rgb' > "$d/0.rgb"
-	out=$(python3 "$DEV_DIR/compare_frames.py" metal-msaa one "$d" "$d" --p95-exempt 2 2>&1) &&
+	out=$(python3 "$DEV_DIR/compare_frames.py" metal one "$d" "$d" --p95-exempt 2 2>&1) &&
 		rc=0 || rc=$?
 	assert_eq "$rc" 1 "$out"
 	assert_contains "$out" "no frame 2 to exempt"
