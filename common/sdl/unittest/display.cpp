@@ -18,6 +18,7 @@
 
 namespace {
 
+using dcx::render::sdlgpu::present_mode;
 using dcx::sdl::display_request;
 using dcx::sdl::pixel_size;
 using dcx::sdl::renderer;
@@ -189,23 +190,25 @@ struct fake_ops
 			return nullptr;
 		}
 		sdl->has_swapchain = true;
+		/* A claim starts with VSYNC. */
+		sdl->presents_at_once = false;
 		return std::make_unique<fake_handle>(&sdl->claims);
 	}
-	bool set_gpu_vsync(fake_handle &, const bool vsync) const
+	std::optional<present_mode> set_gpu_vsync(fake_handle &, const bool vsync) const
 	{
 		if (sdl->claims != 1)
 		{
 			sdl->error = "no claimed window";
-			return false;
+			return std::nullopt;
 		}
 		if (!sdl->present_mode_changes)
 		{
 			sdl->has_swapchain = false;
 			sdl->error = "swapchain lost";
-			return false;
+			return std::nullopt;
 		}
 		sdl->presents_at_once = !vsync;
-		return true;
+		return vsync ? present_mode::vsync : present_mode::immediate;
 	}
 	bool fit_gpu_canvas(fake_handle &, const pixel_size size, std::uint32_t) const
 	{
@@ -582,6 +585,52 @@ BOOST_AUTO_TEST_CASE(a_lost_swapchain_is_claimed_again)
 	BOOST_TEST(d.swap_interval_error.value() == "swapchain lost");
 }
 
+/* Test that the menu's VSync setting changes the present mode of the running
+ * game's window, both ways, and that the display knows the mode.
+ */
+BOOST_AUTO_TEST_CASE(the_vsync_setting_changes_a_claimed_window)
+{
+	fake_sdl sdl;
+	auto r{gl_request()};
+	r.preferred = renderer::sdl_gpu;
+	auto d{dcx::sdl::open_display(r, fake_ops{&sdl})};
+	BOOST_TEST((d.present == std::optional{present_mode::vsync}));
+	for (const bool vsync : {false, true})
+	{
+		BOOST_TEST(dcx::sdl::set_gpu_vsync(d, vsync, fake_ops{&sdl}));
+		BOOST_TEST(sdl.presents_at_once == !vsync);
+		BOOST_TEST(
+		    (d.present == std::optional{vsync ? present_mode::vsync : present_mode::immediate}));
+		BOOST_TEST(sdl.claims == 1);
+	}
+}
+
+/* Test that a window that loses its swapchain with the menu's setting is
+ * claimed again and then presents with VSYNC, whatever mode it had, and that
+ * a later change that works leaves no error behind.
+ */
+BOOST_AUTO_TEST_CASE(a_swapchain_the_menu_lost_is_claimed_again)
+{
+	fake_sdl sdl;
+	auto r{gl_request()};
+	r.preferred = renderer::sdl_gpu;
+	r.vsync = false;
+	auto d{dcx::sdl::open_display(r, fake_ops{&sdl})};
+	sdl.present_mode_changes = false;
+	BOOST_TEST(dcx::sdl::set_gpu_vsync(d, true, fake_ops{&sdl}));
+	BOOST_TEST(sdl.has_swapchain);
+	BOOST_TEST((d.present == std::optional{present_mode::vsync}));
+	BOOST_TEST(!sdl.presents_at_once);
+	BOOST_REQUIRE(d.swap_interval_error.has_value());
+	BOOST_TEST(d.swap_interval_error.value() == "swapchain lost");
+	sdl.present_mode_changes = true;
+	BOOST_TEST(dcx::sdl::set_gpu_vsync(d, false, fake_ops{&sdl}));
+	BOOST_TEST(!d.swap_interval_error.has_value());
+	sdl.present_mode_changes = false;
+	sdl.claim_possible = false;
+	BOOST_TEST(!dcx::sdl::set_gpu_vsync(d, true, fake_ops{&sdl}));
+}
+
 /* Test that a window SDL_GPU cannot claim is replaced by one for GL: device
  * and first window are gone, and the reason is there for the log.
  */
@@ -596,6 +645,7 @@ BOOST_AUTO_TEST_CASE(a_refused_claim_falls_back_to_gl_with_a_new_window)
 	BOOST_TEST((d.chosen == renderer::gl));
 	BOOST_TEST(!d.gpu);
 	BOOST_TEST(!d.claim);
+	BOOST_TEST(!d.present.has_value());
 	BOOST_TEST(sdl.gpu_devices == 0);
 	BOOST_TEST(sdl.windows == 1);
 	BOOST_TEST((sdl.window_flags ==
@@ -639,6 +689,7 @@ BOOST_AUTO_TEST_CASE(a_refused_first_canvas_falls_back_to_gl_with_a_new_window)
 	BOOST_TEST(sdl.context_current);
 	BOOST_REQUIRE(d.fallback_reason.has_value());
 	BOOST_TEST(d.fallback_reason.value().contains("no memory"));
+	BOOST_TEST(!d.present.has_value());
 }
 
 /* Test that without an SDL_GPU device the window opens on GL, with the

@@ -172,6 +172,23 @@ void log_samples(const render::sdlgpu::device &device)
 		con_printf(CON_NORMAL, "SDL3: SDL_GPU draws with %u samples per pixel", static_cast<unsigned>(samples));
 }
 
+/* Log what the VSync setting came to on SDL_GPU, when it is not what was
+ * logged last.
+ */
+void log_present_mode(const sdl::display<sdl::sdl_display_ops> &d)
+{
+	static std::string_view logged;
+	if (d.swap_interval_error)
+		con_printf(CON_URGENT, "SDL3: cannot set the present mode: %s", d.swap_interval_error->c_str());
+#ifdef __APPLE__
+	constexpr bool macos{true};
+#else
+	constexpr bool macos{false};
+#endif
+	if (const auto report{render::sdlgpu::present_report(CGameCfg.VSync, d.present.value(), macos)}; report != std::exchange(logged, report))
+		con_printf(CON_NORMAL, "SDL3: SDL_GPU: %.*s", static_cast<int>(report.size()), report.data());
+}
+
 /* The game's side of the window's changes (common/sdl/display.h, `Game`). */
 struct canvas_follower
 {
@@ -892,6 +909,12 @@ void gr_set_attributes(void)
 	 */
 	if (main_display && main_display->gl && !SDL_GL_SetSwapInterval(CGameCfg.VSync ? 1 : 0))
 		con_printf(CON_URGENT, "SDL3: cannot set the swap interval: %s", SDL_GetError());
+	if (gr_gpu_device())
+	{
+		if (!sdl::set_gpu_vsync(*main_display, CGameCfg.VSync, sdl::sdl_display_ops{}))
+			UserError("SDL_GPU lost the window: %s", SDL_GetError());
+		log_present_mode(*main_display);
+	}
 #endif
 	int buffers, samples;
 	if (CGameCfg.Multisample)
@@ -1026,7 +1049,7 @@ int gr_init()
 		con_printf(CON_URGENT, "SDL3: %s", opened.error->c_str());
 		return -1;
 	}
-	if (opened.swap_interval_error)
+	if (opened.swap_interval_error && !opened.gpu)
 		con_printf(CON_URGENT, "SDL3: cannot set the swap interval: %s", opened.swap_interval_error->c_str());
 	g_pRebirthSDLMainWindow = opened.window.get();
 	main_display = std::move(opened);
@@ -1034,6 +1057,7 @@ int gr_init()
 	{
 		const auto &device{gpu->inner()};
 		con_printf(CON_NORMAL, "SDL3: renderer SDL_GPU, driver %s, device %s", device.driver().c_str(), SDL_GetStringProperty(SDL_GetGPUDeviceProperties(device.gpu()), SDL_PROP_GPU_DEVICE_NAME_STRING, "unknown"));
+		log_present_mode(*main_display);
 		/* It always can: -gl_readpixels_ok is about GL drivers. */
 		CGameArg.DbgGlReadPixelsOk = true;
 	}

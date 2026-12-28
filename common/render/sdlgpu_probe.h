@@ -217,4 +217,24 @@ constexpr present_mode choose_present_mode(const bool vsync, const present_suppo
 	return s.mailbox ? present_mode::mailbox : present_mode::vsync;
 }
 
+/* What the log says of the VSync setting on a window that then has mode m. */
+[[nodiscard]]
+constexpr std::string_view present_report(const bool vsync, const present_mode m, const bool macos)
+{
+	switch (m)
+	{
+	case present_mode::immediate:
+		return "VSync off, present mode IMMEDIATE";
+	case present_mode::mailbox:
+		return "VSync off, present mode MAILBOX";
+	case present_mode::vsync:
+		break;
+	}
+	if (vsync)
+		return "VSync on, present mode VSYNC";
+	return macos ? "VSync off, present mode VSYNC: on macOS IMMEDIATE can restart the Mac (SDL "
+	               "#12715)"
+	             : "VSync off, present mode VSYNC: the window has no other";
+}
+
 }

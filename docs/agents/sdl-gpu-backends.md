@@ -287,7 +287,11 @@ size, in a second command buffer, so that the wait for the display holds up no d
   failed, exits without `gr_close`, and static objects of different files end in no fixed order.
   (`Error` aborts in a normal run and destroys nothing.)
 - `choose_present_mode` maps the VSync setting; on macOS off stays VSYNC until the caller passes
-  `macos_immediate::allow`. No run has presented with IMMEDIATE or MAILBOX, or to a Vulkan or D3D12
+  `macos_immediate::allow`. The graphics menu changes the mode of the running window
+  (`set_gpu_vsync`, `display.h`), which claims the window again when SDL lost its swapchain over
+  it; the log names the mode, and on macOS why off is VSYNC. VSync on is always VSYNC then, so the
+  pacer's bound, which takes the setting, agrees with the mode; with off, `-maxfps` holds in every
+  mode. No run has presented with IMMEDIATE or MAILBOX, or to a Vulkan or D3D12
   window.
 
 ## 7. Per-backend performance measurement (R11)

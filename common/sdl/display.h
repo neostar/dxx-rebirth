@@ -111,6 +111,8 @@ struct display
 	typename Ops::window_ptr window;
 	typename Ops::claim_ptr claim;
 	typename Ops::gl_context_ptr gl;
+	/* The present mode of the claimed window; none on GL. */
+	std::optional<render::sdlgpu::present_mode> present;
 	renderer chosen{renderer::gl};
 	/* display_request::hidden. */
 	bool hidden{false};
@@ -213,6 +215,30 @@ void move_onto(const SDL_Rect &area, Window *const window, const pixel_size size
 		ops.set_window_position(window, to);
 }
 
+/* Has d's claimed window present as the VSync setting asks: d.present says
+ * with which mode, d.swap_interval_error why it is not the one asked for.
+ * False when the window has lost its swapchain for good.
+ */
+template <typename Ops>
+[[nodiscard]]
+bool set_gpu_vsync(display<Ops> &d, const bool vsync, Ops ops)
+{
+	d.swap_interval_error.reset();
+	d.present = ops.set_gpu_vsync(*d.gpu, vsync);
+	if (!d.present)
+	{
+		/* The window may have no swapchain now.  A new claim starts with
+		 * VSYNC, which every window has, and stays there: asking again
+		 * would lose the swapchain again.
+		 */
+		d.swap_interval_error = ops.last_error();
+		d.claim = {};
+		d.claim = ops.claim_window(*d.gpu, d.window.get());
+		d.present = render::sdlgpu::present_mode::vsync;
+	}
+	return static_cast<bool>(d.claim);
+}
+
 /* Claims d's window for its device and applies the VSync setting; false when
  * SDL gives the window no swapchain.
  */
@@ -221,17 +247,7 @@ template <typename Ops>
 bool claim_for_gpu(display<Ops> &d, const bool vsync, Ops ops)
 {
 	d.claim = ops.claim_window(*d.gpu, d.window.get());
-	if (d.claim && !ops.set_gpu_vsync(*d.gpu, vsync))
-	{
-		/* The window may have no swapchain now.  A new claim starts with
-		 * VSync on, which every window has, and stays there: asking again
-		 * would lose the swapchain again.
-		 */
-		d.swap_interval_error = ops.last_error();
-		d.claim = {};
-		d.claim = ops.claim_window(*d.gpu, d.window.get());
-	}
-	return static_cast<bool>(d.claim);
+	return d.claim && set_gpu_vsync(d, vsync, ops);
 }
 
 /* The size to draw at in a window of `pixels`: its own, or the configured size
@@ -267,6 +283,7 @@ display<Ops> open_display(const display_request &r, Ops ops)
 		d.fallback_reason = std::string{what} + " (" + ops.last_error() + "), using OpenGL";
 		d.chosen = renderer::gl;
 		d.swap_interval_error.reset();
+		d.present.reset();
 		d.claim = {};
 		d.window = {};
 		d.gpu = {};
@@ -472,17 +489,20 @@ struct sdl_display_ops
 	{
 		return device.inner().claim(window);
 	}
-	/* False when the claimed window may have lost its swapchain. */
-	static bool set_gpu_vsync(const gpu_device &device, const bool vsync)
+	/* The mode the claimed window now has; none when it may have lost its
+	 * swapchain.
+	 */
+	static std::optional<render::sdlgpu::present_mode> set_gpu_vsync(const gpu_device &device,
+	                                                                 const bool vsync)
 	{
 		try
 		{
-			device.inner().set_vsync(vsync);
-			return true;
+			return device.inner().set_vsync(vsync);
 		}
 		catch (const std::exception &e)
 		{
-			return set_error(e);
+			set_error(e);
+			return std::nullopt;
 		}
 	}
 	static bool fit_gpu_canvas(const gpu_device &device, const pixel_size size,

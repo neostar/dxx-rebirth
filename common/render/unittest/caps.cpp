@@ -371,6 +371,23 @@ BOOST_AUTO_TEST_CASE(present_mode_follows_the_vsync_setting)
 	BOOST_TEST((choose(false, false, false) == vsync));
 }
 
+/* Test that the log tells the modes apart and says why VSync off can leave
+ * VSYNC: on macOS by our choice, elsewhere for want of another mode.
+ */
+BOOST_AUTO_TEST_CASE(present_report_says_why_vsync_stays)
+{
+	using enum sdlgpu::present_mode;
+	const auto report{[](const bool vsync_on, const sdlgpu::present_mode m, const bool macos) {
+		return sdlgpu::present_report(vsync_on, m, macos);
+	}};
+	BOOST_TEST(report(true, vsync, true) == "VSync on, present mode VSYNC");
+	BOOST_TEST(report(false, immediate, false) == "VSync off, present mode IMMEDIATE");
+	BOOST_TEST(report(false, mailbox, false) == "VSync off, present mode MAILBOX");
+	BOOST_TEST(report(false, vsync, true).contains("#12715"));
+	BOOST_TEST(report(false, vsync, false) ==
+	           "VSync off, present mode VSYNC: the window has no other");
+}
+
 /* Test that VSync off stays VSYNC on macOS, where IMMEDIATE can restart
  * the machine (SDL #12715), unless the caller allows it.
  */
