@@ -14,7 +14,12 @@
 #elif DXX_BUILD_DESCENT == 2
 #define DXX_ICON_NUMBER	"2"
 #endif
+/* From SConstruct, which has the same choice in the resource's dependencies. */
+#if SDL_MAJOR_VERSION == 3
+1	RT_MANIFEST	"dxx-rebirth-sdl3.manifest"
+#else
 1	RT_MANIFEST	"dxx-rebirth.manifest"
+#endif
 IDI_DXX_ICON            ICON                    "d" DXX_ICON_NUMBER "x-rebirth.ico"
 
 VS_VERSION_INFO VERSIONINFO
