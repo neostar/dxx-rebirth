@@ -12,7 +12,8 @@
  * DXX_DBG_TRACE asks for one.  Any other build has no recorder code at all
  * (direct_front.h).  An SDL3 build chooses its renderer at startup, so its
  * front holds a render::device; SDL1.2 and SDL2 have only GL, whose final
- * type keeps the calls direct.
+ * type keeps a texture's upload and release direct.  Draws go through
+ * render::device in every build.
  */
 
 #pragma once

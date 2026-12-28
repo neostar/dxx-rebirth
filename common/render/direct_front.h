@@ -22,7 +22,8 @@ namespace dcx::render {
 using screen_size = extent (*)();
 
 /* Target is render::device, or an adapter's final type, which keeps the
- * calls through the front direct.
+ * front's own calls, a texture's upload and release, direct.  Draws are
+ * virtual either way: they go through ogl_device's render::device.
  */
 template <typename Target>
 class direct_front

@@ -53,6 +53,22 @@ BOOST_AUTO_TEST_CASE(take_moves_every_name)
 	BOOST_TEST(old_names.find({1}) == 0u);
 }
 
+/* Test that names whose textures were all released take another's: the
+ * front end releases every texture before some mode changes.
+ */
+BOOST_AUTO_TEST_CASE(released_names_take_others)
+{
+	gl::texture_names a, b;
+	(void)a.exchange({5}, 7);
+	(void)a.exchange({5}, 0);
+	(void)b.exchange({2}, 8);
+	a.take(b);
+	BOOST_TEST(a.find({2}) == 8u);
+	BOOST_TEST(a.find({5}) == 0u);
+	BOOST_TEST(a.size() == 1u);
+	BOOST_TEST(b.size() == 0u);
+}
+
 /* Test that taking names into names that hold some is refused, since the
  * names held would be lost without being deleted.
  */
