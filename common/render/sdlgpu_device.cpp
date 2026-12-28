@@ -42,10 +42,17 @@ namespace dcx::render::sdlgpu {
 
 namespace {
 
+/* What SDL's call named what failed with. */
+[[nodiscard]]
+std::string sdl_error(const char *const what)
+{
+	return std::string{"sdlgpu: "} + what + ": " + SDL_GetError();
+}
+
 [[noreturn]]
 void sdl_failed(const char *what)
 {
-	throw std::runtime_error(std::string{"sdlgpu: "} + what + ": " + SDL_GetError());
+	throw std::runtime_error(sdl_error(what));
 }
 
 /* Logs that the device goes on with something else than it was asked for:
@@ -935,7 +942,7 @@ struct claimed_window
 	SDL_GPUDevice *gpu;
 	/* Null once released. */
 	SDL_Window *window;
-	/* What SDL claims a window with. */
+	/* As set_vsync left it; SDL claims a window with VSYNC. */
 	present_mode mode{present_mode::vsync};
 	SDL_GPUTextureFormat format{SDL_GPU_TEXTUREFORMAT_INVALID};
 	pipeline_handle pipeline;
@@ -1057,31 +1064,37 @@ struct device::state
 		SDL_EndGPURenderPass(pass);
 		return true;
 	}
-	/* Records the claimed window's frame into cb, which must then be
-	 * submitted, never cancelled (SDL_AcquireGPUSwapchainTexture), so this
-	 * returns what failed instead of throwing it.
+	/* Draws the presented picture into the claimed window, if there is one
+	 * and it takes a frame.  Its own command buffer, so that the wait for
+	 * the display holds up no draws.
 	 */
-	[[nodiscard]]
-	std::optional<std::string> show(SDL_GPUCommandBuffer *const cb)
+	void show()
 	{
 		const auto *const w{shown_window()};
 		if (w == nullptr)
-			return std::nullopt;
-		SDL_GPUTexture *texture{nullptr};
-		render::extent size{};
-		if (window_takes_frames(SDL_GetWindowFlags(w->window)) &&
-		    !SDL_WaitAndAcquireGPUSwapchainTexture(cb, w->window, &texture, &size.width,
-		                                           &size.height))
-			return std::string{"sdlgpu: SDL_WaitAndAcquireGPUSwapchainTexture: "} + SDL_GetError();
-		if (texture == nullptr || size.width == 0 || size.height == 0)
+			return;
+		if (!window_takes_frames(SDL_GetWindowFlags(w->window)))
 		{
 			++window_frames.skipped;
-			return std::nullopt;
+			return;
 		}
-		if (!draw_presented(cb, *w, texture))
-			return std::string{"sdlgpu: SDL_BeginGPURenderPass: "} + SDL_GetError();
-		++window_frames.drawn;
-		return std::nullopt;
+		command_buffer cb{gpu.get()};
+		SDL_GPUTexture *texture{nullptr};
+		render::extent size{};
+		if (!SDL_WaitAndAcquireGPUSwapchainTexture(cb.get(), w->window, &texture, &size.width,
+		                                           &size.height))
+			sdl_failed("SDL_WaitAndAcquireGPUSwapchainTexture");
+		/* From here cb must be submitted: SDL refuses to cancel a buffer
+		 * that acquired a texture.
+		 */
+		const bool takes{texture != nullptr && size.width != 0 && size.height != 0};
+		std::optional<std::string> failed;
+		if (takes && !draw_presented(cb.get(), *w, texture))
+			failed = sdl_error("SDL_BeginGPURenderPass");
+		cb.submit();
+		if (failed)
+			throw std::runtime_error(failed.value());
+		++(takes ? window_frames.drawn : window_frames.skipped);
 	}
 
 	/* The single-sample image of what was drawn, which present copies and
@@ -1117,10 +1130,13 @@ struct device::state
 		return t;
 	}
 	/* Takes t, make_targets' answer for size and count, for the device's
-	 * targets, with nothing drawn yet.  Submit what is recorded first.
+	 * targets, with nothing drawn yet, once what is recorded is submitted
+	 * to the old ones.
 	 */
 	void take_targets(target_set t, const render::extent size, const std::uint32_t count)
 	{
+		if (samples != 0)
+			submit_recorded();
 		record.retarget(size, count > 1);
 		targets = std::move(t);
 		cfg.target = size;
@@ -1167,8 +1183,6 @@ struct device::state
 				auto t{make_targets(size, n)};
 				std::vector<pipeline_handle> p;
 				const auto time{build_pipelines(gpu.get(), *ledger, caps, n, cfg.depth_clip, p)};
-				if (samples != 0)
-					submit_recorded();
 				take_targets(std::move(t), size, n);
 				pipelines = std::move(p);
 				pipeline_time = time;
@@ -1313,7 +1327,6 @@ void device::present()
 	SDL_CopyGPUTextureToTexture(copy, &from, &to, s.cfg.target.width, s.cfg.target.height, 1,
 	                            false);
 	SDL_EndGPUCopyPass(copy);
-	const auto failed{s.show(cb.get())};
 	cb.submit();
 	s.flushed();
 	s.has_presented = true;
@@ -1332,8 +1345,7 @@ void device::present()
 		s.textures.erase(p.slot);
 		return true;
 	});
-	if (failed)
-		throw std::runtime_error(failed.value());
+	s.show();
 }
 
 void device::read_pixels(const read_source source, const read_rect &rect, const pixel_format format,
@@ -1367,9 +1379,7 @@ void device::resize(const render::extent size)
 	auto &s{*state_};
 	if (size == s.cfg.target)
 		return;
-	auto t{s.make_targets(size, s.samples)};
-	s.submit_recorded();
-	s.take_targets(std::move(t), size, s.samples);
+	s.take_targets(s.make_targets(size, s.samples), size, s.samples);
 }
 
 std::uint32_t device::set_samples(const std::uint32_t wanted)

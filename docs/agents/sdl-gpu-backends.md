@@ -263,7 +263,7 @@ second without a free one (V-A1); holding three did not provoke it on a hidden w
 
 **Built (#50, `sdlgpu_device.h`).** `device::claim` gives the owner of a window's claim;
 `device::present` then draws the presented picture over the whole swapchain texture, whatever its
-size.
+size, in a second command buffer, so that the wait for the display holds up no draws.
 
 - `window_takes_frames` skips the acquire while the window is minimised or occluded, where
   drawables may run out. A nil drawable for a visible window stays open: setting

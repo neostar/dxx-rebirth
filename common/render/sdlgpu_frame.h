@@ -434,8 +434,8 @@ class frame
 	 */
 	void texture(texture_slot slot, const texture_image *image, std::uint32_t levels);
 	/* The draws whose viewport reached past the target, since the frame
-	 * was made, retarget or not: clamped to it (fit_viewport), or dropped with no pixel of
-	 * it inside.
+	 * was made, retarget or not: clamped to it (fit_viewport), or dropped
+	 * with no pixel of it inside.
 	 */
 	struct fixes
 	{
