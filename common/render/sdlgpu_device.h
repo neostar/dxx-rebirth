@@ -253,10 +253,14 @@ class device final : public render::device
 	/* Makes the targets size: what was recorded is submitted, the slots keep
 	 * their textures, the drawing starts at the clear colour and presented
 	 * reads zero until the next present.  The size the device has changes
-	 * nothing.  Throws std::runtime_error, leaving the device as it was,
-	 * when size has no pixels or its targets cannot be made.
+	 * nothing.  Where the targets cannot be made with the samples per pixel
+	 * the device has, it takes the next lower count they can be made with.
+	 * Returns the count the device now has, which set_samples can raise
+	 * again.  Throws std::runtime_error when size has no pixels or its
+	 * targets cannot be made with 1 sample either, leaving the device as it
+	 * was; or when a submit fails, which loses what was recorded.
 	 */
-	void resize(render::extent size);
+	std::uint32_t resize(render::extent size);
 	/* Makes the targets and the pipeline set for wanted samples per pixel,
 	 * as resize does: for choose_samples' answer or, where that cannot be
 	 * made, for the next lower count the device supports.  Returns the count

@@ -1885,6 +1885,49 @@ BOOST_AUTO_TEST_CASE(failed_resize_keeps_the_old_targets)
 	BOOST_TEST(block_other_than(rgb, 0, 24, 64, 24, red) == 0u);
 }
 
+/* Test that a resize whose targets cannot be made with the samples the
+ * device has takes 2, then 1, and reports the count, with the slots'
+ * textures and pipelines that fit it; that a size it can have keeps the
+ * count and the pipelines; and that where none can be made it throws and
+ * keeps the old count, targets and image.
+ */
+BOOST_AUTO_TEST_CASE(resize_falls_back_to_fewer_samples)
+{
+	std::vector<std::uint32_t> refused;
+	auto c{multisampled_config(4)};
+	c.refuse_targets = [&refused](render::extent, const std::uint32_t n) {
+		return std::ranges::contains(refused, n);
+	};
+	using kind = sdlgpu::resource_ledger::kind;
+	for (const std::uint32_t reached : {2u, 1u})
+	{
+		refused.clear();
+		const auto d{sdlgpu::device::create(c)};
+		BOOST_REQUIRE(d->samples() == 4u);
+		const auto pixels{checker()};
+		d->texture({1}, &pixels.image);
+		d->draw(textured_quad{{1}}.call);
+		const auto built{d->ledger()->created_count(kind::pipeline)};
+		constexpr render::extent larger{.width = 96, .height = 72};
+		BOOST_TEST(d->resize(larger) == 4u);
+		BOOST_TEST(d->ledger()->created_count(kind::pipeline) == built);
+		quad whole{{{1, 0, 0, 1}}};
+		whole.call.viewport.size = larger;
+		d->draw(whole.call);
+		d->present();
+		refused = {4, 2, 1};
+		BOOST_CHECK_THROW(d->resize(target), std::runtime_error);
+		BOOST_TEST(d->samples() == 4u);
+		BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
+		refused = reached == 2 ? std::vector<std::uint32_t>{4} : std::vector<std::uint32_t>{4, 2};
+		BOOST_TEST(d->resize(target) == reached);
+		BOOST_TEST(d->samples() == reached);
+		d->draw(textured_quad{{1}}.call);
+		d->present();
+		BOOST_TEST(block_other_than(presented(*d), 0, 0, 32, 24, blue) == 0u);
+	}
+}
+
 /* Test that set_samples takes a device from 1 sample to 4 and back: each
  * time an edge resolves as the count asks, a slot's texture stays, the
  * pipeline set is built once, presented reads zero until the next present

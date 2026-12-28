@@ -1184,17 +1184,23 @@ struct device::state
 		ledger->flushed();
 		targets_defined = true;
 	}
-	/* The device's targets, of size, and its pipeline set, made for wanted
-	 * samples (device::set_samples).  Throws std::runtime_error, leaving
-	 * what the device had, when no count could be made.
+	/* Makes targets of size, and the pipeline set where the count changes,
+	 * for wanted samples per pixel or the next lower count for which they can
+	 * be made; stops at what the device has.  Throws std::runtime_error,
+	 * leaving targets and pipelines as they were, when 1 fails too.
 	 */
-	void reach_samples(const render::extent size, const std::uint32_t wanted)
+	void reach(const render::extent size, const std::uint32_t wanted)
 	{
-		for (auto n{choose_samples(wanted, caps.common)}; n != samples;
+		for (auto n{choose_samples(wanted, caps.common)}; n != samples || size != cfg.target;
 		     n = choose_samples(n - 1, caps.common))
 			try
 			{
 				auto t{make_targets(size, n)};
+				if (n == samples)
+				{
+					take_targets(std::move(t), size, n);
+					return;
+				}
 				std::vector<pipeline_handle> p;
 				const auto time{build_pipelines(gpu.get(), *ledger, caps, n, cfg.depth_clip, p)};
 				take_targets(std::move(t), size, n);
@@ -1209,6 +1215,7 @@ struct device::state
 				log_fallback("no " + std::to_string(n) + " samples: " + e.what());
 			}
 	}
+
 	/* Encodes and submits what is recorded. */
 	void submit_recorded()
 	{
@@ -1240,7 +1247,7 @@ std::unique_ptr<device> device::create(const config &c)
 	s->white = create_white(d, l);
 	for (std::size_t i{0}; i != sampler_set_size; ++i)
 		s->samplers.at(i) = create_sampler(d, l, sampler_key_at(i), s->caps);
-	s->reach_samples(c.target, c.samples);
+	s->reach(c.target, c.samples);
 	const device_caps caps{s->caps};
 	return std::make_unique<device>(passkey{}, caps, std::move(s));
 }
@@ -1388,12 +1395,11 @@ void device::read_pixels(const read_source source, const read_rect &rect, const 
 	take_download(d, download, c, rect.size, format, pixels);
 }
 
-void device::resize(const render::extent size)
+std::uint32_t device::resize(const render::extent size)
 {
 	auto &s{*state_};
-	if (size == s.cfg.target)
-		return;
-	s.take_targets(s.make_targets(size, s.samples), size, s.samples);
+	s.reach(size, s.samples);
+	return s.samples;
 }
 
 std::uint32_t device::set_samples(const std::uint32_t wanted)
@@ -1401,7 +1407,7 @@ std::uint32_t device::set_samples(const std::uint32_t wanted)
 	auto &s{*state_};
 	try
 	{
-		s.reach_samples(s.cfg.target, wanted);
+		s.reach(s.cfg.target, wanted);
 	}
 	catch (const std::runtime_error &e)
 	{
