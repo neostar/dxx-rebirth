@@ -178,7 +178,8 @@ in fork code:
 Fixes to upstream code that upstream would want too are kept as separate, minimal commits so they
 can be offered upstream, named by subject (see Commits):
 `` `SConstruct`: check formats as `printf` where `gnu_printf` is missing ``,
-`` `digi_mixer_start_sound`: loop the whole chunk when its length no longer fits the sound ``.
+`` `digi_mixer_start_sound`: loop the whole chunk when its length no longer fits the sound ``,
+`` `mem.cpp` test: read the guard byte through an unknown pointer ``.
 Offering them as a PR: `upstream-prs.md`.
 
 ## Fork rules defined elsewhere
