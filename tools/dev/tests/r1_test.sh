@@ -68,6 +68,7 @@ while [[ $# -gt 0 ]]; do
 	shift
 done
 [[ -n ${DXX_DBG_INPUT_SCRIPT-} ]] && scene=$(basename "$DXX_DBG_INPUT_SCRIPT" .txt)
+[[ -z ${D1X_REBIRTH_HOME-} ]] || D2X_REBIRTH_HOME=$D1X_REBIRTH_HOME
 printf "ASAN_OPTIONS=%s\nUBSAN_OPTIONS=%s\n" "$ASAN_OPTIONS" "$UBSAN_OPTIONS" > "$D2X_REBIRTH_HOME/env"
 if [[ -e $D2X_REBIRTH_HOME/descent.cfg ]]; then
 	{ grep -v "^${R1_FAKE_CFG_DROP:-^}=" "$D2X_REBIRTH_HOME/descent.cfg"; printf "PlayerFile=harness\nWindowMode=1\n"; } > "$D2X_REBIRTH_HOME/cfg.new"
@@ -119,9 +120,11 @@ r1_setup()
 printf '%s\n' "\$*" >> "$d/bin/scons.args"
 [ -e fail-build ] && { echo "fake scons: failing"; exit 1; }
 case "\$*" in *sdl3=1*) out=build/r1-sdl3 ;; *) out=build/r1 ;; esac
-mkdir -p \$out/d2x-rebirth || exit 1
-sed "s/@SEED@/\$(cat game.seed)/; s|@PIDS@|$d/bin/pids|" "$d/bin/game.in" > \$out/d2x-rebirth/d2x-rebirth &&
-	chmod +x \$out/d2x-rebirth/d2x-rebirth
+g=d2x
+case " \$* " in *" d1x=1 "*) g=d1x ;; esac
+mkdir -p \$out/\$g-rebirth || exit 1
+sed "s/@SEED@/\$(cat game.seed)/; s|@PIDS@|$d/bin/pids|" "$d/bin/game.in" > \$out/\$g-rebirth/\$g-rebirth &&
+	chmod +x \$out/\$g-rebirth/\$g-rebirth
 SCONS
 	chmod +x "$d/bin/scons"
 	fake_sampler "$d/bin" "1 Terminal" >/dev/null
@@ -566,6 +569,59 @@ test_demo_ends_a_game_that_does_not_quit()
 	out=$(R1_QUIT_TIMEOUT=soon r1_run "$d" demo "$d/bin/demo-game" "$d/demo.log" 2>&1) && rc=0 || rc=$?
 	assert_eq "$rc" 2 "$out"
 	assert_contains "$out" "R1_QUIT_TIMEOUT=soon is not a positive number"
+}
+
+# Test that R1_GAME=d1x builds D1X, plays the D1 scene on the D1 data and
+# compares it, without S2's demo.
+test_d1_game_plays_the_d1_scene()
+{
+	local d out rc
+	r1_mac_only
+	d=$(r1_setup)
+	: > "$d/data/DESCENT.HOG"
+	out=$(R1_GAME=d1x DXX_D1_DATA="$d/data" r1_run "$d" capture 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	out=$(R1_GAME=d1x DXX_D1_DATA="$d/data" r1_run "$d" check 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	assert_contains "$out" "D1 at 60 fps: 4/4 frames identical"
+	assert_not_contains "$out" "S1 at"
+	assert_not_contains "$out" "S2 at"
+	assert_eq "$(grep -c ' d1x=1 ' "$d/bin/scons.args")" 2
+}
+
+# Test that the D1 game needs DXX_D1_DATA, and that an unknown R1_GAME or
+# R1_SDL3 is a usage error.
+test_d1_data_and_bad_variants_exit_2()
+{
+	local d out rc
+	d=$(make_scratch) || die "make_scratch failed"
+	out=$(env -u DXX_D1_DATA R1_GAME=d1x R1_DIR="$d/r1" "$R1" check 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 2 "$out"
+	assert_contains "$out" "DXX_D1_DATA must name the directory of DESCENT.HOG"
+	out=$(R1_GAME=d3 R1_DIR="$d/r1" "$R1" check 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 2 "$out"
+	assert_contains "$out" "R1_GAME: 'd3' is not d1x or d2x"
+	out=$(R1_SDL3=yes R1_DIR="$d/r1" "$R1" check 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 2 "$out"
+	assert_contains "$out" "R1_SDL3: 'yes' is not 0 or 1"
+}
+
+# Test that R1_SDL3=1 builds both sides with sdl3=1, and that check refuses
+# a baseline built the other way, before it builds.
+test_sdl3_builds_and_is_recorded()
+{
+	local d out rc
+	r1_mac_only
+	d=$(r1_setup)
+	out=$(R1_SDL3=1 r1_run "$d" capture 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	out=$(R1_SDL3=1 r1_run "$d" check 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	assert_eq "$(grep -c ' sdl3=1 dbg_harness=1 builddir=build/r1-sdl3 ' "$d/bin/scons.args")" 2
+	out=$(r1_run "$d" check 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 2 "$out"
+	assert_contains "$out" "the baseline was built as 'd2x sdl3=1', not 'd2x sdl3=0'"
+	assert_not_contains "$out" "building"
 }
 
 run_tests --parallel

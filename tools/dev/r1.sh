@@ -27,6 +27,16 @@
 #                                game ends by itself with status 0
 #                                (scene-parity.sh)
 #
+# R1_GAME=d1x (default d2x) checks D1X: its one scene D1
+# (common/debug/scenes/d1-level1.txt) on the data DXX_D1_DATA names
+# (DESCENT.HOG), with R1_DIR defaulting to traces/local/r1-d1x.  R1_SDL3=1
+# builds both sides with sdl3=1, in build/r1-sdl3 (default 0: the platform's
+# default SDL, in build/r1);
+# the full-data run needs it in the Linux reference container, whose
+# default is SDL 1.2 (full-data.sh).  baseline/variant records both, and
+# check fails, before it builds, on a baseline of another.  replay and
+# demo are D2X only.
+#
 # REV defaults to the branch point, the merge-base of HEAD and
 # sdl-gpu-port.  check fails, before it builds, on a baseline of another
 # commit.  replay plays at one -maxfps, the recorded run's: R1_FPS holds
@@ -107,15 +117,30 @@ demo|play)
 	;;
 *) usage ;;
 esac
-data=${DXX_D2_DATA-}
-[[ -n $data && -f $data/DESCENT2.HOG ]] || { echo "r1.sh: DXX_D2_DATA must name the directory of DESCENT2.HOG" >&2; exit 2; }
+game=${R1_GAME:-d2x}
+sdl3=${R1_SDL3:-0}
+[[ $sdl3 == [01] ]] || { echo "r1.sh: R1_SDL3: '$sdl3' is not 0 or 1" >&2; exit 2; }
+case $game in
+d2x) data_var=DXX_D2_DATA hog=DESCENT2.HOG home_var=D2X_REBIRTH_HOME r1=${R1_DIR:-$root/traces/local/r1} ;;
+d1x) data_var=DXX_D1_DATA hog=DESCENT.HOG home_var=D1X_REBIRTH_HOME r1=${R1_DIR:-$root/traces/local/r1-d1x} ;;
+*) echo "r1.sh: R1_GAME: '$game' is not d1x or d2x" >&2; exit 2 ;;
+esac
+[[ $game == d2x || $mode == capture || $mode == check ]] ||
+	{ echo "r1.sh: $mode is D2X only" >&2; exit 2; }
+data=${!data_var-}
+[[ -n $data && -f $data/$hog ]] || { echo "r1.sh: $data_var must name the directory of $hog" >&2; exit 2; }
 renderer=${R1_RENDERER:-gl}
 case $renderer in
-gl) build_dir=build/r1 build_args=() validate=() ;;
-sdl_gpu) build_dir=build/r1-sdl3 build_args=(sdl3=1) validate=("$dev_dir/gpu-validate.sh") ;;
+gl) validate=() ;;
+sdl_gpu) sdl3=1 validate=("$dev_dir/gpu-validate.sh") ;;
 *) echo "r1.sh: R1_RENDERER=$renderer is neither gl nor sdl_gpu" >&2; exit 2 ;;
 esac
-r1=${R1_DIR:-$root/traces/local/r1}
+# An SDL3 build has its own tree, never the default SDL's.
+build_dir=build/r1 build_args=()
+[[ $sdl3 == 0 ]] || build_dir=build/r1-sdl3 build_args=(sdl3=1)
+[[ $game == d2x ]] || build_args+=(d1x=1)
+variant="$game sdl3=$sdl3"
+binary=$build_dir/$game-rebirth/$game-rebirth
 mkdir -p "$r1" && r1=$(cd "$r1" && pwd)
 if [[ $mode == replay || $mode == demo || $mode == play ]]; then
 	read -r -a fps_list <<<"${R1_FPS:-60}"
@@ -132,6 +157,7 @@ for c in ${cfg_list[@]+"${cfg_list[@]}"}; do
 done
 cfg=${cfg_list[*]+"${cfg_list[*]}"}
 scenes=(S1:s1-title-menu S2:demo S3:s3-briefing S4:s4-automap-cockpit)
+[[ $game == d2x ]] || scenes=(D1:d1-level1)
 demo_section='# demo playback'
 
 # Build the harness build in source tree $1; its log goes to $r1/build.log.
@@ -200,7 +226,7 @@ play()
 	local bin=$1 scene=$2 fps=$3 log=$4 home=${4%.log}.home pid rc
 	local start=$SECONDS limit=${R1_TIMEOUT:-900}
 	local env=(DXX_DBG_HIDDEN=1 DXX_DBG_FIXED_FRAMETIME=30 DXX_DBG_FRAMEHASH="$log"
-		D2X_REBIRTH_HOME="$home")
+		"$home_var=$home")
 	local args=(-hogdir "$data" -window -pilot harness -nomovies -maxfps "$fps")
 	# An SDL2 build has no such option.
 	[[ $renderer == gl ]] || args+=(-renderer "$renderer")
@@ -304,6 +330,7 @@ compare()
 compare_fps()
 {
 	local fps rc=0
+	[[ $game == d2x ]] || return 0
 	for fps in "${fps_list[@]:1}"; do
 		python3 "$dev_dir/framehash_diff.py" --section "$demo_section" \
 			"S2 at $fps fps against ${fps_list[0]} fps" \
@@ -322,7 +349,7 @@ if [[ $mode == replay ]]; then
 	run=$r1/replay/$fps/$(basename "$replay_script").log
 	mkdir -p "$r1/replay/$fps" || exit 1
 	echo "r1.sh: replaying $replay_script at $fps fps"
-	play "$root/$build_dir/d2x-rebirth/d2x-rebirth" "$replay_script" "$fps" "$run" || exit 1
+	play "$root/$binary" "$replay_script" "$fps" "$run" || exit 1
 	python3 "$dev_dir/framehash_diff.py" "$(basename "$replay_script") at $fps fps" \
 		"$replay_log" "$run"
 	exit
@@ -347,11 +374,12 @@ if [[ $mode == capture ]]; then
 	# the plain one versions the build as a checkout does.
 	git -C "$root" show "$rev:SConstruct" > "$r1/src/SConstruct" || exit 1
 	build "$r1/src"
-	play_all "$r1/src/$build_dir/d2x-rebirth/d2x-rebirth" "$r1/baseline.new"
+	play_all "$r1/src/$binary" "$r1/baseline.new"
 	compare_fps "$r1/baseline.new" || exit 1
 	git -C "$root" log -1 --format="%H %s" "$rev" > "$r1/baseline.new/commit" || exit 1
 	printf '%s\n' "$cfg" > "$r1/baseline.new/cfg" || exit 1
 	printf '%s\n' "$renderer" > "$r1/baseline.new/renderer" || exit 1
+	printf '%s\n' "$variant" > "$r1/baseline.new/variant" || exit 1
 	rm -rf "$r1/baseline" && mv "$r1/baseline.new" "$r1/baseline" || exit 1
 	echo "r1.sh: baseline of $(cut -c1-12 "$r1/baseline/commit") in $r1/baseline"
 else
@@ -374,8 +402,15 @@ else
 		echo "r1.sh: the baseline was played with R1_RENDERER=$had_renderer, not $renderer; run r1.sh capture$again with this R1_RENDERER" >&2
 		exit 2
 	fi
+	# A baseline from before R1_GAME and R1_SDL3 has no variant file.
+	had_variant='d2x sdl3=0'
+	[[ ! -e $r1/baseline/variant ]] || had_variant=$(cat "$r1/baseline/variant") || exit 1
+	if [[ $had_variant != "$variant" ]]; then
+		echo "r1.sh: the baseline was built as '$had_variant', not '$variant'; run r1.sh capture$again with these settings" >&2
+		exit 2
+	fi
 	build "$root"
-	play_all "$root/$build_dir/d2x-rebirth/d2x-rebirth" "$r1/run"
+	play_all "$root/$binary" "$r1/run"
 	echo "r1.sh: baseline of $(cut -c1-12 "$r1/baseline/commit")"
 	rc=0
 	compare "$r1/baseline" "$r1/run" || rc=1
