@@ -237,8 +237,7 @@ gl_host::gl_host(const extent target, const std::uint32_t samples)
 				   * refused rather than drawn with whatever GL has bound.
 				   */
                   .textured =
-                      [this](const render::texture_slot slot, const render::wrap wrap) {
-	                      const GLuint name{device_.gl_name(slot)};
+                      [](render::texture_slot, const GLuint name, const render::wrap wrap) {
 	                      if (name == 0)
 		                      throw std::logic_error(
 		                          "rtrace: a textured draw of a slot that holds no texture");

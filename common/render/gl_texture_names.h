@@ -24,8 +24,8 @@
 
 namespace dcx::render::gl {
 
-/* A table by slot index, not a map: the front end asks for a name on every
- * textured draw, and its slots are few and start at 1 (texture_slots.h).
+/* A table by slot index, not a map: every textured draw asks for a
+ * name, and the front end's slots are few and start at 1 (texture_slots.h).
  */
 class texture_names
 {

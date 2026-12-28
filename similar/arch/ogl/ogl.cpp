@@ -154,14 +154,6 @@ static render::device_front ogl_device_front;
 /* The movie frame ogl_ubitblt_i is drawing, kept outside the list. */
 static ogl_texture *ogl_movie_frame;
 
-/* The render device of the current GL context, made by gr_set_mode. */
-static render::gl_device &ogl_gl_device()
-{
-	if (!ogl_device_instance) [[unlikely]]
-		throw std::logic_error("ogl_device: no render device before gr_set_mode");
-	return *ogl_device_instance;
-}
-
 /* The render device's texture slot of t: its place in ogl_texture_list
  * plus one, or for the movie frame, which ogl_ubitblt_i keeps outside the
  * list, the slot after the list's.
@@ -1329,9 +1321,8 @@ void ogl_create_device()
 		.swap = ogl_swap_buffers_internal,
 		.target = []() -> render::extent { return {SWIDTH, SHEIGHT}; },
 		.untextured = []() { OGL_DISABLE(TEXTURE_2D); },
-		.textured = [](const render::texture_slot slot, const render::wrap wrap) {
+		.textured = [](const render::texture_slot slot, const GLuint name, const render::wrap wrap) {
 			const auto tex{ogl_texture_of(slot)};
-			const GLuint name{ogl_gl_device().gl_name(slot)};
 			if (!tex || !name) [[unlikely]]
 				throw std::logic_error("ogl_device: textured draw of a slot that holds no texture");
 			OGL_ENABLE(TEXTURE_2D);
