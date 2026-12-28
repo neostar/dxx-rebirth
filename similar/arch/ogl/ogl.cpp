@@ -358,7 +358,7 @@ static void ogl_texture_stats(grs_canvas &canvas)
 	}
 
 	res = SWIDTH * SHEIGHT;
-	const auto bits{render::gl_device::framebuffer_bits()};
+	const auto bits{ogl_renderer_is_gl() ? render::gl_device::framebuffer_bits() : render::gl_framebuffer_bits{}};
 	const int idx{bits.index}, r{bits.red}, g{bits.green}, b{bits.blue}, a{bits.alpha}, dbl{bits.buffers}, depth{bits.depth};
 	const auto &game_font = *GAME_FONT;
 	gr_set_fontcolor(canvas, BM_XRGB(255, 255, 255), TRANSPARENCY_COLOR);
@@ -1384,6 +1384,14 @@ void ogl_end_frame(void){
 #if DXX_USE_DBG_HARNESS
 namespace {
 
+/* The GL errors pending, none when the renderer is not GL. */
+drained_gl_errors<unsigned> harness_drain_gl_errors()
+{
+	if (!ogl_renderer_is_gl())
+		return {};
+	return render::gl_device::drain_errors();
+}
+
 /* With DXX_DBG_FRAMEHASH set, read back the finished frame before it is
  * presented and log its hash (frame_hash_log.h).  Any failure ends the run:
  * a log with a gap would compare as a changed frame.
@@ -1416,7 +1424,7 @@ void harness_log_frame_hash()
 	 * there were some, so a real GL error is not hidden.
 	 */
 	static bool reported_pending_errors{false};
-	if (const auto pending{render::gl_device::drain_errors()}; pending.count != 0 && !reported_pending_errors)
+	if (const auto pending{harness_drain_gl_errors()}; pending.count != 0 && !reported_pending_errors)
 	{
 		reported_pending_errors = true;
 		con_printf(CON_NORMAL, "DXX_DBG_FRAMEHASH: %u GL error(s) were pending before a readback, the first 0x%x; reported only once", pending.count, pending.first);
@@ -1425,7 +1433,7 @@ void harness_log_frame_hash()
 	ogl_device().read_pixels(render::read_source::drawing, {.x = 0, .y = 0, .size = {size.width, size.height}}, render::pixel_format::rgb8, pixels);
 	/* The log hashes the rows bottom first, as glReadPixels gave them. */
 	render::flip_rows(pixels, std::size_t{size.width} * 3);
-	if (const auto error{render::gl_device::drain_errors()}; error.count != 0)
+	if (const auto error{harness_drain_gl_errors()}; error.count != 0)
 		UserError("DXX_DBG_FRAMEHASH: reading back the frame failed: GL error 0x%x", error.first);
 	const auto scene{harness_scene_name()};
 	const auto section{Newdemo_state == ND_STATE_PLAYBACK ? frame_hash_section::demo_playback(newdemo_harness_playback_file()) : scene ? frame_hash_section::scene(scene) : frame_hash_section::no_demo()};
@@ -1537,7 +1545,7 @@ static void tex_set_size(ogl_texture &tex)
 	GLint w,h;
 	int bi{16},a=0;
 #if !DXX_USE_OGLES
-	if (CGameArg.DbgGlGetTexLevelParamOk)
+	if (ogl_renderer_is_gl() && CGameArg.DbgGlGetTexLevelParamOk)
 	{
 		GLint t;
 		glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH,&w);

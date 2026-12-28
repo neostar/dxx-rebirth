@@ -42,6 +42,19 @@ render::device &ogl_device();
  * state gr_toggle_fullscreen just set up.
  */
 void ogl_create_device();
+/* Whether the renderer is GL, so that code may call GL: only an SDL3 build
+ * has another one, chosen with its window in gr_init.
+ */
+#if SDL_MAJOR_VERSION == 3
+[[nodiscard]]
+bool ogl_renderer_is_gl();
+#else
+[[nodiscard]]
+constexpr bool ogl_renderer_is_gl()
+{
+	return true;
+}
+#endif
 /* Records what the GL setup for menus sets: the 2D projection, an identity
  * modelview and normal blending.
  */

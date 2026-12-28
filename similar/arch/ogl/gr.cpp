@@ -790,10 +790,13 @@ int gr_set_mode(screen_mode mode)
 	gr_init_canvas(grd_curscreen->sc_canvas, gr_new_bm_data, bm_mode::ogl, w, h);
 
 	ogl_init_window(w,h);//platform specific code
-	ogl_extensions_init();
+	if (ogl_renderer_is_gl())
+	{
+		ogl_extensions_init();
+		ogl_tune_for_current();
+		sync_helper.init(CGameArg.OglSyncMethod, CGameArg.OglSyncWait);
+	}
 	ogl_create_device();
-	ogl_tune_for_current();
-	sync_helper.init(CGameArg.OglSyncMethod, CGameArg.OglSyncWait);
 
 	OGL_VIEWPORT(0,0,w,h);
 	ogl_init_state();
@@ -1257,6 +1260,11 @@ void write_bmp(PHYSFS_File *const TGAFile, const unsigned w, const unsigned h)
 
 #if SDL_MAJOR_VERSION == 3
 namespace dcx {
+
+bool ogl_renderer_is_gl()
+{
+	return main_display && main_display->chosen == sdl::renderer::gl;
+}
 
 void gr_handle_window_event(const SDL_Event &event)
 {
