@@ -12,8 +12,26 @@
 
 `DXX_D2_DATA`, an environment variable you set in your shell (no script reads it), names the
 directory holding `DESCENT2.HOG`. On the owner's Mac it is
-`~/Developer/descent-installer/data/common/D2`, with the demo in `DEMOS/descent2.dem`. Nothing in
-the repository holds the data.
+`~/Developer/descent-installer/data/common/D2`, with the demo in `DEMOS/descent2.dem`.
+`DXX_D1_DATA` names the directory holding Descent 1's `DESCENT.HOG` and `DESCENT.PIG`; on the
+owner's Mac it is `/Applications/D1X-Rebirth.app/Contents/Resources`, which is data to read, not a
+program to run. Nothing in the repository holds either.
+
+## Full-data run
+
+`tools/dev/full-data.sh` checks what only the full data shows, on the Mac and in the Linux
+reference container; its header names the steps. Run it when a change calls for it and before a
+release, never daily (ADR 6).
+
+```sh
+export DXX_D1_DATA=/Applications/D1X-Rebirth.app/Contents/Resources
+export DXX_D2_DATA=~/Developer/descent-installer/data/common/D2
+tools/dev/full-data.sh             # --base REV compares with another commit
+```
+
+- The container leg is linux/amd64 under emulation on the Mac: allow hours, and run nothing else
+  heavy beside it.
+- `container.sh run --data CMD` mounts both directories read-only, for a command of your own.
 
 ## Running the demo windowless
 
@@ -286,6 +304,9 @@ tools/dev/r1.sh check     # after each change
 - It prints `<scene> at <fps> fps: N/N frames identical` per scene and fps, or the first frame
   that differs (its section and index), and exits 0 only when every frame matches. A log with
   no frames, or with a line the harness does not write, fails too.
+- `R1_GAME=d1x` checks D1X with its one scene, D1 (`common/debug/scenes/d1-level1.txt`), on
+  `DXX_D1_DATA`; `R1_SDL3=1` builds both sides with `sdl3=1`. Frames compare only between builds on
+  one machine.
 - The scenes have one baseline per fps: the harness clock makes their logs differ between
   `-maxfps` values. S2's demo also has to match itself across them.
 - S2 stands in for the coverage demo with the installed demo until that demo exists; the first

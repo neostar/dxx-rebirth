@@ -65,6 +65,10 @@ flaky step does not hold merges at once. After the week the step holds merges li
 **R1 on the container leg** comes next (#65): the data mounted read-only, an offscreen GL
 context, and a baseline per platform, since llvmpipe draws other pixels than the Mac.
 
+**The full-data run** (`tools/dev/full-data.sh`, #81; owner, 2026-12-28) plays what only the full
+Descent 1 and 2 data shows, in the reference container and, for D1, on the Mac. It runs when a
+change calls for it and before a release, never daily, and is no part of the gate or the full run.
+
 ## Consequences
 
 - A merge waits about 5 minutes, and a wrong frame fails it.
