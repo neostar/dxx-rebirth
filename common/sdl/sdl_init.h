@@ -15,13 +15,15 @@
 
 #include "common/sdl/dxx-sdl.h"
 #include "common/sdl/macos_defaults.h"
+#include "common/sdl/macos_emoji_picker.h"
 
 #if SDL_MAJOR_VERSION == 3
 
 namespace dcx::sdl {
 
 /* SDL3 start-up (docs/agents/sdl-window.md section 1): the application
- * metadata, then every pre-init hint, then SDL_Init(SDL_INIT_VIDEO).  SDL3's
+ * metadata, then every pre-init hint, then SDL_Init(SDL_INIT_VIDEO), then what
+ * needs the application SDL_Init made (macos_emoji_picker.h).  SDL3's
  * functions return true on success, SDL2's 0, so `SDL_Init(...) < 0` would
  * never see a failure.
  */
@@ -88,6 +90,10 @@ struct sdl_ops
 	{
 		return SDL_Init(SDL_INIT_VIDEO);
 	}
+	static void keep_emoji_picker_closed()
+	{
+		sdl::keep_emoji_picker_closed();
+	}
 };
 
 /* What start-up did.  A refused hint or metadata does not stop it: the game
@@ -117,6 +123,8 @@ init_report init_video(const app_metadata &metadata, Ops ops = {})
 			report.refused_hints.push_back(h.name);
 	ops.register_early_defaults();
 	report.initialised = ops.init_video();
+	if (report.initialised)
+		ops.keep_emoji_picker_closed();
 	return report;
 }
 

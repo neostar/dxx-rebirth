@@ -146,6 +146,28 @@ like Ctrl and Alt (`KEY_METAED` already exists, `key.cpp:404-405, 471-472`). Rec
 Cmd-H, Cmd-M and Cmd-W reach the game as `KEY_COMMAND` plus the key and also run their menu
 action (ADR 7), so a binding on them fires beside the action. Whether Cmd-Q in play should quit is the owner's call.
 
+## The Globe key (#48)
+
+The emoji picker stays closed over the game, text fields included (owner, 2026-12-28): the game's
+fonts have no emoji. `keep_emoji_picker_closed` (`common/sdl/macos_emoji_picker.h`) does it for
+this process only, right after `SDL_Init`. SDL 3.4.22 has no hint for it. Two paths open the
+picker from inside an app, read on macOS 27.3 by disassembly:
+
+- `-[NSApplication orderFrontCharacterPalette:]` calls HIToolbox's `LaunchAppleCharacterPalette`.
+  It is overridden on SDL's application class.
+- AppKit hands each `flagsChanged` event to the key window's text input context, so to HIToolbox,
+  whose `TSMLaunchCharacterPalette` has callers of its own. An override of the action misses these,
+  so a local event monitor stops the Globe key's event. kitty returns this event to AppKit to keep
+  the system's Globe actions working (`glfw/cocoa_init.m`, `is_apple_fn_global_shortcut`).
+
+The monitor stops the key only while "Press Globe key to" shows the picker or was never set, so a
+player's input source switch or dictation still works. Local monitors run in no fixed order: a
+test cannot observe one with another.
+
+**Open.** HIToolbox also opens the picker from a message another process sends
+(`TSMMessagePortCallBack`), which neither part stops. Only a press of the physical key shows
+whether macOS uses it: the owner's check on #48.
+
 ## Mouse motion: relative mode and acceleration (#43)
 
 **What SDL3 does.** Motion is float, "sub-pixel motion depending on the platform and display

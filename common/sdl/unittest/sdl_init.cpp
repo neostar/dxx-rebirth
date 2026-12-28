@@ -59,14 +59,19 @@ struct recording_ops
 		log->push_back("init");
 		return init_ok;
 	}
+	void keep_emoji_picker_closed() const
+	{
+		log->push_back("emoji picker");
+	}
 };
 
 }
 
 /* Test that start-up sets the metadata first, then every hint, then the
- * macOS default, and calls SDL_Init last.
+ * macOS default, then calls SDL_Init, and keeps the emoji picker closed on
+ * the application SDL_Init made.
  */
-BOOST_AUTO_TEST_CASE(init_order_is_metadata_hints_defaults_init)
+BOOST_AUTO_TEST_CASE(init_order_is_metadata_hints_defaults_init_picker)
 {
 	std::vector<std::string> log;
 	BOOST_TEST(dcx::sdl::init_video(test_metadata, recording_ops{&log}).initialised);
@@ -79,6 +84,7 @@ BOOST_AUTO_TEST_CASE(init_order_is_metadata_hints_defaults_init)
 	    "hint SDL_JOYSTICK_ENHANCED_REPORTS=auto",
 	    "defaults",
 	    "init",
+	    "emoji picker",
 	};
 	BOOST_TEST(log == expected, boost::test_tools::per_element());
 }
@@ -104,7 +110,7 @@ BOOST_AUTO_TEST_CASE(refusals_are_reported_and_do_not_stop_the_start_up)
 	BOOST_TEST(report.initialised);
 	BOOST_REQUIRE(report.metadata_error.has_value());
 	BOOST_TEST(report.metadata_error.value() == "metadata error text");
-	BOOST_TEST(log.size() == 8u);
+	BOOST_TEST(log.size() == 9u);
 	BOOST_REQUIRE(report.refused_hints.size() == 5u);
 	BOOST_TEST(std::string{report.refused_hints[0]} == "SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS");
 	BOOST_TEST(std::string{report.refused_hints[1]} == "SDL_WINDOWS_CLOSE_ON_ALT_F4");
