@@ -99,6 +99,8 @@ struct display
 	renderer chosen{renderer::gl};
 	/* display_request::hidden. */
 	bool hidden{false};
+	/* The configured size the window was last given, in points. */
+	pixel_size configured{};
 	/* Why SDL_GPU was asked for and GL taken (#52), for the log. */
 	std::optional<std::string> fallback_reason;
 	/* Why no window was made: open_display failed. */
@@ -159,6 +161,7 @@ display<Ops> open_display(const display_request &r, Ops ops)
 			    std::string{"no SDL_GPU device ("} + ops.last_error() + "), using OpenGL";
 	}
 	d.hidden = r.hidden;
+	d.configured = r.size;
 	/* No window yet: the scale is the display's that SDL will open it on. */
 	d.window = ops.create_window(
 	    r.title, r.hidden ? r.size : scaled_window_size(r.size, ops.content_scale(nullptr)),
@@ -197,21 +200,29 @@ display<Ops> open_display(const display_request &r, Ops ops)
 
 /* Make a windowed game's window the size `configured` asks for, as
  * open_display did.  It has that size on return, or the nearest the window
- * manager allows: the canvas takes its size from the window.  A window that
- * is fullscreen, or asked to be, covers its display and is left alone; call
- * this again when it leaves fullscreen.
+ * manager allows: the canvas takes its size from the window.
+ *
+ * Two windows are left alone.  One that already has this configured size:
+ * after a move to a display of another content scale SDL keeps its pixels, and
+ * it changes only with the resolution.  And one that is fullscreen, or asked
+ * to be: it covers its display; call this again when it leaves fullscreen.
  */
 template <typename Ops>
 void set_windowed_size(display<Ops> &d, const pixel_size configured, Ops ops)
 {
-	if (d.state.requested_fullscreen())
+	if (d.configured == configured)
 		return;
 	const auto window{d.window.get()};
-	const pixel_size size{d.hidden ? configured
-	                               : scaled_window_size(configured, ops.content_scale(window))};
-	if (ops.window_size(window) == size)
+	/* Cocoa drops a request to enter fullscreen that fails and sends no event
+	 * (SDL_cocoawindow.m, windowDidFailToEnterFullScreen).
+	 */
+	if (d.state.fullscreen_unconfirmed() && ops.sync_window(window))
+		d.state.end_fullscreen_request(ops.fullscreen(window));
+	if (d.state.requested_fullscreen())
 		return;
-	ops.set_window_size(window, size);
+	d.configured = configured;
+	ops.set_window_size(
+	    window, d.hidden ? configured : scaled_window_size(configured, ops.content_scale(window)));
 	ops.sync_window(window);
 }
 
@@ -350,12 +361,6 @@ struct sdl_display_ops
 		return SDL_GetDisplayContentScale(window ? SDL_GetDisplayForWindow(window)
 		                                         : SDL_GetPrimaryDisplay());
 	}
-	static pixel_size window_size(SDL_Window *const window)
-	{
-		pixel_size size;
-		SDL_GetWindowSize(window, &size.width, &size.height);
-		return size;
-	}
 	/* 0x0 if SDL cannot say. */
 	static pixel_size window_pixels(SDL_Window *const window)
 	{
@@ -371,9 +376,10 @@ struct sdl_display_ops
 	{
 		SDL_SetWindowSize(window, size.width, size.height);
 	}
-	static void sync_window(SDL_Window *const window)
+	/* False if the window's changes were not done in SDL's time limit. */
+	static bool sync_window(SDL_Window *const window)
 	{
-		SDL_SyncWindow(window);
+		return SDL_SyncWindow(window);
 	}
 	/* SDL_GetWindowFlags includes the pending flags of a hidden window
 	 * (SDL_video.c, SDL_GetWindowFlags).

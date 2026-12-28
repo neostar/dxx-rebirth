@@ -56,7 +56,8 @@ struct window_reaction
  * a toggle works from the last request, not the last confirmation: two
  * toggles before SDL answers end where they started, and a window SDL
  * never confirms (a hidden one keeps the flag pending) still toggles.  A
- * confirmation moves the request too, for a change SDL makes on its own.
+ * confirmation moves the request too, for a change SDL makes on its own, and
+ * a request SDL drops without an event ends in end_fullscreen_request.
  */
 class window_state
 {
@@ -83,6 +84,20 @@ class window_state
 	constexpr bool requested_fullscreen() const
 	{
 		return target_fullscreen;
+	}
+	/* Whether SDL has yet to confirm the last request. */
+	[[nodiscard]]
+	constexpr bool fullscreen_unconfirmed() const
+	{
+		return target_fullscreen != confirmed_fullscreen;
+	}
+	/* SDL has finished with the last request and the window is `fullscreen`.
+	 * The confirming event, if there is one, may still be in the queue, so only
+	 * the request moves.
+	 */
+	constexpr void end_fullscreen_request(const bool fullscreen)
+	{
+		target_fullscreen = fullscreen;
 	}
 	/* Ask for the opposite of the last request through `request`
 	 * (SDL_SetWindowFullscreen's shape: the wanted state, true when SDL

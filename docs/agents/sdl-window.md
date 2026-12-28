@@ -149,6 +149,13 @@ Retina display draws 2048x1536. `common/sdl/display.h` holds the rules and
   at each event. `Game_screen_mode` is points; code that needs pixels reads `grd_curscreen`.
 - One handler for `PIXEL_SIZE_CHANGED`, which also covers a move to a display with another density.
   The game draws no OS-scaled UI, so `DISPLAY_SCALE_CHANGED` needs none.
+- A move to a display with another content scale (Windows, X11) keeps the window's pixels: SDL does
+  so for a window that is not resizable (`WM_DPICHANGED`), and `set_windowed_size` sizes a window only
+  when the configured size changes, not each time a menu sets the mode again. A new resolution takes
+  the scale of the display the window is on.
+- A fullscreen request can end without an event: on macOS a failed entry sends none
+  (`windowDidFailToEnterFullScreen`). So a new resolution first waits for an unconfirmed request and
+  takes the window as SDL has it.
 - Mouse positions are window coordinates, fractions included; `window_to_pixels`
   (`common/sdl/window_coords.h`) is the one conversion.
 - **A hidden harness window has density 1** (owner, 2026-12-28), and content scale 1 for the same

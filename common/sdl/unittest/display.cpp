@@ -38,6 +38,8 @@ struct fake_sdl
 	 * time SDL_SyncWindow returns.
 	 */
 	bool fullscreen_refused{false};
+	/* A change takes longer than SDL_SyncWindow waits. */
+	bool sync_times_out{false};
 	/* The display's content scale: 1 on macOS, 1.5 for 150% on Windows, 0 when SDL cannot say. */
 	float content_scale{1.f};
 	/* Pixels per point: 2 on a Retina display, 1 on Windows and X11. */
@@ -77,10 +79,6 @@ struct fake_ops
 	float content_scale(fake_handle *) const
 	{
 		return sdl->content_scale;
-	}
-	pixel_size window_size(fake_handle *) const
-	{
-		return sdl->window_size;
 	}
 	pixel_size window_pixels(fake_handle *) const
 	{
@@ -147,13 +145,16 @@ struct fake_ops
 		sdl->swap_interval = interval;
 		return true;
 	}
-	void sync_window(fake_handle *) const
+	bool sync_window(fake_handle *) const
 	{
+		if (sdl->sync_times_out)
+			return false;
 		if (sdl->fullscreen_refused)
 			sdl->window_flags = sdl->window_flags.value() & ~SDL_WINDOW_FULLSCREEN;
 		if (sdl->requested_size)
 			sdl->window_size = sdl->requested_size.value();
 		sdl->requested_size.reset();
+		return true;
 	}
 	bool fullscreen(fake_handle *) const
 	{
@@ -538,4 +539,63 @@ BOOST_AUTO_TEST_CASE(leaving_fullscreen_applies_the_resolution_chosen_there)
 	BOOST_TEST((g.game.fullscreen == std::optional{false}));
 	BOOST_TEST((g.sdl.window_size == pixel_size{800, 600}));
 	BOOST_TEST((g.game.canvas == pixel_size{1600, 1200}));
+}
+
+/* Test that a resolution chosen after SDL dropped a fullscreen request without
+ * an event, as Cocoa does when entering fails, still applies.
+ */
+BOOST_AUTO_TEST_CASE(a_new_resolution_applies_after_a_dropped_fullscreen_request)
+{
+	running_game g;
+	g.request_fullscreen_toggle();
+	g.set_mode({800, 600});
+	BOOST_TEST((g.sdl.window_size == pixel_size{800, 600}));
+	BOOST_TEST((g.game.canvas == pixel_size{1600, 1200}));
+}
+
+/* Test that a resolution chosen while SDL is still entering fullscreen leaves
+ * the window alone, and applies once it is left.
+ */
+BOOST_AUTO_TEST_CASE(a_new_resolution_waits_for_a_slow_fullscreen_request)
+{
+	running_game g;
+	g.request_fullscreen_toggle();
+	g.sdl.sync_times_out = true;
+	g.set_mode({800, 600});
+	BOOST_TEST((g.sdl.window_size == pixel_size{640, 480}));
+	BOOST_TEST(!g.sdl.requested_size.has_value());
+	g.sdl.sync_times_out = false;
+	g.confirm_fullscreen(true);
+	g.confirm_fullscreen(false);
+	BOOST_TEST((g.sdl.window_size == pixel_size{800, 600}));
+}
+
+/* Test that a request SDL carried out by the time a resolution is chosen, its
+ * event still in the queue, leaves the window alone and is reported to the
+ * game when the event comes.
+ */
+BOOST_AUTO_TEST_CASE(a_fullscreen_change_still_in_the_queue_is_reported)
+{
+	running_game g;
+	g.request_fullscreen_toggle();
+	g.sdl.window_flags = g.sdl.window_flags.value() | SDL_WINDOW_FULLSCREEN;
+	g.set_mode({800, 600});
+	BOOST_TEST((g.sdl.window_size == pixel_size{640, 480}));
+	BOOST_TEST(!g.game.fullscreen.has_value());
+	g.send(SDL_EVENT_WINDOW_ENTER_FULLSCREEN);
+	BOOST_TEST((g.game.fullscreen == std::optional{true}));
+}
+
+/* Test that setting the mode again, as closing the graphics menu does, leaves
+ * a window alone that was moved to a display of another content scale: SDL
+ * kept its size there, and so does the game until the resolution changes.
+ */
+BOOST_AUTO_TEST_CASE(the_same_resolution_keeps_the_size_after_a_move)
+{
+	running_game g{{.content_scale = 1.f}};
+	g.sdl.content_scale = 1.5f;
+	g.set_mode({640, 480});
+	BOOST_TEST((g.sdl.window_size == pixel_size{640, 480}));
+	g.set_mode({800, 600});
+	BOOST_TEST((g.sdl.window_size == pixel_size{1200, 900}));
 }
