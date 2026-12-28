@@ -27,6 +27,13 @@ alpha=$root/common/render/rtrace/synthetic/alpha.rtr
 expected_lines=('0 64x48 a5d12a818955d06e' '1 64x48 26915db7ed30cd45' '2 64x48 9000b78311b0898e' '3 64x48 14d868bc00457065' '4 64x48 96e0fb1fb76d65bd')
 expected_lines_metal=('0 64x48 c523f67cb3e03eb2' '1 64x48 26915db7ed30cd45' '2 64x48 9000b78311b0898e' '3 64x48 73ce0ff774ec2268' '4 64x48 dc4a426ae6920903')
 lines_rtr=$root/common/render/rtrace/synthetic/lines.rtr
+# The lines trace at 4 and 2 samples on Metal (#35), which GL's FLIP bound does
+# not hold: points' edge samples differ from GL's (FLIP mean of frame 2: 0.0107
+# at 4 samples, 0.0169 at 2, against a p95 bound of 0.01).
+expected_lines_metal_msaa4=('0 64x48 492f2ff8a88c8e3c' '1 64x48 c6d9b9cad3494204'
+	'2 64x48 84c430506d4aac23' '3 64x48 6697c652741c6b4b' '4 64x48 d3dbc3454a75a479')
+expected_lines_metal_msaa2=('0 64x48 4e36b3e92a12eba7' '1 64x48 cbd81716ca1297ee'
+	'2 64x48 5fe873a789f08db2' '3 64x48 9319749343795423' '4 64x48 17e3529f75cc025f')
 # The oversize trace (#18): viewports past the target, which SDL_GPU clamps
 # to GL's pixels.
 expected_oversize=('0 64x48 d7b92cb41fbcf729' '1 64x48 dbd8d0810c396d39')

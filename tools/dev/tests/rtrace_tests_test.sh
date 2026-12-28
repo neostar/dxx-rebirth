@@ -24,7 +24,12 @@ source "$(dirname "$0")/lib.sh"
 # gpu-validate.sh fails when FAKE_GPU_INVALID=1.  On the filters trace,
 # with RTRACE_FRAMES_DIR set, both write its six frames black (fakes/frames),
 # rtrace-gpu none when FAKE_GPU_NO_FRAMES=1 and one off by $FAKE_GPU_DRIFT,
-# "FRAME PIXELS LEVEL", when set.
+# "FRAME PIXELS LEVEL", when set.  With RTRACE_SAMPLES set, each says on
+# stderr that it got $FAKE_SAMPLES_GL or $FAKE_SAMPLES_GPU samples (default:
+# those asked; "none": no line) and writes black frames (fakes/msaa): one,
+# or the lines trace's five with rtrace-gpu's pinned hashes, rtrace-gpu's
+# white instead on the trace $FAKE_MSAA_DRIFT names and the first lines
+# hash $FAKE_MSAA_LINES0 when set.
 make_rtrace_repo()
 {
 	local r
@@ -43,7 +48,8 @@ make_rtrace_repo()
 	printf 'a stand-in for the filters trace\n' > "$r/common/render/rtrace/synthetic/filters.rtr"
 	printf 'a stand-in for the overlay trace\n' > "$r/common/render/rtrace/synthetic/overlay.rtr"
 	printf 'a stand-in for the movie trace\n' > "$r/common/render/rtrace/synthetic/movie.rtr"
-	cp "$DEV_DIR/rtrace-tests.sh" "$DEV_DIR/rtrace-pins.sh" "$r/tools/dev/"
+	cp "$DEV_DIR/rtrace-tests.sh" "$DEV_DIR/rtrace-pins.sh" "$DEV_DIR/env.sh" \
+		"$DEV_DIR/compare_frames.py" "$r/tools/dev/"
 	cat > "$r/tools/dev/build.sh" <<'EOF'
 #!/usr/bin/env bash
 cd "$(dirname "$0")/../.." || exit 1
@@ -71,6 +77,9 @@ EOF
 	cat > "$r/fakes/rtrace-gpu" <<'EOF'
 #!/usr/bin/env bash
 [[ ${FAKE_GPU_NO_DRIVER-} == 1 ]] || echo "SDL_GPU Driver: ${FAKE_GPU_DRIVER:-Metal}"
+if [[ -n ${RTRACE_SAMPLES-} ]]; then
+	exec "$(dirname "$0")/../../../fakes/msaa" rtrace-gpu "$1" "$2"
+fi
 if [[ $1 == *overbright.rtr ]]; then
 	printf '%s\n' "${FAKE_GPU_OVERBRIGHT0:-0 64x48 5d1b6b445fb7f05a}" '1 64x48 418a435cc9c67e56' \
 		> "$2"
@@ -138,6 +147,9 @@ if [[ $1 == *no-frames.rtr && ${FAKE_FRAMELESS_PASSES-} != 1 ]]; then
 	echo "rtrace: $1: no frame presented" >&2
 	exit 1
 fi
+if [[ -n ${RTRACE_SAMPLES-} ]]; then
+	exec "$(dirname "$0")/../../../fakes/msaa" rtrace "$1" "$2"
+fi
 if [[ $1 == *overbright.rtr ]]; then
 	printf '%s\n' "${FAKE_OVERBRIGHT0:-0 64x48 5d1b6b445fb7f05a}" '1 64x48 418a435cc9c67e56' > "$2"
 	exit 0
@@ -187,6 +199,32 @@ fi
 printf '%s\n' "${FAKE_FRAME0:-0 64x48 86388f1d5003af2a}" '1 64x48 9f40fbb36ef64325' > "$2"
 [[ ${FAKE_DIFFER-} == 1 && $2 == *run2.log ]] && echo extra >> "$2"
 exit 0
+EOF
+	cat > "$r/fakes/msaa" <<'EOF'
+#!/usr/bin/env bash
+# msaa PROGRAM TRACE LOG: a fake replay under multisampling (see
+# make_rtrace_repo).
+if [[ $1 == rtrace ]]; then got=${FAKE_SAMPLES_GL-$RTRACE_SAMPLES}; else got=${FAKE_SAMPLES_GPU-$RTRACE_SAMPLES}; fi
+[[ $got == none ]] || echo "$1: $got samples" >&2
+name=${2##*/}
+name=${name%.rtr}
+if [[ $name == lines && $RTRACE_SAMPLES == 4 ]]; then
+	hashes=(492f2ff8a88c8e3c c6d9b9cad3494204 84c430506d4aac23 6697c652741c6b4b d3dbc3454a75a479)
+elif [[ $name == lines ]]; then
+	hashes=(4e36b3e92a12eba7 cbd81716ca1297ee 5fe873a789f08db2 9319749343795423 17e3529f75cc025f)
+else
+	hashes=(0123456789abcdef)
+fi
+[[ $name == lines && $1 == rtrace-gpu && -n ${FAKE_MSAA_LINES0-} ]] && hashes[0]=$FAKE_MSAA_LINES0
+: > "$3"
+for f in "${!hashes[@]}"; do
+	echo "$f 64x48 ${hashes[f]}" >> "$3"
+	if [[ $1 == rtrace-gpu && ${FAKE_MSAA_DRIFT-} == "$name" ]]; then
+		head -c $((64 * 48 * 3)) /dev/zero | LC_ALL=C tr '\0' '\377'
+	else
+		head -c $((64 * 48 * 3)) /dev/zero
+	fi > "${RTRACE_FRAMES_DIR:?}/$f.rgb" || exit 1
+done
 EOF
 	cat > "$r/fakes/frames" <<'EOF'
 #!/usr/bin/env bash
@@ -577,6 +615,52 @@ test_filters_frames_are_held_to_gl()
 		rc=0 || rc=$?
 	assert_eq "$rc" 1 "$out"
 	assert_contains "$out" "rtrace-tests: no frame 0 of the filters trace from rtrace-gpu"
+}
+
+# Test that with rtrace-gpu each trace is also replayed at 4 and 2 samples,
+# and that a side saying it got another count, or none, fails the run.
+test_msaa_needs_the_samples_of_both_sides()
+{
+	local r out rc
+	r=$(make_rtrace_repo) || die "make_rtrace_repo failed"
+	out=$(FAKE_GPU=1 "$r/tools/dev/rtrace-tests.sh" dev 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	assert_contains "$out" "sample at 4 samples: PASS"
+	assert_contains "$out" "sample at 2 samples: PASS"
+	out=$(FAKE_GPU=1 FAKE_SAMPLES_GPU=1 "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
+		rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "rtrace-tests: rtrace-gpu did not say it got 4 samples on the sample trace"
+	out=$(FAKE_GPU=1 FAKE_SAMPLES_GL=none "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
+		rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "rtrace-tests: rtrace did not say it got 2 samples on the walls trace"
+}
+
+# Test that a multisampled trace over R4's FLIP limit fails the run, but the
+# lines trace, which misses it (#35), is reported as open and held to
+# rtrace-gpu's pinned hashes instead; another driver is a SKIP.
+test_msaa_frames_are_judged_by_flip()
+{
+	local r out rc
+	r=$(make_rtrace_repo) || die "make_rtrace_repo failed"
+	out=$(FAKE_GPU=1 FAKE_MSAA_DRIFT=walls "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
+		rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "walls at 4 samples: FAIL"
+	out=$(FAKE_GPU=1 FAKE_MSAA_DRIFT=lines "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
+		rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	assert_contains "$out" "lines at 4 samples: FAIL"
+	assert_contains "$out" "OPEN rtrace-msaa (dev, lines, 4 samples): over the FLIP limit, not judged (#35)"
+	out=$(FAKE_GPU=1 FAKE_MSAA_LINES0=5555555555555555 "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
+		rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "rtrace-tests: rtrace-gpu's frame hashes of the lines trace at 4 samples are not the pinned Metal ones:"
+	out=$(FAKE_GPU=1 FAKE_GPU_DRIVER=Vulkan "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
+		rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	assert_contains "$out" "SKIP rtrace-msaa (dev, sample, 4 samples): driver Vulkan"
 }
 
 run_tests --parallel

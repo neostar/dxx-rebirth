@@ -3,7 +3,8 @@
 #
 #   python3 compare_frames.py BACKEND NAME GL_DIR GPU_DIR
 #
-# BACKEND is metal, vulkan or d3d12.  Each directory holds what rtrace and
+# BACKEND is metal, vulkan or d3d12, or metal-msaa: Metal's multisampled
+# frames, judged by the FLIP bounds (rtrace-tests.sh, #35).  Each directory holds what rtrace and
 # rtrace-gpu write: FRAME.rgb, the frame's RGB bytes top row first, and
 # frames.log, the frame hash log (their LOG argument), whose lines
 # "INDEX WxH HASH" give each frame's size.  R4:
@@ -23,7 +24,7 @@ from pathlib import Path
 
 P95_BOUND = 0.01
 WORST_BOUND = 0.03
-BACKENDS = {'metal': 'Metal', 'vulkan': 'Vulkan', 'd3d12': 'D3D12'}
+BACKENDS = {'metal': 'Metal', 'vulkan': 'Vulkan', 'd3d12': 'D3D12', 'metal-msaa': 'Metal'}
 LINE = re.compile(r'([0-9]+) ([0-9]+)x([0-9]+) [0-9a-f]{16}')
 
 
@@ -79,7 +80,8 @@ def flip_mean(gl, gpu, size):
 def main(argv):
 	if len(argv) != 5 or argv[1] not in BACKENDS:
 		print(__doc__.split('\n\n')[0].replace('#', '').strip(), file=sys.stderr)
-		print('usage: compare_frames.py metal|vulkan|d3d12 NAME GL_DIR GPU_DIR', file=sys.stderr)
+		print('usage: compare_frames.py metal|vulkan|d3d12|metal-msaa NAME GL_DIR GPU_DIR',
+		      file=sys.stderr)
 		return 2
 	backend, name = argv[1], argv[2]
 	gl_dir, gpu_dir = Path(argv[3]), Path(argv[4])

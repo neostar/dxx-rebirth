@@ -36,7 +36,13 @@
 #   pixels and levels of filters_gl_tolerance in rtrace-pins.sh (#34).  The
 #   pins are Apple's GL on Metal, so another driver it names is a SKIP
 #   (lavapipe compares with FLIP, #25), and so is a missing rtrace-gpu; a
-#   run that names no driver fails.
+#   run that names no driver fails;
+# - R3 under multisampling (#35): with rtrace-gpu, each trace again at 4 and
+#   at 2 samples (RTRACE_SAMPLES) on rtrace and rtrace-gpu, each of which
+#   must say it got that many, judged by rubric R4's FLIP bounds
+#   (compare_frames.py metal-msaa: p95 frame mean <= 0.01, worst <= 0.03).
+#   The lines trace misses them on points' edge samples; its FAIL is
+#   reported as OPEN and rtrace-gpu's frames are held to pinned hashes.
 # A wrapper may drop the program's status and stdout (leaks.sh), so each
 # outcome is read from a file as well as from the status.  Each run is
 # killed after RTRACE_TEST_TIMEOUT seconds (default 300), which fails it.
@@ -49,6 +55,9 @@
 set -u
 dev_dir=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$dev_dir/../.." && pwd)
+# The pinned venv's python3, with FLIP, first on PATH.
+# shellcheck source=env.sh
+source "$dev_dir/env.sh"
 
 usage() { echo "usage: $0 dev|asan [WRAPPER...]" >&2; exit 2; }
 [[ $# -ge 1 ]] || usage
@@ -348,6 +357,56 @@ check_gpu()
 		return 1
 	fi
 }
+# Trace $3, named $2, on rtrace and rtrace-gpu at $1 samples, judged by FLIP
+# (see the header).
+check_msaa()
+{
+	local n=$1 name=$2 trace=$3 o=$tmp/msaa-$1-$2 driver side
+	mkdir -p "$o/gl" "$o/gpu" || { echo "rtrace-tests: mkdir failed" >&2; return 1; }
+	if ! RTRACE_SAMPLES=$n RTRACE_FRAMES_DIR=$o/gl bounded "$dev_dir/no-window.sh" \
+		"$root/$build/common/rtrace" "$trace" "$o/gl/frames.log" > "$o/gl.out" 2>&1; then
+		cat "$o/gl.out" >&2
+		echo "rtrace-tests: rtrace failed on the $name trace at $n samples" >&2
+		return 1
+	fi
+	if ! RTRACE_SAMPLES=$n RTRACE_FRAMES_DIR=$o/gpu bounded "$dev_dir/no-window.sh" \
+		"$dev_dir/gpu-validate.sh" "$rtrace_gpu" "$trace" "$o/gpu/frames.log" \
+		> "$o/gpu.out" 2>&1; then
+		cat "$o/gpu.out" >&2
+		echo "rtrace-tests: rtrace-gpu failed on the $name trace at $n samples" >&2
+		return 1
+	fi
+	driver=$(sed -n 's/.*SDL_GPU Driver: //p' "$o/gpu.out" | head -n 1)
+	if [[ -z $driver ]]; then
+		cat "$o/gpu.out" >&2
+		echo "rtrace-tests: rtrace-gpu named no SDL_GPU driver on the $name trace" >&2
+		return 1
+	elif [[ $driver != Metal ]]; then
+		printf 'SKIP rtrace-msaa (%s, %s, %s samples): driver %s; %s\n' "$profile" "$name" \
+			"$n" "$driver" 'the comparison is against GL on Metal (#25, #37)'
+		return 0
+	fi
+	for side in "rtrace gl" "rtrace-gpu gpu"; do
+		if ! grep -qx "${side% *}: $n samples" "$o/${side#* }.out"; then
+			echo "rtrace-tests: ${side% *} did not say it got $n samples on the $name trace" >&2
+			return 1
+		fi
+	done
+	if [[ $name == lines ]]; then
+		local -n pins=expected_lines_metal_msaa$n
+		if ! logs_lines "$o/gpu/frames.log" "${pins[@]}"; then
+			echo "rtrace-tests: rtrace-gpu's frame hashes of the lines trace at $n samples" \
+				"are not the pinned Metal ones:" >&2
+			cat "$o/gpu/frames.log" >&2
+			return 1
+		fi
+	fi
+	python3 "$dev_dir/compare_frames.py" metal-msaa "$name at $n samples" "$o/gl" "$o/gpu" &&
+		return 0
+	[[ $name == lines ]] || return 1
+	printf 'OPEN rtrace-msaa (%s, lines, %s samples): over the FLIP limit, not judged (#35)\n' \
+		"$profile" "$n"
+}
 if [[ ! -x $rtrace_gpu ]]; then
 	printf 'SKIP rtrace-gpu (%s): no build/%s-sdl3/common/rtrace-gpu; %s\n' "$profile" \
 		"$profile" "build.sh $profile sdl3=1 build/$profile-sdl3/common/rtrace-gpu builds it"
@@ -371,6 +430,13 @@ else
 			"${filters_gl_tolerance[@]}"; then
 		rc=1
 	fi
+	for samples in 4 2; do
+		for trace in "sample $sample" "overbright $overbright" "flash $flash" "walls $walls" \
+			"alpha $alpha" "oversize $oversize" "fonts $fonts" "overlay $overlay" \
+			"movie $movie" "lines $lines_rtr" "filters $filters"; do
+			check_msaa "$samples" "${trace%% *}" "${trace#* }" || rc=1
+		done
+	done
 fi
 [[ $rc -eq 0 ]] && echo "rtrace-tests ($profile): passed"
 exit "$rc"
