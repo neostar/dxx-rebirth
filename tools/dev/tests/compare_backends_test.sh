@@ -261,7 +261,7 @@ test_d3d12_over_threshold_fails()
 	f=$(fake_bins)
 	out=$(FAKE_DRIVER=D3D12 FAKE_POKE_GPU="300 30" cb "$f" "$TRACE" d3d12)
 	assert_contains "$out" "> 0.03  FAIL"
-	assert_contains "$out" "sample: FAIL (2 of 2 frames fail: 0, 1)"
+	assert_contains "$out" "sample: FAIL (2 of 2 frames fail: 0, 1; p95 frame FLIP mean 0."
 	assert_contains "$out" "status 1"
 	assert_contains "$(cat "$f/calls.log")" "GPU sample.rtr driver=direct3d12"
 }

@@ -158,9 +158,16 @@ def main(argv):
 		print(f'  frame {i}: extra frame from SDL_GPU, GL drew {len(gl_sizes)}  FAIL')
 		failed.append(i)
 	total = len(gl_sizes)
+	ranked = sorted(means)
+	p95 = ranked[math.ceil(0.95 * len(ranked)) - 1] if ranked else None
 	if failed:
+		# The trace's FLIP numbers, of the frames that could be judged.
+		judged = ''
+		if not exact and ranked:
+			judged = (f'; p95 frame FLIP mean {p95:.5f}, '
+			          f'worst {max(ranked[-1], *exempt_means, 0.0):.5f}')
 		print(f'compare-backends: {name}: FAIL ({len(failed)} of {total} frames fail: '
-		      + ', '.join(str(i) for i in failed) + ')')
+		      + ', '.join(str(i) for i in failed) + judged + ')')
 		return 1
 	if exact:
 		print(f'compare-backends: {name}: PASS ({total} of {total} frames bit-exact)')
@@ -168,8 +175,6 @@ def main(argv):
 	if not means:
 		print(f'compare-backends: {name}: FAIL (every frame is exempt from the p95 bound)')
 		return 1
-	ranked = sorted(means)
-	p95 = ranked[math.ceil(0.95 * len(ranked)) - 1]
 	worst = max(ranked[-1], *exempt_means) if exempt_means else ranked[-1]
 	if p95 > P95_BOUND:
 		print(f'compare-backends: {name}: FAIL (p95 frame FLIP mean {p95:.5f} > {P95_BOUND}, '
