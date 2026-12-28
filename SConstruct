@@ -5156,6 +5156,10 @@ class DXXArchive(DXXCommon):
 		*((RuntimeTest('test-macos-defaults', (
 			'common/sdl/unittest/macos_defaults.mm',
 			'common/sdl/macos_defaults.mm',
+			), use_default_libs=True),
+		RuntimeTest('test-macos-emoji-picker', (
+			'common/sdl/unittest/macos_emoji_picker.mm',
+			'common/sdl/macos_emoji_picker.mm',
 			), use_default_libs=True),) if sys.platform == 'darwin' else ()),
 		RuntimeTest('test-frame-hash', (
 			'common/debug/unittest/frame_hash.cpp',
@@ -5411,7 +5415,7 @@ class DXXArchive(DXXCommon):
 			), use_default_libs=True),
 		RuntimeTest('test-sdl-init', (
 			'common/sdl/unittest/sdl_init.cpp',
-			) + (('common/sdl/macos_defaults.mm',) if sys.platform == 'darwin' else ()), use_default_libs=True),
+			) + (('common/sdl/macos_defaults.mm', 'common/sdl/macos_emoji_picker.mm') if sys.platform == 'darwin' else ()), use_default_libs=True),
 		)
 	del RuntimeTest, _rtrace_sources, _joystick_test_sources
 
@@ -5558,6 +5562,7 @@ class DXXArchive(DXXCommon):
 		get_platform_objects = LazyObjectConstructor.create_lazy_object_getter((
 			'common/arch/cocoa/messagebox.mm',
 			'common/sdl/macos_defaults.mm',
+			'common/sdl/macos_emoji_picker.mm',
 		))
 
 	class LinuxPlatformSettings(DXXCommon.LinuxPlatformSettings):
@@ -6387,8 +6392,9 @@ class D2XProgram(DXXProgram):
 			'common/sdl/unittest/arch_init.cpp',
 			), (
 			'similar/arch/sdl/init.cpp',
-			# SDL3's init_video registers the early user defaults on macOS.
-			) + (('common/sdl/macos_defaults.mm',) if sys.platform == 'darwin' else ())),
+			# SDL3's init_video registers the early user defaults and
+			# keeps the emoji picker closed on macOS.
+			) + (('common/sdl/macos_defaults.mm', 'common/sdl/macos_emoji_picker.mm') if sys.platform == 'darwin' else ())),
 		)
 
 	# general source files
