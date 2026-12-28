@@ -368,7 +368,8 @@ Interface (what a caller must know):
   window, claim and context (RAII) and the window's `window_state`. `ops` is SDL
   (`sdl_display_ops`) or a fake for unit tests. The device is the game's renderer itself, the
   SDL_GPU adapter inside a `fatal_device` (`common/render/fatal_device.h`), which ends the run
-  through `Error` when a call fails; `gr_gpu_device` gives it to the game, null on GL.
+  through `UserError` when a call fails (a message and exit status 1, no crash report);
+  `gr_gpu_device` gives it to the game, null on GL.
 - `window_state` (`common/sdl/window_state.h`) — a pure kernel of the window's visibility and
   fullscreen, fed translated events (`window_event_of`). Fullscreen is a request: it keeps the
   last request, which toggles flip and SDL's ENTER/LEAVE_FULLSCREEN move, and starts from

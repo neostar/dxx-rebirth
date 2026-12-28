@@ -176,7 +176,7 @@ struct canvas_follower
 			{
 				/* The first canvas: there is none to keep. */
 				if (canvas_size() == sdl::pixel_size{})
-					Error("SDL_GPU cannot draw at %dx%d: %s", size.width, size.height, refused->c_str());
+					UserError("SDL_GPU cannot draw at %dx%d: %s", size.width, size.height, refused->c_str());
 				con_printf(CON_URGENT, "SDL_GPU cannot draw at %dx%d, keeping the size: %s", size.width, size.height, refused->c_str());
 				return false;
 			}
@@ -987,7 +987,7 @@ int gr_init()
 		.preferred = CGameArg.OglSdlGpu ? sdl::renderer::sdl_gpu : sdl::renderer::gl,
 		.gpu_driver = CGameArg.OglGpuDriver.empty() ? nullptr : CGameArg.OglGpuDriver.c_str(),
 		.samples = configured_samples(),
-		.gpu_failed = [](const char *const message) { Error("%s", message); },
+		.gpu_failed = [](const char *const message) { UserError("%s", message); },
 		.fullscreen = !CGameCfg.WindowMode && !CGameArg.SysWindow,
 		.borderless = CGameArg.SysNoBorders,
 		.vsync = CGameCfg.VSync,

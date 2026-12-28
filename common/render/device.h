@@ -59,8 +59,8 @@ struct copy_rect
 class device;
 
 /* Told when the device it watches ends, for a front that keeps a pointer to
- * a device it does not own: Error() ends the program without gr_close, and
- * static objects then go in an order no owner chose.  Either may end first.
+ * a device it does not own: UserError() exits without gr_close, and static
+ * objects then go in an order no owner chose.  Either may end first.
  */
 class device_watcher
 {

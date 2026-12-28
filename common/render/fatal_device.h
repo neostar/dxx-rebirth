@@ -9,7 +9,7 @@
  * A device whose errors end the run.  The game calls its render device from
  * everywhere and catches none of its exceptions, so one that got out would
  * end the process without a word: each call here hands the error to the
- * game's own end of the run (Error) instead.
+ * game's own end of the run (UserError) instead.
  */
 
 #pragma once

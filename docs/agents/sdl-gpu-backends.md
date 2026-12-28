@@ -283,8 +283,9 @@ size, in a second command buffer, so that the wait for the display holds up no d
 - In the game, `open_display` makes the device and the claim, and a new canvas size goes through
   `fit_canvas` (`sdlgpu_canvas.h`), which asks for the player's sample count again after a size
   that had to do with fewer. A front end lets go of a device that ends before it
-  (`device_watcher`, `device.h`): `Error` exits without `gr_close`, and static objects of
-  different files end in no fixed order.
+  (`device_watcher`, `device.h`): `UserError`, the end of a run whose device
+  failed, exits without `gr_close`, and static objects of different files end in no fixed order.
+  (`Error` aborts in a normal run and destroys nothing.)
 - `choose_present_mode` maps the VSync setting; on macOS off stays VSYNC until the caller passes
   `macos_immediate::allow`. No run has presented with IMMEDIATE or MAILBOX, or to a Vulkan or D3D12
   window.
