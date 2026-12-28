@@ -111,14 +111,18 @@ DOCKER
 
 # Start `container.sh run $3... true` of repo $1 as a job of its own
 # process group, wait for its container, send it signal $2 ($4 = group: the
-# whole group, as `timeout` does), and print its exit status.
+# whole group, as `timeout` does), and print its exit status.  A test file
+# run as a background command (check.sh) ignores INT, which no shell below
+# it can undo: python3 restores it before container.sh starts.
 end_run_early()
 {
 	local r=$1 sig=$2 target=$3 job
 	shift 3
 	rm -f "$r/started"
 	set -m
-	PATH="$r/bin:$PATH" "$r/tools/dev/container.sh" run "$@" true > "$r/out" 2>&1 &
+	PATH="$r/bin:$PATH" python3 -I -c 'import os, signal, sys
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+os.execv(sys.argv[1], sys.argv[1:])' "$r/tools/dev/container.sh" run "$@" true > "$r/out" 2>&1 &
 	job=$!
 	set +m
 	for _ in $(seq 100); do
