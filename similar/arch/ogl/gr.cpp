@@ -994,6 +994,8 @@ int gr_init()
 #elif SDL_MAJOR_VERSION == 3
 	assert(!g_pRebirthSDLMainWindow);
 	const auto mode{Game_screen_mode};
+	if (!CGameArg.OglSdlGpu && !CGameArg.OglGpuDriver.empty())
+		con_puts(CON_NORMAL, "SDL3: -gpu_driver does nothing without -renderer sdl_gpu");
 	sdl::display_request request{
 		.title = DESCENT_VERSION,
 		.size = {SM_W(mode), SM_H(mode)},
