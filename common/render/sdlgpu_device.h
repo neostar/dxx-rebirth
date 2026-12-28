@@ -68,6 +68,10 @@ struct config
 	 * it false, depth clamp.
 	 */
 	bool depth_clip{false};
+	/* The samples wanted per pixel; the device takes choose_samples' answer
+	 * (4, else 2, else 1) and says which it took (device::samples).
+	 */
+	std::uint32_t samples{1};
 };
 
 /* Live SDL_GPU objects of each kind: textures (the targets), buffers
@@ -219,6 +223,11 @@ class device final : public render::device
 	const device_caps &probed() const;
 	[[nodiscard]]
 	std::shared_ptr<const resource_ledger> ledger() const;
+	/* The samples per pixel of the targets and pipelines: what
+	 * choose_samples gave for the configuration's.
+	 */
+	[[nodiscard]]
+	std::uint32_t samples() const;
 	/* M6: how long the pipeline set took to build, shaders included. */
 	[[nodiscard]]
 	std::chrono::nanoseconds pipeline_build_time() const;

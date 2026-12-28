@@ -74,17 +74,23 @@ struct pass_targets
 };
 
 /* The target infos of a pass into color and depth with ops, each target
- * cleared, when its op asks, to c, and stored.
+ * cleared, when its op asks, to c, and stored.  A multisampled color comes
+ * with resolve, its single-sample texture: the pass resolves into it and
+ * stores the samples too, so a later pass of the frame draws over them.
+ * Every pass resolves, since none knows whether it is the frame's last.
  */
 [[nodiscard]]
 inline pass_targets pass_targets_of(SDL_GPUTexture *const color, SDL_GPUTexture *const depth,
-                                    const pass_ops &ops, const target_clears &c)
+                                    const pass_ops &ops, const target_clears &c,
+                                    SDL_GPUTexture *const resolve = nullptr)
 {
 	pass_targets t{};
 	t.color.texture = color;
 	t.color.clear_color = c.color;
 	t.color.load_op = ops.clear_color ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
-	t.color.store_op = SDL_GPU_STOREOP_STORE;
+	t.color.store_op =
+	    resolve != nullptr ? SDL_GPU_STOREOP_RESOLVE_AND_STORE : SDL_GPU_STOREOP_STORE;
+	t.color.resolve_texture = resolve;
 	t.depth.texture = depth;
 	t.depth.clear_depth = c.depth;
 	t.depth.load_op = ops.clear_depth ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;

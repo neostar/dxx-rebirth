@@ -268,7 +268,8 @@ constexpr target_clears no_clears{target_clears_of({})};
 texture_handle create_target(SDL_GPUDevice *const d, resource_ledger &l,
                              const SDL_GPUTextureFormat format,
                              const SDL_GPUTextureUsageFlags usage, const render::extent size,
-                             const target_clears &clears, const std::uint32_t levels = 1)
+                             const target_clears &clears, const std::uint32_t levels = 1,
+                             const std::uint32_t samples = 1)
 {
 	const property_set props;
 	if (!set_creation_clears(props.get(), usage, clears))
@@ -282,7 +283,7 @@ texture_handle create_target(SDL_GPUDevice *const d, resource_ledger &l,
 	info.height = size.height;
 	info.layer_count_or_depth = 1;
 	info.num_levels = levels;
-	info.sample_count = SDL_GPU_SAMPLECOUNT_1;
+	info.sample_count = to_sample_count(samples);
 	return {d, SDL_CreateGPUTexture(d, &info), &l, "SDL_CreateGPUTexture"};
 }
 
@@ -457,11 +458,13 @@ SDL_GPUColorTargetBlendState blend_state(const render::blend b)
 	return s;
 }
 
-/* The closed pipeline set, indexed by (blend, depth, cull, alpha test), clipping depth
- * as asked; returns how long it took, shaders included (M6).
+/* The closed pipeline set, indexed by (blend, depth, cull, alpha test), for targets of
+ * samples samples, clipping depth as asked; returns how long it took, shaders included
+ * (M6).
  */
 std::chrono::nanoseconds build_pipelines(SDL_GPUDevice *const d, resource_ledger &l,
-                                         const device_caps &caps, const bool depth_clip,
+                                         const device_caps &caps, const std::uint32_t samples,
+                                         const bool depth_clip,
                                          std::vector<pipeline_handle> &pipelines)
 {
 	const auto start{std::chrono::steady_clock::now()};
@@ -517,7 +520,7 @@ std::chrono::nanoseconds build_pipelines(SDL_GPUDevice *const d, resource_ledger
 		 * ADR 2's depth pairing rule); depth_clip only to show the rule.
 		 */
 		info.rasterizer_state.enable_depth_clip = depth_clip;
-		info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+		info.multisample_state.sample_count = to_sample_count(samples);
 		info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
 		info.depth_stencil_state.enable_depth_test = z == render::depth::test_and_write;
 		info.depth_stencil_state.enable_depth_write = z == render::depth::test_and_write;
@@ -569,6 +572,8 @@ class sdl_commands final : public commands
 		std::size_t &vertex_capacity;
 		const std::vector<pipeline_handle> &pipelines;
 		SDL_GPUTexture *color;
+		/* A multisampled color's single-sample texture; null at 1 sample. */
+		SDL_GPUTexture *resolve;
 		SDL_GPUTexture *depth;
 		SDL_GPUTexture *white;
 		const std::array<sampler_handle, sampler_set_size> &samplers;
@@ -674,7 +679,7 @@ class sdl_commands final : public commands
 	}
 	void begin_pass(const pass_ops &ops) override
 	{
-		const auto t{pass_targets_of(r_.color, r_.depth, ops, r_.clears)};
+		const auto t{pass_targets_of(r_.color, r_.depth, ops, r_.clears, r_.resolve)};
 		pass_ = SDL_BeginGPURenderPass(cb_, &t.color, 1, &t.depth);
 		if (pass_ == nullptr)
 			sdl_failed("SDL_BeginGPURenderPass");
@@ -744,7 +749,11 @@ struct device::state
 	target_clears clears{no_clears};
 	gpu_device gpu;
 	device_caps caps{};
+	/* The samples per pixel of color and depth. */
+	std::uint32_t samples{1};
 	texture_handle color;
+	/* Where the passes resolve color; only with more than 1 sample. */
+	texture_handle resolve;
 	texture_handle depth;
 	/* A copy of the colour target as the last present left it. */
 	texture_handle presented;
@@ -776,6 +785,15 @@ struct device::state
 	bool depth_defined{false};
 	bool has_presented{false};
 
+	/* The single-sample image of what was drawn, which present copies and
+	 * read_pixels downloads.
+	 */
+	[[nodiscard]]
+	SDL_GPUTexture *resolved() const
+	{
+		return samples > 1 ? resolve.get() : color.get();
+	}
+
 	/* Encodes the recorded frame into cb. */
 	void flush(SDL_GPUCommandBuffer *const cb)
 	{
@@ -786,6 +804,7 @@ struct device::state
 		                                .vertex_capacity = vertex_capacity,
 		                                .pipelines = pipelines,
 		                                .color = color.get(),
+		                                .resolve = resolve.get(),
 		                                .depth = depth.get(),
 		                                .white = white.get(),
 		                                .samplers = samplers,
@@ -823,17 +842,21 @@ std::unique_ptr<device> device::create(const config &c)
 		throw std::runtime_error(std::string{"sdlgpu: "} + to_string(probed.error()));
 	s->caps = probed.value();
 	s->clears = target_clears_of(c.clear_rgba);
-	s->color =
-	    create_target(d, l, color_format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, c.target, s->clears);
+	s->samples = choose_samples(c.samples, s->caps.common);
+	s->color = create_target(d, l, color_format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, c.target,
+	                         s->clears, 1, s->samples);
+	if (s->samples > 1)
+		s->resolve = create_target(d, l, color_format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, c.target,
+		                           s->clears);
 	s->depth = create_target(d, l, to_sdl(s->caps.depth), SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
-	                         c.target, s->clears);
+	                         c.target, s->clears, 1, s->samples);
 	s->presented =
 	    create_target(d, l, color_format, SDL_GPU_TEXTUREUSAGE_SAMPLER, c.target, no_clears);
 	s->white = create_white(d, l);
 	s->record = sdlgpu::frame{c.target};
 	for (std::size_t i{0}; i != sampler_set_size; ++i)
 		s->samplers.at(i) = create_sampler(d, l, sampler_key_at(i), s->caps);
-	s->pipeline_time = build_pipelines(d, l, s->caps, c.depth_clip, s->pipelines);
+	s->pipeline_time = build_pipelines(d, l, s->caps, s->samples, c.depth_clip, s->pipelines);
 	const device_caps caps{s->caps};
 	return std::make_unique<device>(passkey{}, caps, std::move(s));
 }
@@ -933,7 +956,7 @@ void device::present()
 	if (copy == nullptr)
 		sdl_failed("SDL_BeginGPUCopyPass");
 	SDL_GPUTextureLocation from{};
-	from.texture = s.color.get();
+	from.texture = s.resolved();
 	SDL_GPUTextureLocation to{};
 	to.texture = s.presented.get();
 	SDL_CopyGPUTextureToTexture(copy, &from, &to, s.cfg.target.width, s.cfg.target.height, 1,
@@ -989,7 +1012,7 @@ void device::read_pixels(const read_source source, const read_rect &rect, const 
 	if (copy == nullptr)
 		sdl_failed("SDL_BeginGPUCopyPass");
 	SDL_GPUTextureRegion region{};
-	region.texture = drawing ? s.color.get() : s.presented.get();
+	region.texture = drawing ? s.resolved() : s.presented.get();
 	region.x = c.source_x;
 	region.y = c.source_y;
 	region.w = c.size.width;
@@ -1026,6 +1049,11 @@ const device_caps &device::probed() const
 std::shared_ptr<const resource_ledger> device::ledger() const
 {
 	return state_->ledger;
+}
+
+std::uint32_t device::samples() const
+{
+	return state_->samples;
 }
 
 std::chrono::nanoseconds device::pipeline_build_time() const

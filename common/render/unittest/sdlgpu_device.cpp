@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -321,6 +322,36 @@ std::vector<std::uint8_t> draw_movie_frame(sdlgpu::device &d, const render::text
 	return presented(d);
 }
 
+/* The row (0 the top) the edge of a quad from edge_y0 up halves: the game's
+ * projection puts it at half of the row 24th from the bottom.
+ */
+constexpr float edge_y0{24.5f / target.height};
+constexpr std::uint32_t edge_row{target.height - 1 - 24};
+
+/* The red channel of rgb, a target's image, in column x of row y. */
+[[nodiscard]]
+unsigned red_at(const std::vector<std::uint8_t> &rgb, const std::uint32_t x, const std::uint32_t y)
+{
+	return rgb.at((std::size_t{y} * target.width + x) * 3);
+}
+
+/* Whether red is what two of four samples of a white quad over the clear
+ * colour resolve to: between 32 and 255, at 143.5.
+ */
+[[nodiscard]]
+bool half_covered(const unsigned value)
+{
+	return value >= 143 && value <= 144;
+}
+
+[[nodiscard]]
+sdlgpu::config multisampled_config(const std::uint32_t samples)
+{
+	auto c{test_config(target)};
+	c.samples = samples;
+	return c;
+}
+
 /* M6 (research #71): how long the pipeline set took to build from MSL. */
 void print_m6(const char *which, const sdlgpu::device &d)
 {
@@ -434,6 +465,69 @@ BOOST_AUTO_TEST_CASE(no_resource_outlives_the_device)
 	print_m6("later device", *d);
 	d.reset();
 	BOOST_TEST((ledger->counts() == sdlgpu::resource_counts{}));
+}
+
+/* Test that a device asked for 4 samples draws with 4, a resolve texture
+ * beside its targets, and resolves an edge's pixel to the samples' mean,
+ * in the image being drawn and the presented one.
+ */
+BOOST_AUTO_TEST_CASE(four_samples_resolve_an_edge)
+{
+	auto d{sdlgpu::device::create(multisampled_config(4))};
+	BOOST_TEST(d->samples() == 4u);
+	/* Colour, depth, the resolved colour, the presented copy and white. */
+	BOOST_TEST(d->ledger()->counts().textures == 5u);
+	d->clear({.color = true, .depth = true});
+	const quad q{{{1, 1, 1, 1}}, edge_y0};
+	d->draw(q.call);
+	BOOST_TEST(half_covered(red_at(drawing(*d), 10, edge_row)));
+	BOOST_TEST(red_at(drawing(*d), 10, edge_row - 1) == 255u);
+	BOOST_TEST(red_at(drawing(*d), 10, edge_row + 1) == 32u);
+	d->present();
+	BOOST_TEST(half_covered(red_at(presented(*d), 10, edge_row)));
+}
+
+/* Test that a 4x frame's samples are kept from pass to pass: after a
+ * readback, which submits what was drawn, and after a depth clear, the
+ * earlier edge still resolves to the mean of its samples under a later
+ * draw of the same edge's other half.
+ */
+BOOST_AUTO_TEST_CASE(samples_are_kept_across_the_passes_of_a_frame)
+{
+	auto d{sdlgpu::device::create(multisampled_config(4))};
+	d->clear({.color = true, .depth = true});
+	const quad white{{{1, 1, 1, 1}}, edge_y0};
+	d->draw(white.call);
+	BOOST_TEST(half_covered(red_at(drawing(*d), 10, edge_row)));
+	d->clear({.color = false, .depth = true});
+	/* Black up to the same edge, which covers the two samples white left
+	 * clear: half white, half black, if white's two are still there.
+	 */
+	quad black{{{0, 0, 0, 1}}};
+	black.vertices[2].pos[1] = edge_y0;
+	black.vertices[3].pos[1] = edge_y0;
+	d->draw(black.call);
+	d->present();
+	const auto mixed{red_at(presented(*d), 10, edge_row)};
+	BOOST_TEST(mixed >= 127u);
+	BOOST_TEST(mixed <= 128u);
+}
+
+/* Test that a sample count the device lacks falls back (8 is past what the
+ * renderer asks for), and that 1 sample makes no resolve texture and draws
+ * the edge without in-between values.
+ */
+BOOST_AUTO_TEST_CASE(sample_count_falls_back_and_one_sample_is_unchanged)
+{
+	BOOST_TEST(sdlgpu::device::create(multisampled_config(8))->samples() == 4u);
+	auto d{sdlgpu::device::create(multisampled_config(1))};
+	BOOST_TEST(d->samples() == 1u);
+	BOOST_TEST(d->ledger()->counts().textures == 4u);
+	d->clear({.color = true, .depth = true});
+	const quad q{{{1, 1, 1, 1}}, edge_y0};
+	d->draw(q.call);
+	const auto one{red_at(drawing(*d), 10, edge_row)};
+	BOOST_TEST((one == 32u || one == 255u));
 }
 
 /* Test that the device reports the caps the probe found: anisotropy on a
@@ -1675,6 +1769,23 @@ BOOST_AUTO_TEST_CASE(creation_clears_are_the_pass_clears)
 	BOOST_TEST(!SDL_HasProperty(sampled, SDL_PROP_GPU_TEXTURE_CREATE_D3D12_CLEAR_DEPTH_FLOAT));
 	for (const auto p : {color, depth, sampled})
 		SDL_DestroyProperties(p);
+}
+
+/* Test that a pass into a multisampled target resolves and keeps the
+ * samples, and that a single-sampled one only stores.
+ */
+BOOST_AUTO_TEST_CASE(multisampled_passes_resolve_and_store)
+{
+	const auto clears{sdlgpu::target_clears_of({})};
+	constexpr sdlgpu::pass_ops ops{.clear_color = false, .clear_depth = false};
+	/* A texture pointer that is only compared, never used. */
+	auto *const resolve{std::bit_cast<SDL_GPUTexture *>(std::uintptr_t{1})};
+	const auto multi{sdlgpu::pass_targets_of(nullptr, nullptr, ops, clears, resolve)};
+	BOOST_TEST((multi.color.store_op == SDL_GPU_STOREOP_RESOLVE_AND_STORE));
+	BOOST_TEST((multi.color.resolve_texture == resolve));
+	const auto single{sdlgpu::pass_targets_of(nullptr, nullptr, ops, clears)};
+	BOOST_TEST((single.color.store_op == SDL_GPU_STOREOP_STORE));
+	BOOST_TEST((single.color.resolve_texture == nullptr));
 }
 
 /* Test that the ledger counts a release of a kind with none alive as bad
