@@ -1595,7 +1595,7 @@ BOOST_AUTO_TEST_CASE(record_hash_variables_go_together)
 		    hosted = true;
 	    }};
 	std::string name{"rtrace"}, trace_path{"/nonexistent.rtr"};
-	std::array<char *, 2> argv{name.data(), trace_path.data()};
+	std::array<char *, 2> argv{{name.data(), trace_path.data()}};
 	BOOST_REQUIRE(unsetenv("RTRACE_RECORD_HASH_FRAMES") == 0);
 	BOOST_REQUIRE(setenv("RTRACE_RECORD_HASHES", "/x", 1) == 0);
 	BOOST_TEST(render::rtrace::run(2, argv.data(), "rtrace", host) == 2);

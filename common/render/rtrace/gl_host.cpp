@@ -224,6 +224,14 @@ float context_max_anisotropy()
 
 }
 
+/* With SDL 1.2 sdl_window always throws, so GCC finds that this
+ * constructor never returns and asks for [[noreturn]], which the other
+ * builds' declaration cannot have.
+ */
+#if SDL_MAJOR_VERSION < 2 && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wsuggest-attribute=noreturn"
+#endif
 gl_host::gl_host(const extent target, const std::uint32_t samples)
     : window_{std::make_unique<sdl_window>(target, samples)}, samples_{context_samples()},
       device_{render::gl_caps(context_max_anisotropy()),
@@ -252,6 +260,9 @@ gl_host::gl_host(const extent target, const std::uint32_t samples)
                   .max_anisotropy = context_max_anisotropy(),
               }}
 {}
+#if SDL_MAJOR_VERSION < 2 && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 gl_host::~gl_host() = default;
 
