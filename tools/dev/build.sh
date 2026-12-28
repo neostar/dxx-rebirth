@@ -108,9 +108,14 @@ if [[ $sdl3 == 1 ]]; then
 		compilation_database="build/$profile-sdl3/compile_commands.json")
 	# --define-prefix relocates the .pc files to where the prefix lies (it
 	# would also move the system ones of libpng and the SDL1.2/2 libraries,
-	# which a plain build reads too: Ubuntu's would name /usr/lib).
+	# which a plain build reads too: Ubuntu's would name /usr/lib, where
+	# configure finds no png.h).  So on Linux it is left out while sdl3.pc
+	# already names the prefix, as in the reference container.
 	# SConstruct finds a PKG_CONFIG with arguments only by its full path.
-	PKG_CONFIG="$(command -v pkg-config || echo pkg-config) --define-prefix"
+	PKG_CONFIG=$(command -v pkg-config || echo pkg-config)
+	[[ $dev_os != darwin ]] &&
+		grep -qxF "prefix=$dev_deps_prefix" "$dev_deps_prefix/lib/pkgconfig/sdl3.pc" 2>/dev/null ||
+		PKG_CONFIG+=" --define-prefix"
 	DXX_SDL3_PREFIX=$dev_deps_prefix DXX_SDL3_SYSTEM_INCLUDE=
 	if [[ $dev_os == darwin ]] && command -v brew >/dev/null; then
 		DXX_SDL3_SYSTEM_INCLUDE=$(brew --prefix)/include

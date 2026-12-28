@@ -129,7 +129,9 @@ macos_add_frameworks=False sconf_optimize_builtin_constant_p=force-failure "
 # Print what build.sh passes to scons for arguments "$@", one argument
 # per line, then the variables it exports for pkg-config and site-sdl3.py,
 # with a fake brew whose prefix is /brew on PATH and a pinned prefix holding
-# a physfs.pc, which the output calls /pinned.
+# a physfs.pc, which the output calls /pinned.  FAKE_SDL3_PREFIX, when set,
+# is the prefix a sdl3.pc there records (@ for the pinned one itself), and
+# FAKE_UNAME what uname -s prints.
 scons_sdl3_args()
 {
 	local bin out rc pinned=$_scratch_root/pinned
@@ -140,6 +142,14 @@ scons_sdl3_args()
 	printf '#!/bin/sh\necho /brew\n' > "$bin/brew"
 	: > "$bin/pkg-config"
 	chmod +x "$bin/scons" "$bin/brew" "$bin/pkg-config"
+	rm -f "$pinned/lib/pkgconfig/sdl3.pc"
+	[[ -z ${FAKE_SDL3_PREFIX-} ]] ||
+		echo "prefix=${FAKE_SDL3_PREFIX//@/$pinned}" > "$pinned/lib/pkgconfig/sdl3.pc"
+	if [[ -n ${FAKE_UNAME-} ]]; then
+		printf '#!/bin/sh\n[ "$1" = -s ] && echo %s || exec /usr/bin/uname "$@"\n' "$FAKE_UNAME" \
+			> "$bin/uname"
+		chmod +x "$bin/uname"
+	fi
 	out=$(PATH="$bin:$PATH" DXX_DEPS_PREFIX=$pinned PKG_CONFIG_PATH='' "$DEV_DIR/build.sh" "$@" 2>&1) && rc=0 || rc=$?
 	printf '%s\n' "${out//$pinned//pinned}"
 	return "$rc"
@@ -171,6 +181,22 @@ compilation_database=build/asan-sdl3/compile_commands.json sdl3=1 "
 	assert_not_contains "$out" "builddir="
 	assert_not_contains "$out" "site-sdl3.py"
 	assert_contains "$out" "DXX_SDL3_PREFIX= "
+}
+
+# Test that on Linux a prefix used where it was built is not relocated:
+# --define-prefix also rewrites Ubuntu's own .pc files (libpng's prefix
+# becomes /usr/lib, and configure finds no png.h).  A moved prefix, and
+# macOS either way, still are.
+test_sdl3_on_linux_relocates_only_a_moved_prefix()
+{
+	local out
+	out=$(FAKE_UNAME=Linux FAKE_SDL3_PREFIX=@ scons_sdl3_args dev sdl3=1 | tr '\n' ' ')
+	[[ $out =~ \ PKG_CONFIG=/[^\ ]+/pkg-config\ PKG_CONFIG_PATH= ]] ||
+		fail "relocated a prefix used in place: $out"
+	out=$(FAKE_UNAME=Linux FAKE_SDL3_PREFIX=/elsewhere scons_sdl3_args dev sdl3=1 | tr '\n' ' ')
+	assert_contains "$out" "pkg-config --define-prefix PKG_CONFIG_PATH="
+	out=$(FAKE_UNAME=Darwin FAKE_SDL3_PREFIX=@ scons_sdl3_args dev sdl3=1 | tr '\n' ' ')
+	assert_contains "$out" "pkg-config --define-prefix PKG_CONFIG_PATH="
 }
 
 # Test that every build, sdl3 or not, links the pinned PhysicsFS: build.sh
