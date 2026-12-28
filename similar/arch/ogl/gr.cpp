@@ -162,6 +162,16 @@ std::uint32_t configured_samples()
 	return CGameCfg.Multisample ? 4 : 1;
 }
 
+/* Log the samples per pixel SDL_GPU draws with when they are not the ones
+ * logged last: a canvas can get fewer than the player set.
+ */
+void log_samples(const render::sdlgpu::device &device)
+{
+	static std::uint32_t logged;
+	if (const auto samples{device.samples()}; samples != std::exchange(logged, samples))
+		con_printf(CON_NORMAL, "SDL3: SDL_GPU draws with %u samples per pixel", static_cast<unsigned>(samples));
+}
+
 /* The game's side of the window's changes (common/sdl/display.h, `Game`). */
 struct canvas_follower
 {
@@ -172,6 +182,7 @@ struct canvas_follower
 	static bool set_canvas(const sdl::pixel_size size)
 	{
 		if (const auto gpu{gr_gpu_device()})
+		{
 			if (const auto refused{render::sdlgpu::fit_canvas(gpu->inner(), {static_cast<std::uint32_t>(size.width), static_cast<std::uint32_t>(size.height)}, configured_samples())})
 			{
 				/* The first canvas, for a window that changed after open_display fitted it: there is none to keep. */
@@ -180,6 +191,8 @@ struct canvas_follower
 				con_printf(CON_URGENT, "SDL_GPU cannot draw at %dx%d, keeping the size: %s", size.width, size.height, refused->c_str());
 				return false;
 			}
+			log_samples(gpu->inner());
+		}
 		gr_set_canvas_mode(screen_mode(size.width, size.height));
 		return true;
 	}
@@ -1018,7 +1031,7 @@ int gr_init()
 	if (const auto gpu{gr_gpu_device()})
 	{
 		const auto &device{gpu->inner()};
-		con_printf(CON_NORMAL, "SDL3: renderer SDL_GPU, driver %s, device %s, %u samples per pixel", device.driver().c_str(), SDL_GetStringProperty(SDL_GetGPUDeviceProperties(device.gpu()), SDL_PROP_GPU_DEVICE_NAME_STRING, "unknown"), static_cast<unsigned>(device.samples()));
+		con_printf(CON_NORMAL, "SDL3: renderer SDL_GPU, driver %s, device %s", device.driver().c_str(), SDL_GetStringProperty(SDL_GetGPUDeviceProperties(device.gpu()), SDL_PROP_GPU_DEVICE_NAME_STRING, "unknown"));
 		/* It always can: -gl_readpixels_ok is about GL drivers. */
 		CGameArg.DbgGlReadPixelsOk = true;
 	}
