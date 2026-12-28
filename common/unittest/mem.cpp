@@ -105,7 +105,11 @@ BOOST_AUTO_TEST_CASE(free_checks_the_allocation_guard)
 	const auto offset = guard_offset;
 	/* If free misses the corruption, it releases the block.  Stop at the
 	 * failed assertion without touching or freeing that block again. */
-	auto *const raw = p.release();
+	/* Read the pointer back from a volatile, so that UndefinedBehaviorSanitizer
+	 * checks the guard access against the whole block, not against the 7 bytes
+	 * mem_malloc's alloc_size attribute promises. */
+	uint8_t *volatile released = p.release();
+	auto *const raw = released;
 	const auto guard = raw[offset];
 	raw[offset] = 0;
 	BOOST_REQUIRE_THROW(::dcx::mem_free(raw), allocation_diagnostic);
