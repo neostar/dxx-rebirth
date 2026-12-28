@@ -2048,6 +2048,30 @@ BOOST_AUTO_TEST_CASE(set_samples_falls_back_to_2_then_1)
 	BOOST_TEST(d->set_samples(4) == 1u);
 }
 
+/* Test that a count whose targets fail halfway gives back what it made
+ * before the next count is tried: SDL only queues a release, and the memory
+ * may be what the next count needs.
+ */
+BOOST_AUTO_TEST_CASE(a_failed_count_frees_its_targets_before_the_next)
+{
+	std::vector<std::int64_t> at_attempt;
+	auto c{test_config(target)};
+	c.refuse_targets = [&at_attempt](render::extent, std::uint32_t) {
+		at_attempt.push_back(live_allocations);
+		return false;
+	};
+	c.refuse_depth = [](render::extent, const std::uint32_t n) { return n > 1; };
+	const auto d{sdlgpu::device::create(c)};
+	/* The first round also grows SDL's lists, which stay. */
+	for (unsigned round{0}; round != 2; ++round)
+	{
+		at_attempt.clear();
+		BOOST_TEST(d->set_samples(4) == 1u);
+	}
+	BOOST_REQUIRE(at_attempt.size() == 2u);
+	BOOST_TEST(at_attempt.at(1) == at_attempt.at(0));
+}
+
 /* Test that a submit that fails while the targets change is reported as
  * itself: no lower count is tried, and the device keeps the count it has.
  */

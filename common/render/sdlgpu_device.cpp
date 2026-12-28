@@ -1160,6 +1160,8 @@ struct device::state
 		t.color = make(color_format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, clears, count);
 		if (count > 1)
 			t.resolve = make(color_format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, clears, 1);
+		if (cfg.refuse_depth && cfg.refuse_depth(size, count))
+			throw std::runtime_error("sdlgpu: the configuration refuses the depth target");
 		t.depth =
 		    make(to_sdl(caps.depth), SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, clears, count);
 		t.presented = make(color_format, SDL_GPU_TEXTUREUSAGE_SAMPLER, no_clears, 1);
@@ -1225,8 +1227,9 @@ struct device::state
 			    build_pipelines(gpu.get(), *ledger, caps, count, cfg.depth_clip, m.pipelines);
 		return m;
 	}
-	/* make_for's answer, or nothing where a lower count is left to try.
-	 * Throws what make_for throws for 1.
+	/* make_for's answer, or nothing where a lower count is left to try: what
+	 * the failed one made is then freed, not only queued for release, since
+	 * the next may need its memory.  Throws what make_for throws for 1.
 	 */
 	[[nodiscard]]
 	std::optional<made_targets> try_to_make(const render::extent size,
@@ -1242,6 +1245,8 @@ struct device::state
 				throw;
 			log_fallback("no " + std::to_string(count) + " samples: " + e.what());
 		}
+		if (!SDL_WaitForGPUIdle(gpu.get()))
+			sdl::log_gpu_error("SDL_WaitForGPUIdle");
 		return std::nullopt;
 	}
 	/* Makes targets of size, and the pipeline set where the count changes,
