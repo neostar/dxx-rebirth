@@ -75,7 +75,7 @@ arch_atexit arch_init()
 	int t;
 
 #if DXX_USE_DBG_HARNESS && SDL_MAJOR_VERSION >= 2
-	dcx::harness_turn_off_real_joysticks();
+	::dcx::harness_turn_off_real_joysticks();
 #endif
 #if SDL_MAJOR_VERSION == 3
 	/* The identifier is the bundle identifier of common/arch/cocoa/Info.plist

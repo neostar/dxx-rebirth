@@ -69,13 +69,13 @@ void on_hint(void *, const char *const name, const char *, const char *const val
 void hook_real_joystick_hints()
 {
 	hints_set.clear();
-	for (const char *const name : dcx::harness_real_joystick_hints)
+	for (const char *const name : ::dcx::harness_real_joystick_hints)
 		SDL_AddHintCallback(name, on_hint, nullptr);
 }
 
 void unhook_real_joystick_hints()
 {
-	for (const char *const name : dcx::harness_real_joystick_hints)
+	for (const char *const name : ::dcx::harness_real_joystick_hints)
 		SDL_DelHintCallback(name, on_hint, nullptr);
 }
 
@@ -84,11 +84,11 @@ void start_arch_init()
 {
 	setenv("SDL_VIDEODRIVER", "dummy", 1);
 	/* run.sh turns the backends off in the environment; the harness's own call is under test. */
-	for (const char *const name : dcx::harness_real_joystick_hints)
+	for (const char *const name : ::dcx::harness_real_joystick_hints)
 		unsetenv(name);
-	dcx::CGameArg.SndNoSound = true;
-	dcx::CGameArg.CtlNoMouse = true;
-	dcx::CGameArg.CtlNoJoystick = true;
+	::dcx::CGameArg.SndNoSound = true;
+	::dcx::CGameArg.CtlNoMouse = true;
+	::dcx::CGameArg.CtlNoJoystick = true;
 }
 
 /* Runs arch_init with DXX_DBG_HIDDEN set to hidden (or unset when null), hooks in place. */
@@ -118,7 +118,7 @@ BOOST_AUTO_TEST_CASE(a_shown_run_leaves_the_real_joystick_backends_on)
 BOOST_AUTO_TEST_CASE(a_hidden_run_turns_them_off_before_sdl_init)
 {
 	run_arch_init("1");
-	BOOST_REQUIRE_EQUAL(hints_set.size(), dcx::harness_real_joystick_hints.size());
+	BOOST_REQUIRE_EQUAL(hints_set.size(), ::dcx::harness_real_joystick_hints.size());
 	for (const auto &h : hints_set)
 		BOOST_TEST((h.subsystems_up & SDL_INIT_VIDEO) == 0u, h.name << " set after SDL_Init");
 }
