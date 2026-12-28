@@ -16,11 +16,13 @@ resource_dry_run()
 	local d
 	d=$(make_scratch) || die "make_scratch failed"
 	cat > "$d/dry-run.sconstruct" <<-'EOF'
-		import types
+		import sys, types
 		with open('SConstruct', encoding='utf-8') as f:
 		    source, _, _ = f.read().rpartition('\nmain(register_program)\n')
 		assert source, 'SConstruct no longer ends in main(register_program)'
-		names = dict(globals(), __name__='dxx_sconstruct')
+		# Python before 3.13 looks a dataclass's module up in sys.modules.
+		names = sys.modules.setdefault('dxx_sconstruct', types.ModuleType('dxx_sconstruct')).__dict__
+		names.update(globals(), __name__='dxx_sconstruct')
 		exec(compile(source, 'SConstruct', 'exec', dont_inherit=True), names)
 		program_type = names[ARGUMENTS['program']]
 		user_settings = types.SimpleNamespace(builddir=ARGUMENTS['out'], _sdl_major=int(ARGUMENTS['sdl']))
