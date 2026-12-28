@@ -144,7 +144,8 @@ Retina display draws 2048x1536. `common/sdl/display.h` holds the rules and
   640x480 window is not tiny at 200% on Windows: a query, not a platform `#if`.
 - On Windows and X11 the window always fits its display (owner, 2026-12-28), because it cannot be
   resized and a title bar off screen is out of reach. `fitting_size` limits it to the width and seven
-  eighths of the height of `SDL_GetDisplayUsableBounds`, below the configured size if need be, and
+  eighths of the height of `SDL_GetDisplayUsableBounds` (all of it with `-noborders`: no frame),
+  below the configured size if need be, and
   `move_onto` moves it, frame included, after opening and after a new resolution. So the canvas can be
   smaller than the configured resolution, which the config file and the menu keep. macOS and Wayland
   windows are left alone (`window_area` gives none).

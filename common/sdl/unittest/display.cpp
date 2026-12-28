@@ -326,6 +326,28 @@ BOOST_AUTO_TEST_CASE(a_window_fits_its_display)
 	BOOST_TEST((size_for({1920, 1080}) == pixel_size{1920, 1080}));
 }
 
+/* Test that a borderless window, which has no frame to leave room for, can
+ * have the whole usable height, both when it opens and when it is resized.
+ */
+BOOST_AUTO_TEST_CASE(a_borderless_window_fills_the_usable_area)
+{
+	fake_sdl sdl;
+	sdl.area = SDL_Rect{0, 0, 1920, 1080};
+	auto r{gl_request()};
+	r.borderless = true;
+	r.size = {1920, 1080};
+	(void)dcx::sdl::open_display(r, fake_ops{&sdl});
+	BOOST_TEST((sdl.window_size == pixel_size{1920, 1080}));
+	r.size = {640, 480};
+	auto d{dcx::sdl::open_display(r, fake_ops{&sdl})};
+	dcx::sdl::set_windowed_size(d, {1920, 1080}, fake_ops{&sdl});
+	BOOST_TEST((sdl.window_size == pixel_size{1920, 1080}));
+	/* A taskbar of 40 pixels still shrinks it. */
+	sdl.area = SDL_Rect{0, 0, 1920, 1040};
+	dcx::sdl::set_windowed_size(d, {1600, 1200}, fake_ops{&sdl});
+	BOOST_TEST((sdl.window_size == pixel_size{1387, 1040}));
+}
+
 /* Test that a window grown by a new resolution moves back onto its display, as
  * far as it has to, frame included, and that one that fits stays put.  The
  * display is the right one of two, its taskbar at the top.

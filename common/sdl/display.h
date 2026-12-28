@@ -101,6 +101,8 @@ struct display
 	renderer chosen{renderer::gl};
 	/* display_request::hidden. */
 	bool hidden{false};
+	/* display_request::borderless. */
+	bool borderless{false};
 	/* The configured size the window was last given, in points. */
 	pixel_size configured{};
 	/* Why SDL_GPU was asked for and GL taken (#52), for the log. */
@@ -148,18 +150,19 @@ struct frame_height
  *
  * An eighth of the area's height stays free for the frame, whose size is known
  * only once the window exists.  That is an estimate: Windows' frame at 200% on
- * a 1080 pixel display takes about two thirds of it.
+ * a 1080 pixel display takes about two thirds of it.  A borderless window has
+ * no frame and may use the whole height.
  */
 [[nodiscard]]
 inline pixel_size fitting_size(const pixel_size configured, const float scale,
-                               const std::optional<SDL_Rect> &area)
+                               const std::optional<SDL_Rect> &area, const bool borderless)
 {
 	const auto width{static_cast<float>(configured.width)};
 	const auto height{static_cast<float>(configured.height)};
 	float fit{scale > 0.f ? scale : 1.f};
 	if (area)
 		fit = std::min({fit, static_cast<float>(area->w) / width,
-		                static_cast<float>(area->h) * 0.875f / height});
+		                static_cast<float>(area->h) * (borderless ? 1.f : 0.875f) / height});
 	return {.width = static_cast<int>(std::lround(width * fit)),
 	        .height = static_cast<int>(std::lround(height * fit))};
 }
@@ -170,12 +173,12 @@ inline pixel_size fitting_size(const pixel_size configured, const float scale,
  */
 template <typename Ops, typename Window>
 [[nodiscard]]
-pixel_size windowed_size(const pixel_size configured, const bool hidden, Window *const window,
-                         Ops ops)
+pixel_size windowed_size(const pixel_size configured, const bool hidden, const bool borderless,
+                         Window *const window, Ops ops)
 {
 	if (hidden)
 		return configured;
-	return fitting_size(configured, ops.content_scale(window), ops.window_area(window));
+	return fitting_size(configured, ops.content_scale(window), ops.window_area(window), borderless);
 }
 
 /* Move a window whose content is `size` onto `area`, as far as it has to go;
@@ -210,8 +213,9 @@ display<Ops> open_display(const display_request &r, Ops ops)
 			    std::string{"no SDL_GPU device ("} + ops.last_error() + "), using OpenGL";
 	}
 	d.hidden = r.hidden;
+	d.borderless = r.borderless;
 	d.configured = r.size;
-	const auto size{windowed_size(r.size, r.hidden, d.window.get(), ops)};
+	const auto size{windowed_size(r.size, d.hidden, d.borderless, d.window.get(), ops)};
 	d.window = ops.create_window(r.title, size, window_flags(r, d.chosen));
 	if (!d.window)
 	{
@@ -287,7 +291,7 @@ void set_windowed_size(display<Ops> &d, const pixel_size configured, Ops ops)
 	d.configured = configured;
 	/* Before the window grows, and may lie more on another display. */
 	const auto area{ops.window_area(window)};
-	const auto size{windowed_size(configured, d.hidden, window, ops)};
+	const auto size{windowed_size(configured, d.hidden, d.borderless, window, ops)};
 	ops.set_window_size(window, size);
 	if (area && !d.hidden)
 		move_onto(*area, window, size, ops);
