@@ -128,11 +128,11 @@ WASAPI re-activates a lost device (`SDL_wasapi.c:494-506`). On
 (`SDL_pulseaudio.c:775-779`, `SDL_pipewire.c:1200-1203`). CoreAudio's three buffers help
 "Bluetooth headsets when recording and playing at the same time" (`SDL_coreaudio.m:823`).
 
-**Left to us.** State that copies the device format: ADLMIDI is created at `Mix_QuerySpec`'s rate
-(`common/arch/sdl/digi_mixer_music.cpp:188-189`), MVE converts to it
-(`d2x-rebirth/libmve/mveplay.cpp:528`). After a switch both would be wrong.
+**Left to us.** State that copies the device format. In the SDL2 build ADLMIDI is created at
+`Mix_QuerySpec`'s rate and MVE converts to it; after a switch both would be wrong. The SDL3 build's
+movie audio goes in at its own format (area 7), and ADLMIDI is not ported (area 6).
 
-**Recommendation.** Always open the default device; no device picker. ADLMIDI and MVE produce at
+**Recommendation.** Always open the default device; no device picker. What produces audio does so at
 a rate they choose into an `SDL_AudioStream`, so SDL converts after any switch. Log device name
 and format at open and on each `SDL_EVENT_AUDIO_DEVICE_*` event. Sleep/wake and Bluetooth: M7.
 Informs #45, #46, #47.
@@ -292,15 +292,18 @@ default, and an `sdl3=1` build with `adlmidi=runtime` plays MIDI through FluidSy
 
 ## 7. Movie audio and video sync
 
-**Today.** Video is paced by a wall-clock timer (`d2x-rebirth/libmve/mveplay.cpp:144-200`); audio
-goes through an SDL2 `SDL_AudioStream` (`:311-337`) into a ring that a post-mix callback drains
-(`:414`). The two clocks are never compared.
+**SDL2 build.** Video is paced by a wall-clock timer (`d2x-rebirth/libmve/mveplay.cpp`); audio
+goes through an SDL2 `SDL_AudioStream` into a ring that a post-mix callback drains. The two clocks
+are never compared.
 
-**Recommendation.** One `SDL_AudioStream` with the MVE format as source on a dedicated track
-(`MIX_SetTrackAudioStream`), fed from the game thread with `SDL_PutAudioStreamData`. No post-mix
-callback, ring or format query. Keep wall-clock video pacing for parity;
-`SDL_GetAudioStreamQueued` bounds how far audio runs ahead. Audio lags by the queue plus the
-device buffer (area 1): measure (M9) before adding drift correction. Informs #47.
+**SDL3 build.** `PlayMovie` keeps the mixer open, with `-nosdlmixer` too, and stops what else
+plays. The movie's segments go into one `SDL_AudioStream` in the MVE format on an untagged track of
+`effect_mixer` (`common/sdl/effect_mixer.h`), so neither the digi volume's tags nor `stop_all`
+reach it, and SDL_mixer resamples in the track. The track plays with halt-when-exhausted off, since
+SDL3_mixer by default stops a track that runs dry. Video keeps its wall-clock pacing;
+`SDL_GetAudioStreamQueued` bounds the queue at 4 s (`movie_audio_lead_seconds`), past which
+segments are dropped. Audio lags by the queue plus the device buffer (area 1): measure (M9) before
+adding drift correction.
 
 ## 8. Silent, headless and test runs
 
