@@ -277,6 +277,26 @@ test_d3d12_over_threshold_fails()
 	assert_contains "$(cat "$f/calls.log")" "GPU sample.rtr driver=direct3d12"
 }
 
+# Test that a failed trace with frames that could not be judged says how
+# many frames its FLIP numbers come from.
+test_failed_trace_numbers_name_the_judged_frames()
+{
+	local f gl gpu out
+	f=$(fake_bins)
+	gl=$(frames_dir "$f" 100 100)
+	gpu=$(frames_dir "$f" 100 100)
+	poke_frame "$gpu" 0 300 30
+	rm "$gpu/1.rgb"
+	out=$("$CB" --gl-frames "$gl" --gpu-frames "$gpu" vulkan 2>&1; echo "status $?")
+	assert_contains "$out" "of 1 judged frames)"
+	assert_contains "$out" "status 1"
+	gpu=$(frames_dir "$f" 100 100)
+	poke_frame "$gpu" 0 300 30
+	out=$("$CB" --gl-frames "$gl" --gpu-frames "$gpu" vulkan 2>&1; echo "status $?")
+	assert_contains "$out" "worst 0."
+	assert_not_contains "$out" "judged frames"
+}
+
 # Test that a trace whose frames all sit between the p95 bound 0.01 and the
 # worst-frame bound 0.03 fails on the p95 bound alone.
 test_p95_bound_fails_alone()

@@ -166,6 +166,9 @@ def main(argv):
 		if not exact and ranked:
 			judged = (f'; p95 frame FLIP mean {p95:.5f}, '
 			          f'worst {max(ranked[-1], *exempt_means, 0.0):.5f}')
+			count = len(means) + len(exempt_means)
+			if count < total:
+				judged += f' of {count} judged frames'
 		print(f'compare-backends: {name}: FAIL ({len(failed)} of {total} frames fail: '
 		      + ', '.join(str(i) for i in failed) + judged + ')')
 		return 1
