@@ -121,8 +121,9 @@ ties, and that sticky state is what lets the alpha test leak into 2D.
     of 76 ends in frame 0); frame 1 is bit-exact with GL. Five of frame 0's 14 are ends of exact
     diagonals, where the end pixel is the diamond-exit rule's tie (moving the major axis shifted
     two of them from one spoke to another: 13 became 14); the other nine are at ends of ordinary
-    lines, inside a pixel's diamond (unmodelled, as in the width-1 bullet). The limits stay the measured counts: a rule of one pixel per end
-    would allow 76. Vulkan and D3D12 are judged by FLIP in #37 (R4's bounds).
+    lines, inside a pixel's diamond (unmodelled, as in the width-1 bullet). The limits are the measured counts plus 3 px (0.1 % of the frame)
+    where a frame differs, for another driver's ties (#37): a rule of one pixel per end would
+    allow 76. Vulkan and D3D12 are judged by FLIP in #37 (R4's bounds).
   - **Colour along a line** is GL's to the byte on every pixel but 14 of frame 0, which are 1
     level off in one channel (frame 1, 3 and 4 are exact on the pixels both cover). GL
     interpolates along the major axis at the pixel's centre, not at the centre's projection onto
@@ -192,7 +193,7 @@ ties, and that sticky state is what lets the alpha test leak into 2D.
     anisotropy 0.0008 (at most one level off in a channel, on 2 to 38 px); without mipmaps
     the filtered frames measured 0.12 to 0.23. Metal's frames are pinned as its own
     (`expected_filters_metal`), as the lines trace's are, and `rtrace-tests.sh` holds them to
-    GL's frames by those pixel counts and levels (`filters_gl_tolerance`). The bound #37 holds Vulkan and
+    GL's frames by those levels and by pixel counts with headroom (`filters_gl_tolerance`). The bound #37 holds Vulkan and
     D3D12 to on this trace, per frame: classic 0.02, every other filter 0.01, both inside
     R4's worst-frame 0.03. D3D12's classic frame with anisotropy is held to the classic bound
     against GL's classic frame: GL's classic frame against GL's anisotropic one measures

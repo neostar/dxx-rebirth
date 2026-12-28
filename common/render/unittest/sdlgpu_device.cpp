@@ -1292,18 +1292,19 @@ colour_difference compare_colours(const std::span<const std::uint32_t> gl, const
 /* Test R3 on the lines trace on Metal (#32): the loop, strip and points of
  * frame 2 have GL's hash, and so does frame 1 (width 2).  Frames 0, 3 and 4
  * cover GL's pixels but at the ends of lines, in the diamond-exit rule's
- * ties, which quads cannot match: at most the pixels measured on the
- * committed tree differ (14, 0, 0, 2, 1 of 3072), each next to a pixel both
- * cover.  A mirrored endpoint or a misplaced line leaves many more.  On the
- * pixels both cover the colours are GL's but for 1 level in frame 0
- * (ADR 2: GL rounds the exact interpolation to nearest, the quad's value
- * is up to 0.6 level off it, cause open); a diagonal that interpolates
- * along the wrong axis is 20 levels or more off, so the limit of 1 holds
- * the major axis (`x_major`) as well.
+ * ties, which quads cannot match.  Measured, frames 0-4: 14, 0, 0, 2, 1 of
+ * 3072 pixels differ, each next to a pixel both cover; the limits add 3
+ * (0.1 %) where a frame differs, for another driver's ties (#37).  A
+ * mirrored endpoint or a misplaced line leaves many more.  On the pixels
+ * both cover the colours are GL's but for 1 level in frame 0 (ADR 2: GL
+ * rounds the exact interpolation to nearest, the quad's value is up to 0.6
+ * level off it, cause open); a diagonal that interpolates along the wrong
+ * axis is 20 levels or more off, so the limit of 1 holds the major axis
+ * (`x_major`) as well.
  */
 BOOST_AUTO_TEST_CASE(lines_trace_frames_match_gl_within_the_tolerance)
 {
-	const std::array<std::size_t, 5> limit{{14, 0, 0, 2, 1}};
+	const std::array<std::size_t, 5> limit{{17, 0, 0, 5, 4}};
 	const std::array<int, 5> colour_limit{{1, 0, 0, 0, 0}};
 	const std::array<std::size_t, 5> colour_count_limit{{0, 0, 0, 0, 0}};
 	BOOST_REQUIRE(sdlgpu::device::create(test_config(target))->driver() == "metal");

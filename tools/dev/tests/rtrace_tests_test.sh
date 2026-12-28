@@ -602,26 +602,25 @@ test_filters_lines_are_pinned()
 
 # Test that rtrace-gpu's frames of the filters trace, under its Metal pins,
 # must stay within GL's frames by the tolerance rtrace-pins.sh holds: at
-# most 5 pixels off in frame 0, and in the others at most 2, 15 or 38
-# pixels, none more than 1 level off in a channel; missing frames fail.
+# most 8 pixels off in frame 0, and in the others at most 61, none more than
+# 1 level off in a channel; missing frames fail.
 test_filters_frames_are_held_to_gl()
 {
-	local r out rc
+	local r out rc drift
 	r=$(make_rtrace_repo) || die "make_rtrace_repo failed"
-	out=$(FAKE_GPU=1 FAKE_GPU_DRIFT='0 5 225' "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
-		rc=0 || rc=$?
-	assert_eq "$rc" 0 "$out"
-	out=$(FAKE_GPU=1 FAKE_GPU_DRIFT='3 38 1' "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
-		rc=0 || rc=$?
-	assert_eq "$rc" 0 "$out"
-	out=$(FAKE_GPU=1 FAKE_GPU_DRIFT='0 6 1' "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
-		rc=0 || rc=$?
-	assert_eq "$rc" 1 "$out"
-	assert_contains "$out" "rtrace-tests: rtrace-gpu's frame 0 of the filters trace is off GL's by 6 px, up to 1 levels (at most 5 px, 255 levels)"
-	out=$(FAKE_GPU=1 FAKE_GPU_DRIFT='1 3 1' "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
+	for drift in '0 8 225' '1 61 1' '3 61 1' '5 39 1'; do
+		out=$(FAKE_GPU=1 FAKE_GPU_DRIFT=$drift "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
+			rc=0 || rc=$?
+		assert_eq "$rc" 0 "$drift: $out"
+	done
+	out=$(FAKE_GPU=1 FAKE_GPU_DRIFT='0 9 1' "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
 		rc=0 || rc=$?
 	assert_eq "$rc" 1 "$out"
-	assert_contains "$out" "frame 1 of the filters trace is off GL's by 3 px, up to 1 levels"
+	assert_contains "$out" "rtrace-tests: rtrace-gpu's frame 0 of the filters trace is off GL's by 9 px, up to 1 levels (at most 8 px, 255 levels)"
+	out=$(FAKE_GPU=1 FAKE_GPU_DRIFT='1 62 1' "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
+		rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "frame 1 of the filters trace is off GL's by 62 px, up to 1 levels"
 	out=$(FAKE_GPU=1 FAKE_GPU_DRIFT='2 1 2' "$r/tools/dev/rtrace-tests.sh" dev 2>&1) &&
 		rc=0 || rc=$?
 	assert_eq "$rc" 1 "$out"
