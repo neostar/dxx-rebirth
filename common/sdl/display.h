@@ -303,7 +303,8 @@ void set_windowed_size(display<Ops> &d, const pixel_size configured, Ops ops)
  * the game brings `Game` (similar/arch/ogl/gr.cpp):
  *
  * - canvas_size() is the size the game draws at now.
- * - set_canvas(size) makes it draw at `size` pixels.
+ * - set_canvas(size) makes it draw at `size` pixels; false where the renderer
+ *   cannot, and it goes on drawing at the size it had.
  * - canvas_resized(size) tells the game's windows about a size SDL sent.
  * - fullscreen_changed(fullscreen) follows a change SDL confirmed.
  *
@@ -319,7 +320,7 @@ void set_mode(display<Ops> &d, const pixel_size configured, Ops ops, Game &&game
 {
 	set_windowed_size(d, configured, ops);
 	const auto pixels{ops.window_pixels(d.window.get())};
-	game.set_canvas(pixels.width > 0 && pixels.height > 0 ? pixels : configured);
+	(void)game.set_canvas(pixels.width > 0 && pixels.height > 0 ? pixels : configured);
 }
 
 /* What the game does about one SDL event: nothing unless it is a window event
@@ -347,8 +348,8 @@ void handle_window_event(display<Ops> &d, const SDL_Event &e, const pixel_size c
 	}
 	if (reaction.resize)
 	{
-		game.set_canvas(*reaction.resize);
-		game.canvas_resized(*reaction.resize);
+		if (game.set_canvas(*reaction.resize))
+			game.canvas_resized(*reaction.resize);
 	}
 }
 

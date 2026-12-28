@@ -161,9 +161,10 @@ struct canvas_follower
 	{
 		return grd_curscreen ? sdl::pixel_size{grd_curscreen->get_screen_width(), grd_curscreen->get_screen_height()} : sdl::pixel_size{};
 	}
-	static void set_canvas(const sdl::pixel_size size)
+	static bool set_canvas(const sdl::pixel_size size)
 	{
 		gr_set_canvas_mode(screen_mode(size.width, size.height));
+		return true;
 	}
 	static void canvas_resized(const sdl::pixel_size size)
 	{

@@ -529,14 +529,19 @@ struct fake_game
 	/* The sizes the game's windows were told. */
 	std::vector<pixel_size> told;
 	std::optional<bool> fullscreen;
+	/* The renderer has no memory for a new size. */
+	bool refuses_sizes{false};
 
 	pixel_size canvas_size() const
 	{
 		return canvas;
 	}
-	void set_canvas(const pixel_size size)
+	bool set_canvas(const pixel_size size)
 	{
+		if (refuses_sizes)
+			return false;
 		canvas = size;
+		return true;
 	}
 	void canvas_resized(const pixel_size size)
 	{
@@ -657,6 +662,22 @@ BOOST_AUTO_TEST_CASE(another_density_changes_the_canvas_once)
 	BOOST_TEST((g.sdl.window_size == pixel_size{640, 480}));
 	BOOST_TEST((g.game.canvas == pixel_size{640, 480}));
 	BOOST_TEST((g.game.told == std::vector<pixel_size>{{640, 480}}));
+}
+
+/* Test that the game's windows hear nothing of a size its renderer refused,
+ * and that the game follows the next size it can have.
+ */
+BOOST_AUTO_TEST_CASE(a_refused_size_leaves_the_game_at_the_one_it_has)
+{
+	running_game g;
+	g.game.refuses_sizes = true;
+	g.sdl.pixel_density = 3;
+	g.send(SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED);
+	BOOST_TEST((g.game.canvas == pixel_size{1280, 960}));
+	BOOST_TEST(g.game.told.empty());
+	g.game.refuses_sizes = false;
+	g.send(SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED);
+	BOOST_TEST((g.game.told == std::vector<pixel_size>{{1920, 1440}}));
 }
 
 /* Test that a window without pixels, as a minimised one can be, leaves the
