@@ -9,6 +9,8 @@
 
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 #define BOOST_TEST_DYN_LINK
 #define BOOST_TEST_MODULE Rebirth display
@@ -19,6 +21,8 @@ namespace {
 using dcx::sdl::display_request;
 using dcx::sdl::pixel_size;
 using dcx::sdl::renderer;
+
+constexpr SDL_WindowID main_window{7};
 
 /* A fake SDL that keeps the rules open_display has to respect: the swap
  * interval needs a current GL context (SDL_video.h, SDL_GL_SetSwapInterval),
@@ -36,14 +40,16 @@ struct fake_sdl
 	bool fullscreen_refused{false};
 	/* The display's content scale: 1 on macOS, 1.5 for 150% on Windows, 0 when SDL cannot say. */
 	float content_scale{1.f};
+	/* Pixels per point: 2 on a Retina display, 1 on Windows and X11. */
+	int pixel_density{1};
 	/* What SDL ended up with. */
-	std::optional<SDL_WindowFlags> window_flags;
+	std::optional<SDL_WindowFlags> window_flags{};
 	pixel_size window_size{};
 	/* A new size waits for SDL_SyncWindow, as on X11 and Wayland. */
-	std::optional<pixel_size> requested_size;
+	std::optional<pixel_size> requested_size{};
 	bool window_claimed{false};
 	bool context_current{false};
-	std::optional<int> swap_interval;
+	std::optional<int> swap_interval{};
 	const char *error{""};
 };
 
@@ -75,6 +81,15 @@ struct fake_ops
 	pixel_size window_size(fake_handle *) const
 	{
 		return sdl->window_size;
+	}
+	pixel_size window_pixels(fake_handle *) const
+	{
+		return {sdl->window_size.width * sdl->pixel_density,
+		        sdl->window_size.height * sdl->pixel_density};
+	}
+	SDL_WindowID window_id(fake_handle *) const
+	{
+		return main_window;
 	}
 	void set_window_size(fake_handle *, const pixel_size size) const
 	{
@@ -356,18 +371,85 @@ BOOST_AUTO_TEST_CASE(sdl_window_events_translate)
 
 namespace {
 
-constexpr SDL_WindowID main_window{7};
-constexpr pixel_size canvas{640, 480};
-
-SDL_Event window_event(const SDL_EventType type, const SDL_WindowID id, const pixel_size data = {})
+/* The game as the window's events change it. */
+struct fake_game
 {
-	SDL_Event e{};
-	e.type = type;
-	e.window.windowID = id;
-	e.window.data1 = data.width;
-	e.window.data2 = data.height;
-	return e;
-}
+	pixel_size canvas{};
+	/* The sizes the game's windows were told. */
+	std::vector<pixel_size> told;
+	std::optional<bool> fullscreen;
+
+	pixel_size canvas_size() const
+	{
+		return canvas;
+	}
+	void set_canvas(const pixel_size size)
+	{
+		canvas = size;
+	}
+	void canvas_resized(const pixel_size size)
+	{
+		told.push_back(size);
+	}
+	void fullscreen_changed(const bool now)
+	{
+		fullscreen = now;
+	}
+};
+
+/* A game in a window on a display of density 2 and content scale 1 (a Mac's
+ * Retina display) unless a test says otherwise, with its first canvas.
+ */
+struct running_game
+{
+	fake_sdl sdl;
+	pixel_size configured{640, 480};
+	fake_game game;
+	dcx::sdl::display<fake_ops> display;
+
+	explicit running_game(const fake_sdl &initial = {.pixel_density = 2})
+	    : sdl{initial}, display{dcx::sdl::open_display(gl_request(), fake_ops{&sdl})}
+	{
+		dcx::sdl::cover_window(display, configured, fake_ops{&sdl}, game);
+	}
+	void send(const SDL_EventType type, const SDL_WindowID id = main_window)
+	{
+		SDL_Event e{};
+		e.type = type;
+		e.window.windowID = id;
+		/* A size no window here has: the event's own size is stale. */
+		e.window.data1 = 123;
+		e.window.data2 = 45;
+		dcx::sdl::handle_window_event(display, e, configured, fake_ops{&sdl}, game);
+	}
+	void set_mode(const pixel_size size)
+	{
+		configured = size;
+		dcx::sdl::set_windowed_size(display, configured, fake_ops{&sdl});
+		dcx::sdl::cover_window(display, configured, fake_ops{&sdl}, game);
+	}
+	/* The player's toggle, which SDL takes and has not answered yet. */
+	void request_fullscreen_toggle()
+	{
+		display.state.toggle_fullscreen([](bool) { return true; });
+	}
+	/* The window covers its display, or gets back the size it had, and SDL says so. */
+	void confirm_fullscreen(const bool on)
+	{
+		static constexpr pixel_size display_points{1920, 1080};
+		if (on)
+			windowed_size = std::exchange(sdl.window_size, display_points);
+		else
+			sdl.window_size = windowed_size;
+		sdl.window_flags = on ? sdl.window_flags.value() | SDL_WINDOW_FULLSCREEN
+		                      : sdl.window_flags.value() & ~SDL_WINDOW_FULLSCREEN;
+		send(on ? SDL_EVENT_WINDOW_ENTER_FULLSCREEN : SDL_EVENT_WINDOW_LEAVE_FULLSCREEN);
+		send(SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED);
+	}
+
+  private:
+	pixel_size windowed_size{};
+};
 
 }
 
@@ -376,34 +458,53 @@ SDL_Event window_event(const SDL_EventType type, const SDL_WindowID id, const pi
  */
 BOOST_AUTO_TEST_CASE(another_windows_events_are_ignored)
 {
-	dcx::sdl::window_state s{false};
-	const auto r{dcx::sdl::react_to_window_event(
-	    s, window_event(SDL_EVENT_WINDOW_OCCLUDED, main_window + 1), main_window,
-	    [] { return canvas; }, canvas)};
-	BOOST_TEST(!r.has_value());
-	BOOST_TEST((s.vis() == dcx::visibility::visible));
-	BOOST_TEST(dcx::sdl::react_to_window_event(
-	               s, window_event(SDL_EVENT_WINDOW_OCCLUDED, main_window), main_window,
-	               [] { return canvas; }, canvas)
-	               .has_value());
-	BOOST_TEST((s.vis() == dcx::visibility::hidden));
+	running_game g;
+	g.send(SDL_EVENT_WINDOW_OCCLUDED, main_window + 1);
+	BOOST_TEST((g.display.state.vis() == dcx::visibility::visible));
+	g.send(SDL_EVENT_WINDOW_OCCLUDED);
+	BOOST_TEST((g.display.state.vis() == dcx::visibility::hidden));
 }
 
-/* Test that a size event resizes to the window's size now, not to the
- * size it carries, which a burst of events makes stale: the first event
- * of a burst sets the final size, and the rest find the canvas there.
+/* Test that the canvas covers the window at its pixels from the start and that
+ * size events, however many, leave the window at the configured size in points.
  */
-BOOST_AUTO_TEST_CASE(a_size_event_resizes_to_the_current_size)
+BOOST_AUTO_TEST_CASE(size_events_leave_a_dense_window_and_its_canvas_alone)
 {
-	dcx::sdl::window_state s{false};
-	static constexpr pixel_size now{1920, 1080};
-	const auto stale{window_event(SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED, main_window, {800, 600})};
-	const auto first{
-	    dcx::sdl::react_to_window_event(s, stale, main_window, [] { return now; }, canvas)};
-	BOOST_REQUIRE(first.has_value());
-	BOOST_TEST((first.value().resize == std::optional{now}));
-	const auto second{
-	    dcx::sdl::react_to_window_event(s, stale, main_window, [] { return now; }, now)};
-	BOOST_REQUIRE(second.has_value());
-	BOOST_TEST(!second.value().resize.has_value());
+	running_game g;
+	for (int i{0}; i < 3; ++i)
+	{
+		g.send(SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED);
+		BOOST_TEST((g.sdl.window_size == pixel_size{640, 480}));
+		BOOST_TEST((g.game.canvas == pixel_size{1280, 960}));
+	}
+	BOOST_TEST(g.game.told.empty());
+}
+
+/* Test that a new resolution is the window's size in points and the canvas its
+ * pixels, before SDL's events of it arrive and after.
+ */
+BOOST_AUTO_TEST_CASE(a_new_resolution_sets_window_and_canvas)
+{
+	running_game g;
+	g.set_mode({800, 600});
+	BOOST_TEST((g.sdl.window_size == pixel_size{800, 600}));
+	BOOST_TEST((g.game.canvas == pixel_size{1600, 1200}));
+	g.send(SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED);
+	BOOST_TEST((g.sdl.window_size == pixel_size{800, 600}));
+	BOOST_TEST((g.game.canvas == pixel_size{1600, 1200}));
+}
+
+/* Test that a move to a display of another density changes the canvas only, to
+ * the window's pixels now and not the event's, and tells the game once however
+ * many events the move brings.
+ */
+BOOST_AUTO_TEST_CASE(another_density_changes_the_canvas_once)
+{
+	running_game g;
+	g.sdl.pixel_density = 1;
+	g.send(SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED);
+	g.send(SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED);
+	BOOST_TEST((g.sdl.window_size == pixel_size{640, 480}));
+	BOOST_TEST((g.game.canvas == pixel_size{640, 480}));
+	BOOST_TEST((g.game.told == std::vector<pixel_size>{{640, 480}}));
 }

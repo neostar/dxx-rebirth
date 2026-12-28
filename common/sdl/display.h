@@ -56,6 +56,35 @@ struct display_request
 	bool vsync{false};
 };
 
+/* The window event an SDL event is, if the game acts on it. */
+[[nodiscard]]
+constexpr std::optional<window_event> window_event_of(const SDL_Event &e)
+{
+	switch (e.type)
+	{
+	case SDL_EVENT_WINDOW_SHOWN:
+		return window_event::shown;
+	case SDL_EVENT_WINDOW_HIDDEN:
+		return window_event::hidden;
+	case SDL_EVENT_WINDOW_EXPOSED:
+		return window_event::exposed;
+	case SDL_EVENT_WINDOW_OCCLUDED:
+		return window_event::occluded;
+	case SDL_EVENT_WINDOW_MINIMIZED:
+		return window_event::minimized;
+	case SDL_EVENT_WINDOW_RESTORED:
+		return window_event::restored;
+	case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+		return window_event::enter_fullscreen;
+	case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+		return window_event::leave_fullscreen;
+	case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+		return window_event::pixel_size_changed;
+	default:
+		return std::nullopt;
+	}
+}
+
 /* What open_display built.  The members are declared in creation order, so
  * they are destroyed in reverse: the GL context, the window's claim, the
  * window, the GPU device.
@@ -186,6 +215,58 @@ void set_windowed_size(display<Ops> &d, const pixel_size configured, Ops ops)
 	ops.sync_window(window);
 }
 
+/* The two templates below are how a window changes the game's canvas.  Theirs
+ * is the interplay of points, pixels and SDL's events, so it is tested here;
+ * the game brings `Game` (similar/arch/ogl/gr.cpp):
+ *
+ * - canvas_size() is the size the game draws at now.
+ * - set_canvas(size) makes it draw at `size` pixels.
+ * - canvas_resized(size) tells the game's windows about a size SDL sent.
+ * - fullscreen_changed(fullscreen) follows a change SDL confirmed.
+ *
+ * `configured` is the configured resolution at the time of the call.
+ */
+
+/* Make the canvas cover the window at its own pixels.  A window without any,
+ * as a minimised one can be, leaves the canvas the configured size.
+ */
+template <typename Ops, typename Game>
+void cover_window(display<Ops> &d, const pixel_size configured, Ops ops, Game &&game)
+{
+	const auto pixels{ops.window_pixels(d.window.get())};
+	game.set_canvas(pixels.width > 0 && pixels.height > 0 ? pixels : configured);
+}
+
+/* What the game does about one SDL event: nothing unless it is a window event
+ * the game acts on, for its own window.  A new pixel size is the window's size
+ * now, not the event's, which a burst of events makes stale
+ * (docs/agents/sdl-window.md section 4): the first event of a burst sets the
+ * final size, the rest find the canvas there.
+ */
+template <typename Ops, typename Game>
+void handle_window_event(display<Ops> &d, const SDL_Event &e, const pixel_size configured, Ops ops,
+                         Game &&game)
+{
+	const auto window{d.window.get()};
+	const auto kind{window_event_of(e)};
+	if (!kind || e.window.windowID != ops.window_id(window))
+		return;
+	const auto reaction{d.state.handle(
+	    *kind, *kind == window_event::pixel_size_changed ? ops.window_pixels(window) : pixel_size{},
+	    game.canvas_size())};
+	if (reaction.fullscreen)
+	{
+		game.fullscreen_changed(*reaction.fullscreen);
+		/* The resolution may have changed since the window was last windowed. */
+		set_windowed_size(d, configured, ops);
+	}
+	if (reaction.resize)
+	{
+		game.set_canvas(*reaction.resize);
+		game.canvas_resized(*reaction.resize);
+	}
+}
+
 /* SDL_GPU's debug mode, on as GPU validation needs (ADR 5); a release
  * build may define it false, and #50, which gives the game this device,
  * decides whether release builds do.
@@ -275,6 +356,17 @@ struct sdl_display_ops
 		SDL_GetWindowSize(window, &size.width, &size.height);
 		return size;
 	}
+	/* 0x0 if SDL cannot say. */
+	static pixel_size window_pixels(SDL_Window *const window)
+	{
+		pixel_size size;
+		SDL_GetWindowSizeInPixels(window, &size.width, &size.height);
+		return size;
+	}
+	static SDL_WindowID window_id(SDL_Window *const window)
+	{
+		return SDL_GetWindowID(window);
+	}
 	static void set_window_size(SDL_Window *const window, const pixel_size size)
 	{
 		SDL_SetWindowSize(window, size.width, size.height);
@@ -303,35 +395,6 @@ inline void pump_during_load()
 {
 	static load_pump step{[] { return SDL_GetTicksNS(); }, [] { SDL_PumpEvents(); }};
 	step();
-}
-
-/* The window event an SDL event is, if the game acts on it. */
-[[nodiscard]]
-constexpr std::optional<window_event> window_event_of(const SDL_Event &e)
-{
-	switch (e.type)
-	{
-	case SDL_EVENT_WINDOW_SHOWN:
-		return window_event::shown;
-	case SDL_EVENT_WINDOW_HIDDEN:
-		return window_event::hidden;
-	case SDL_EVENT_WINDOW_EXPOSED:
-		return window_event::exposed;
-	case SDL_EVENT_WINDOW_OCCLUDED:
-		return window_event::occluded;
-	case SDL_EVENT_WINDOW_MINIMIZED:
-		return window_event::minimized;
-	case SDL_EVENT_WINDOW_RESTORED:
-		return window_event::restored;
-	case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
-		return window_event::enter_fullscreen;
-	case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
-		return window_event::leave_fullscreen;
-	case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-		return window_event::pixel_size_changed;
-	default:
-		return std::nullopt;
-	}
 }
 
 /* What the game does about one SDL event: nothing (nullopt) unless it is
