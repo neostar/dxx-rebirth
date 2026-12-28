@@ -25,7 +25,9 @@ says nothing about a GPU; actions/runner-images#7085, #9918 and #14836 disagree 
   (`ubuntu-24.04`, `windows-2025`; larger runners are billed even in public repositories). Actions
   stay on; the workflows inherited from upstream stay disabled, one by one. `workflow_dispatch`
   needs the file on the default branch, so `sdl-gpu-port` is the fork's default branch and
-  `master` stays a pure upstream mirror.
+  `master` stays a pure upstream mirror. A rebase can bring a new upstream workflow that triggers
+  on push, so `github_check.py --workflows` fails on any other active one (`orchestrating.md`
+  says when it runs).
 - **The Linux checks on GitHub** (#98): `.github/workflows/linux-check.yml` runs the container leg
   on a given commit, so the developer's Mac need not run it under emulation. The orchestrator
   starts it without asking (`orchestrating.md`, Merge).

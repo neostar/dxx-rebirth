@@ -56,16 +56,26 @@ repository; its header lists them).
   every merge until then. Note `OLD_BASE=$(git merge-base sdl-gpu-port HEAD)` and
   `OLD_HEAD=$(git rev-parse HEAD)`, rebase the branch onto the `sdl-gpu-port` tip and check
   `git range-diff OLD_BASE..OLD_HEAD sdl-gpu-port..HEAD`: every commit `=`, or a change you can
-  account for. When `tools/dev/ci.sh --gate --plan` names the `container` or `full` part, have
-  GitHub run the container leg first (ADR 4): push the branch, `gh workflow run linux-check.yml -R
-  neostar/dxx-rebirth --ref sdl-gpu-port -f commit="$(git rev-parse HEAD)"`, and wait for the run
-  to end; the gate then takes it for that commit, and runs the leg here without it.
+  account for. Right after the rebase, sign the implementer's commits: GitHub, the gate and the
+  merge use those SHAs, and nothing is re-signed. A throwaway object (`git commit-tree -S
+  HEAD^{tree} </dev/null`) shows first whether 1Password is unlocked; locked, neither push nor
+  dispatch, the gate runs the container leg here, and signing waits for the owner.
+  Signed, and `tools/dev/ci.sh --gate --plan` names the `container` or `full` part: have GitHub
+  run the container leg first (ADR 4).
+  1. Actions must be enabled: `gh api -X PUT repos/neostar/dxx-rebirth/actions/permissions -F
+     enabled=true`.
+  2. While they are, run `tools/dev/github_check.py --workflows` before every push to the fork
+     and every dispatch, and again at once after a push that adds a workflow file. It only reads:
+     disable what it names (`gh workflow disable NAME -R neostar/dxx-rebirth`) first.
+  3. Push the branch, then `gh workflow run linux-check.yml -R neostar/dxx-rebirth --ref
+     sdl-gpu-port -f commit="$(git rev-parse HEAD)"`.
+  4. Wait for the run to end. The gate takes a pass for that commit, and runs the leg here
+     without one.
+
   Then run the merge gate, `tools/dev/ci.sh --gate` (ADR 6), with `DXX_D2_DATA`
   set, alone on the machine (no implementer or building reviewer: parallel builds push its legs
-  over budget); it must pass, and it refuses an empty range (a branch already merged). Before
-  signing, sign a throwaway object (`git commit-tree -S HEAD^{tree} </dev/null`): a locked
-  1Password fails there instead of halfway through a rebase, and signing waits for the owner. Sign the
-  implementer's commits, merge them into `sdl-gpu-port`, then run
+  over budget); it must pass, and it refuses an empty range (a branch already merged). Sign what
+  is still unsigned, merge into `sdl-gpu-port`, then run
   `tools/dev/ci.sh --tested sdl-gpu-port`: it passes only when the merged tree is one a passing
   gate checked (signing changes commits, not trees). Push.
 - **Batches** (owner 2026-10-27): a gate's cost is fixed per run (R1 baseline and capture,

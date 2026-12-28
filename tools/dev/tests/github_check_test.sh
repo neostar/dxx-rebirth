@@ -19,6 +19,7 @@ echo "\$*" >> "$r/gh.log"
 case "\$1 \$2" in
 'run list') cat "$r/runs.json" ;;
 'run view') cat "$r/view-\$3.json" ;;
+'workflow list') cat "$r/workflows.json" ;;
 *) exit 9 ;;
 esac
 FAKE
@@ -125,6 +126,59 @@ test_broken_gh_is_no_pass()
 	assert_contains "$out" "no pass"
 	out=$(DXX_GH=$r/gh python3 "$r/tools/dev/github_check.py" nothing 2>&1) && rc=0 || rc=$?
 	assert_eq "$rc" 2 "$out"
+}
+
+# Print `gh workflow list` of "FILE=STATE" arguments.
+workflows()
+{
+	local w out=''
+	for w in "$@"; do
+		out+="${out:+,}{\"path\":\".github/workflows/${w%=*}\",\"state\":\"${w#*=}\"}"
+	done
+	printf '[%s]\n' "$out"
+}
+
+# Test that the preflight passes while only the fork's two workflows are
+# active, and fails, naming it, on any other active one, on a state it does
+# not know, on no list and on an empty one.  It only reads.
+test_preflight_names_other_active_workflows()
+{
+	local r out rc ok=(linux-check.yml=active d3d12-check.yml=active ci.yml=disabled_manually
+		release.yml=disabled_fork)
+	r=$(make_checkout) || die "make_checkout failed"
+	workflows "${ok[@]}" > "$r/workflows.json"
+	out=$(DXX_GH=$r/gh python3 "$r/tools/dev/github_check.py" --workflows 2>&1)
+	assert_eq "$?" 0 "$out"
+	assert_contains "$(cat "$r/gh.log")" "workflow list --all"
+	assert_contains "$(cat "$r/gh.log")" "-R neostar/dxx-rebirth"
+	local bad
+	for bad in package-linux.yml=active new.yml=something_else; do
+		workflows "${ok[@]}" "$bad" > "$r/workflows.json"
+		out=$(DXX_GH=$r/gh python3 "$r/tools/dev/github_check.py" --workflows 2>&1) && rc=0 || rc=$?
+		assert_eq "$rc" 1 "$bad: $out"
+		assert_contains "$out" ".github/workflows/${bad%=*}"
+		assert_not_contains "$out" "linux-check.yml"
+	done
+	for bad in '[]' 'not json'; do
+		echo "$bad" > "$r/workflows.json"
+		out=$(DXX_GH=$r/gh python3 "$r/tools/dev/github_check.py" --workflows 2>&1) && rc=0 || rc=$?
+		assert_eq "$rc" 1 "$bad: $out"
+	done
+	assert_eq "$(grep -cv '^workflow list ' "$r/gh.log")" 0
+}
+
+# Test that no part names from check.sh is no pass, not a pass of none.
+test_no_parts_is_no_pass()
+{
+	local r head out rc
+	r=$(make_checkout) || die "make_checkout failed"
+	head=$(tgit -C "$r" rev-parse HEAD)
+	printf '[%s]\n' "$(run_entry 7 "$head" success)" > "$r/runs.json"
+	view "$r" 7 success "${good_jobs[@]}"
+	printf '#!/bin/sh\n' > "$r/tools/dev/check.sh"
+	out=$(ask "$r") && rc=0 || rc=$?
+	assert_eq "$rc" 1 "$out"
+	assert_contains "$out" "names no part"
 }
 
 run_tests --parallel
