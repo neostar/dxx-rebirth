@@ -320,6 +320,15 @@ suggests "if you can provide your own fallback renderer (for example, an OpenGL 
 (S0 `:2341-2346`). `preferLowPower` matters only with two GPUs (S3 `:4542-4559`,
 S5 `:9127-9130`).
 
+**A Windows player's default is D3D12**, Vulkan when the GPU fails D3D12's checks (#37; read at
+3.4.22, observed under Wine at 3.4.18 in the Windows spike, not on Windows hardware). Without a
+driver option or `SDL_GPU_DRIVER`, SDL takes the first backend whose `PrepareDriver` succeeds, in
+the order above (`SDL_gpu.c:314-328`, `:599-643`). The adapter offers DXIL and SPIR-V
+(`create_gpu_device`), so D3D12 asks for a device of feature level 11_0 on the high-performance
+adapter, resource binding tier 2 and Shader Model 6.0
+(`SDL_gpu_d3d12.c:116`, `:8656`, `:8705`, `:8720`); Vulkan asks for SPIR-V and a video driver
+with Vulkan surfaces (`SDL_gpu_vulkan.c:12722-12728`). Both backends therefore reach players.
+
 **Recommendation.** Create the device through properties with debug mode set explicitly: on in
 tests and `gpu-validate.sh` (R6), off in the game. Pass the driver option as the name property
 and log the chosen backend and `SDL_GetGPUDeviceProperties`' names (#50). The game requires
