@@ -14,13 +14,16 @@ source "$(dirname "$0")/lib.sh"
 # ignores the first N TERMs; R2_FAKE_NOTE replaces the note,
 # R2_FAKE_NO_NOTE=1 writes none, R2_FAKE_NO_TRACE=1 no trace.
 # R2_FAKE_EXIT=N quits with status N, R2_FAKE_HANG=1 shows no demo and
-# waits.  Its environment goes to @BIN@/env.RUN.
+# waits.  R2_FAKE_RENDERER=NAME is the renderer it says it took for -renderer
+# sdl_gpu.  Its environment goes to @BIN@/env.RUN, its arguments to args.RUN.
 stub_game='#!/usr/bin/env bash
 # The harness strings r2.sh looks for: DXX_DBG_HIDDEN DXX_DBG_TRACE DXX_DBG_RECORD_HASHES
 echo $$ >> "@BIN@/pids"
 n=$(($(cat "@BIN@/runs" 2>/dev/null || echo 0) + 1))
 echo "$n" > "@BIN@/runs"
 env | grep "^DXX_DBG" > "@BIN@/env.$n"
+echo "$*" > "@BIN@/args.$n"
+[[ " $* " != *" -renderer sdl_gpu "* ]] || echo "SDL3: renderer ${R2_FAKE_RENDERER:-SDL_GPU, driver fake}"
 title=3
 [[ $n -ge 2 ]] && title=$((title + ${R2_FAKE_SHIFT:-0}))
 frames() # header, count, hash base
@@ -106,16 +109,17 @@ r2_setup()
 #!/bin/sh
 printf '%s\n' "\$*" >> "$d/bin/scons.args"
 [ -e fail-build ] && { echo "fake scons: failing"; exit 1; }
-mkdir -p build/r1/d2x-rebirth build/dev/common || exit 1
+case "\$*" in *sdl3=1*) out=build/r1-sdl3 replay=build/r1-sdl3/common/rtrace-gpu ;; *) out=build/r1 replay=build/dev/common/rtrace ;; esac
+mkdir -p \$out/d2x-rebirth "\${replay%/*}" || exit 1
 if [ -e no-harness ]; then
-	sed 's/DXX_DBG_HIDDEN//g' "$d/bin/game.in" > build/r1/d2x-rebirth/d2x-rebirth
+	sed 's/DXX_DBG_HIDDEN//g' "$d/bin/game.in" > \$out/d2x-rebirth/d2x-rebirth
 else
-	cp "$d/bin/game.in" build/r1/d2x-rebirth/d2x-rebirth
+	cp "$d/bin/game.in" \$out/d2x-rebirth/d2x-rebirth
 fi
-chmod +x build/r1/d2x-rebirth/d2x-rebirth
+chmod +x \$out/d2x-rebirth/d2x-rebirth
 [ -e no-rtrace ] && exit 0
-cp "$d/bin/rtrace.in" build/dev/common/rtrace
-chmod +x build/dev/common/rtrace
+cp "$d/bin/rtrace.in" \$replay
+chmod +x \$replay
 SCONS
 	chmod +x "$d/bin/scons"
 	fake_sampler "$d/bin" "1 Terminal" >/dev/null
@@ -165,11 +169,15 @@ assert_r2_fails()
 	assert_not_contains "$out" "r2.sh: passed"
 }
 
-# Test that r2.sh takes no argument and needs DXX_D2_DATA.
+# Test that r2.sh takes only --renderer with a renderer it knows, and needs
+# DXX_D2_DATA.
 test_usage_and_missing_data_exit_2()
 {
 	local d out rc
 	out=$("$DEV_DIR/r2.sh" frob 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 2 "$out"
+	assert_contains "$out" "usage:"
+	out=$("$DEV_DIR/r2.sh" --renderer metal 2>&1) && rc=0 || rc=$?
 	assert_eq "$rc" 2 "$out"
 	assert_contains "$out" "usage:"
 	d=$(make_scratch) || die "make_scratch failed"
@@ -204,6 +212,58 @@ test_equal_replay_passes()
 	assert_not_contains "$(cat "$d/bin/env.1")" RECORD_HASH
 	assert_not_contains "$(cat "$d/bin/env.1")" INPUT_SCRIPT
 	[[ ! -e $d/r2/run/s2.rtr ]] || fail "the trace is left behind"
+}
+
+# Replace the gpu-validate.sh of setup $1 by one that runs its command, notes
+# it in bin/validated and gives the verdict: R2_FAKE_INVALID=WORD fails a
+# command holding WORD.
+fake_validate()
+{
+	cat > "$1/repo/tools/dev/gpu-validate.sh" <<SH
+#!/usr/bin/env bash
+echo "\$*" >> "$1/bin/validated"
+"\$@" || exit
+if [[ -n \${R2_FAKE_INVALID-} && "\$*" == *"\$R2_FAKE_INVALID"* ]]; then
+	echo "gpu-validate: a message" >&2
+	exit 1
+fi
+echo "gpu-validate: fake: no validation messages"
+SH
+}
+
+# Test that --renderer sdl_gpu plays an SDL3 build with -renderer sdl_gpu and
+# replays with its rtrace-gpu, both under gpu-validate.sh.
+test_sdl_gpu_plays_and_replays_on_sdl_gpu()
+{
+	local d out rc
+	r2_mac_only
+	d=$(r2_setup)
+	fake_validate "$d"
+	out=$(r2_run "$d" --renderer sdl_gpu 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+	assert_contains "$out" "R2: 9/9 frames identical"
+	assert_contains "$(cat "$d/bin/args.1")" "-renderer sdl_gpu"
+	assert_contains "$(cat "$d/bin/scons.args")" "sdl3=1"
+	assert_contains "$(cat "$d/bin/validated")" "build/r1-sdl3/d2x-rebirth/d2x-rebirth"
+	assert_contains "$(cat "$d/bin/validated")" "build/r1-sdl3/common/rtrace-gpu"
+}
+
+# Test that on sdl_gpu a game that fell back to GL fails, and so does a
+# validation message of the game or of the replay.
+test_sdl_gpu_fails_on_gl_and_on_messages()
+{
+	local d out rc case
+	r2_mac_only
+	d=$(r2_setup)
+	fake_validate "$d"
+	for case in "R2_FAKE_RENDERER=OpenGL|did not draw with SDL_GPU" \
+		"R2_FAKE_INVALID=d2x-rebirth/d2x|the game run failed" \
+		"R2_FAKE_INVALID=rtrace-gpu|the replay failed"; do
+		out=$(export "${case%%|*}"; r2_run "$d" --renderer sdl_gpu 2>&1) && rc=0 || rc=$?
+		assert_eq "$rc" 1 "$out"
+		assert_contains "$out" "${case#*|}"
+		assert_not_contains "$out" "r2.sh: passed"
+	done
 }
 
 # Test that a game build without the hidden-run harness is refused before it

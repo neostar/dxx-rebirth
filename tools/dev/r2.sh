@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# R2, trace fidelity: the GL replay of a recorded trace equals the game's GL
-# frames.  One hidden run of scene S2, the demo, writes the game's frame
-# hash log and the trace together; rtrace replays the trace; every frame is
-# compared by its global index, size and hash (r2_compare.py).  Not part of
-# the merge gate, whose time budget is full.
+# R2, trace fidelity: the replay of a recorded trace equals the game's
+# frames on the same renderer.  One hidden run of scene S2, the demo, writes
+# the game's frame hash log and the trace together; rtrace, or rtrace-gpu,
+# replays the trace; every frame is compared by its global index, size and
+# hash (r2_compare.py).  Not part of the merge gate, whose time budget is
+# full.
 #
-#   r2.sh
+#   r2.sh [--renderer gl|sdl_gpu]
 #
-# Builds the working tree: the game in build/r1 (dbg_harness=1, as r1.sh)
-# and rtrace in build/dev.  Exit 0 and "r2.sh: passed" only when every
+# Builds the working tree.  gl (the default): the game in build/r1
+# (dbg_harness=1, as r1.sh) and rtrace in build/dev.  sdl_gpu: an SDL3 game
+# and rtrace-gpu in build/r1-sdl3; the game then draws with -renderer
+# sdl_gpu, and both run under gpu-validate.sh, whose messages fail them.  Exit 0 and "r2.sh: passed" only when every
 # presented frame of the whole run is equal; 1 when one differs or the run
 # cannot be judged (no whole demo, the game not ending by itself, a trace
 # that ended early, a failed or short replay, frame counts that differ); 2
@@ -41,15 +44,29 @@ last=9999
 # the second run take some five minutes.
 window=10
 
-[[ $# -eq 0 ]] || { echo "usage: $0" >&2; exit 2; }
+renderer=gl
+if [[ $# -eq 2 && $1 == --renderer && ( $2 == gl || $2 == sdl_gpu ) ]]; then
+	renderer=$2
+elif [[ $# -ne 0 ]]; then
+	echo "usage: $0 [--renderer gl|sdl_gpu]" >&2
+	exit 2
+fi
 data=${DXX_D2_DATA-}
 [[ -n $data && -f $data/DESCENT2.HOG ]] || { echo "r2.sh: DXX_D2_DATA must name the directory of DESCENT2.HOG" >&2; exit 2; }
 limit=${R2_TIMEOUT:-900}
 [[ $limit =~ ^[1-9][0-9]*$ ]] || { echo "r2.sh: R2_TIMEOUT=$limit is not a positive number of seconds" >&2; exit 2; }
 r2=${R2_DIR:-$root/traces/local/r2}
 mkdir -p "$r2" && r2=$(cd "$r2" && pwd) || exit 2
-game=$root/build/r1/d2x-rebirth/d2x-rebirth
-rtrace=$root/build/dev/common/rtrace
+if [[ $renderer == sdl_gpu ]]; then
+	build_dir=build/r1-sdl3 build_args=(sdl3=1)
+	rtrace=$root/$build_dir/common/rtrace-gpu
+	validate=("$dev_dir/gpu-validate.sh")
+else
+	build_dir=build/r1 build_args=()
+	rtrace=$root/build/dev/common/rtrace
+	validate=()
+fi
+game=$root/$build_dir/d2x-rebirth/d2x-rebirth
 
 # The run takes its settings from here alone.
 unset DXX_DBG_INPUT_SCRIPT DXX_DBG_RECORD_INPUT DXX_DBG_RECORD_INPUT_TICKS \
@@ -118,11 +135,13 @@ run_child()
 rm -rf "$r2/records" || fail "cannot remove $r2/records"
 
 echo "r2.sh: building"
-run_child "$dev_dir/build.sh" dev dbg_harness=1 builddir=build/r1 \
-	compilation_database=build/r1/compile_commands.json > "$r2/build.log" 2>&1 ||
+run_child "$dev_dir/build.sh" dev ${build_args[@]+"${build_args[@]}"} dbg_harness=1 builddir="$build_dir" \
+	compilation_database="$build_dir/compile_commands.json" > "$r2/build.log" 2>&1 ||
 	fail "build failed, see $r2/build.log"
-run_child "$dev_dir/build.sh" dev build/dev/common/rtrace >> "$r2/build.log" 2>&1 ||
-	fail "build failed, see $r2/build.log"
+if [[ $renderer == gl ]]; then
+	run_child "$dev_dir/build.sh" dev build/dev/common/rtrace >> "$r2/build.log" 2>&1 ||
+		fail "build failed, see $r2/build.log"
+fi
 [[ -x $game && -x $rtrace ]] || fail "the build left no $game or no $rtrace"
 # A game without the harness ignores DXX_DBG_HIDDEN and opens a window.
 for s in DXX_DBG_HIDDEN DXX_DBG_TRACE DXX_DBG_RECORD_HASHES; do
@@ -167,12 +186,12 @@ record_and_replay()
 	fi
 	echo "r2.sh: playing the demo"
 	run_child env DXX_DBG_TRACE="$d/s2.rtr" DXX_DBG_TRACE_FRAMES="0-$last" ${record[@]+"${record[@]}"} \
-		R1_DIR="$r2" R1_FPS=60 "$dev_dir/r1.sh" demo "$game" "$d/frames.log" ||
+		R1_DIR="$r2" R1_FPS=60 R1_RENDERER="$renderer" "$dev_dir/r1.sh" demo "$game" "$d/frames.log" ||
 		fail "the game run failed"
 	[[ -s $d/s2.rtr ]] || fail "the run wrote no trace, see $d/frames.out"
 	echo "r2.sh: replaying the trace"
 	bounded env RTRACE_GAME_LOG="$d/replay.log" ${replay[@]+"${replay[@]}"} \
-		"$dev_dir/no-window.sh" "$rtrace" "$d/s2.rtr" "$d/replay-top.log" ||
+		${validate[@]+"${validate[@]}"} "$dev_dir/no-window.sh" "$rtrace" "$d/s2.rtr" "$d/replay-top.log" ||
 		fail "the replay failed"
 	python3 "$dev_dir/r2_compare.py" frames --run-output "$d/frames.out" --last "$last" \
 		--first-file "$d/first" "$d/frames.log" "$d/replay.log"
