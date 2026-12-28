@@ -82,6 +82,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #endif
 #if DXX_USE_OGL
 #include "ogl_init.h"
+#include "internal.h"
 #endif
 #include "physfs_list.h"
 
@@ -2182,7 +2183,7 @@ window_event_result graphics_config_menu::event_handler(const d_event &event)
 		}
 		case event_type::window_close:
 #if DXX_USE_OGL
-			if (CGameCfg.VSync != m[opt_gr_vsync].value || CGameCfg.Multisample != m[opt_gr_multisample].value)
+			if (ogl_renderer_is_gl() && (CGameCfg.VSync != m[opt_gr_vsync].value || CGameCfg.Multisample != m[opt_gr_multisample].value))
 			{
 				struct warn_might_need_restart : passive_messagebox
 				{

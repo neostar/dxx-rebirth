@@ -1,5 +1,7 @@
 # S7: level 1; in its graphics menu 4x multisampling and VSync go on, and
 # later both off again, while the level goes on behind the menu (#50).
+# For SDL_GPU: GL asks about a restart when either changes, which this does
+# not answer.
 # Format: common/debug/input_script.h.  Run: docs/agents/game-data.md.
 150 press ENTER	# New game
 200 press ENTER	# start at level 1
@@ -15,7 +17,6 @@
 485 press UP
 490 press SPC	# VSync on
 500 press ESC	# take them
-510 press ENTER	# "may require a restart"
 520 press ESC	# back to the game
 600 press F2
 610 press DOWN
@@ -27,6 +28,5 @@
 645 press UP
 650 press SPC	# VSync off
 660 press ESC
-670 press ENTER
 680 press ESC
 760 end

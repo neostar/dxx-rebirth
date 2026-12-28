@@ -204,7 +204,9 @@ Build it with `sdl3=1 dbg_harness=1` into a `builddir` of its own (`build/harnes
   as it is. Two scenes change what a trace or a replay has only one of:
   - S7 (`s7-graphics-menu.txt`: 4x and VSync on, then off) changes the sample count. Replay it also
     with `RTRACE_SAMPLES=4`: the frames equal that replay from the menu that sets 4x to the one that
-    clears it, and the plain one before and after.
+    clears it, and the plain one before and after. Its frames do not prove the VSync switch, which
+    changes no pixel: check the run's log for `SDL3: SDL_GPU: VSync on, present mode VSYNC` between
+    two `VSync off` lines.
   - S8 (`s8-resolution.txt`: 1024x768 to 800x600) changes the target, which ends a recording. Record
     it twice, `DXX_DBG_TRACE_FRAMES=0-9999` and from the frame after the one the first run names;
     that one frame has both sizes and no replay.
