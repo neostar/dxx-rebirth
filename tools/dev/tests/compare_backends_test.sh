@@ -535,8 +535,9 @@ test_linux_gl_replay_is_the_sdl3_build()
 	out=$(env -u SDL_VIDEO_DRIVER PATH="$u:$PATH" "$r/tools/dev/compare-backends.sh" \
 		--gpu-frames "$(FAKE_FILLS_GL='100 100' frames_dir "$f" 100 100)" "$TRACE" metal 2>&1) &&
 		rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
 	assert_contains "$(cat "$r/video")" "video=offscreen"
-	assert_contains "$out" "sample: "
+	assert_contains "$out" "sample: PASS"
 }
 
 # Test that without the programs, Linux SKIPs Vulkan naming #25, Windows

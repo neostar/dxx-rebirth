@@ -50,10 +50,11 @@ git ignores.
 
 ### Linux
 
-The GL replay runs; the Vulkan one is not all there yet, and the script says so with a `SKIP` line
-instead of passing.
+Neither replay is verified on Linux yet; the Vulkan one is not all there, and the script says so
+with a `SKIP` line instead of passing.
 
-- GL draws offscreen, without a display, from an SDL 3 build:
+- The script replays GL offscreen, without a display, from an SDL 3 build (not verified: ticket
+  #81 still lacks Linux frame pins):
   `tools/dev/build.sh dev sdl3=1 build/dev-sdl3/common/rtrace` (the default SDL 1.2 build has no
   hidden windows). Its frames are Linux's own: compare them with frames drawn on the same machine.
 - Vulkan on lavapipe (a software Vulkan) comes with ticket #25. Until then, take the Vulkan frames

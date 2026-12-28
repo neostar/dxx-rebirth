@@ -2,8 +2,8 @@
 
 ## Rules
 
-- The Descent 2 data (`DESCENT2.HOG`, `.HAM`, `.PIG`, `.S11`/`.S22`, movies, demos, missions) is
-  licensed. It and everything derived from it (captures, traces, screenshots, frame dumps,
+- The data of Descent 2 (`DESCENT2.HOG`, `.HAM`, `.PIG`, `.S11`/`.S22`, movies, demos, missions)
+  and of Descent 1 (`DESCENT.HOG`, `.PIG`, `CHAOS.HOG`, demos) is licensed. It and everything derived from it (captures, traces, screenshots, frame dumps,
   goldens, logs that quote it) never go into git, an issue, a PR or a report. `check.sh`'s
   guard step rejects the known file types when staged; it is a net, not the rule.
 - Derived files live in `traces/local/`, which `.gitignore` excludes.
@@ -28,6 +28,10 @@ export DXX_D1_DATA=/Applications/D1X-Rebirth.app/Contents/Resources
 export DXX_D2_DATA=~/Developer/descent-installer/data/common/D2
 tools/dev/full-data.sh             # --base REV compares with another commit
 ```
+
+- The default base is the branch point. On `sdl-gpu-port` itself that is HEAD, which the script
+  refuses with a clean tree: for a release run pass `--base` the last commit a full-data run passed
+  on.
 
 - The container leg is linux/amd64 under emulation on the Mac and builds everything anew: allow an
   hour or more, and run nothing else heavy beside it. It does not run the rtrace tests yet (#81).
