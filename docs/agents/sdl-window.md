@@ -435,7 +435,7 @@ To re-verify or extend, or to read a quote behind an S id: `docs/agents/sdl-wind
 | Does Windows 11 drop the 1 ms resolution for a minimised game, and does the high-resolution waitable timer make that moot? Needs real Windows, not Wine | #41 (no Windows ticket yet) |
 | `SDL_GetDisplayContentScale` on GNOME and KDE Wayland at 125% and 200%, and on X11 | #48 |
 | Spaces toggle time and the time `SDL_SyncWindow` blocks; menu bar and notch behaviour in fullscreen on a notched Mac | #41, #48 |
-| GL hashes from a hidden window on Linux `offscreen`; SDL_GPU (lavapipe) on `offscreen`; a hidden cocoa window on SDL_GPU Metal | #41, #24, #65 |
+| GL hashes from a hidden window on Linux `offscreen`; SDL_GPU (lavapipe) on `offscreen`. Answered: a hidden cocoa window on SDL_GPU Metal gets drawables (`sdl-gpu-backends.md` §6) | #41, #24, #65 |
 | Windows: is an SDL3 build Per-Monitor V2 (Task Manager's "DPI awareness" column), and does its window keep its size when moved between scales? | #48 (needs a Windows machine) |
 | Visibility events on X11 under i3 or another ICCCM-only window manager | #41 |
 | Mouse event rate with the macOS 27 SDK and the UpdateCycle opt-out | #43 |

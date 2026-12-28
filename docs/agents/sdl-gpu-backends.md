@@ -43,7 +43,7 @@ draw/texture/clear ──► frame record (CPU): vertices and texture pixels int
                        transfer buffer, draws as small records
 present ──► copy pass: vertex upload + texture uploads
         ──► render pass(es) into the offscreen colour + depth target
-        ──► acquire swapchain, blit offscreen → swapchain, submit
+        ──► acquire swapchain, draw offscreen → swapchain, submit
 ```
 
 | # | Area | Recommendation | Tickets |
@@ -170,7 +170,7 @@ texture is bound and load_op is not LOAD" (S0 `:2036`; depth: "any load ops are 
    format, sample count), plus the depth-reset pipeline; SDL builds its own blit pipelines for
    `SDL_BlitGPUTexture`. The spike saw only 14 GL state combinations, about 6 pipelines (spike
    FINDINGS). `alpha_ref`, `wrap` and `line_width` are uniform, sampler and CPU state. Build the
-   set at device creation (#24 asks this) for the device's sample count and depth format (#35: another count is another device);
+   set at device creation (#24 asks this) for the device's sample count and depth format (`device::set_samples` builds it again for another count, #50);
    no disk pipeline cache. Topology is not in the key: points are triangles too.
 4. Keep `discard` out of opaque draws (#29, built: `tex_opaque.frag.hlsl`; a draw takes the discarding pipeline when its reference is above 0 and its texture has `has_transparency` or a vertex alpha is below the reference; every depth-tested draw also keeps the discarding pipeline until the depth model is decided, ADR 2): on Apple GPUs discard makes
    "feedback fragments", which with blending "reduce hidden surface removal efficiency" (V-A2).
@@ -243,10 +243,38 @@ V-S7); the owner's M1 Max display is ProMotion.
 **Recommendation.** Set frames in flight once at device creation (keep 2). Acquire the
 swapchain at `present`, after the frame is recorded, so the blocking wait and Metal's drawable
 hold are short ("Always acquire a drawable as late as possible", archived 2017 guide, V-A1).
-On a NULL swapchain texture skip the blit and still submit. Present with VSYNC; offer IMMEDIATE
+On a NULL swapchain texture skip the window's picture and still submit. Present with VSYNC; offer IMMEDIATE
 where the probe allows, but on macOS only as an explicit opt-in until #48/#50 have tested it
 on the ProMotion display (M8). Pacing and the frame limiter: `sdl-window.md`. Revisit latency
 when SDL 3.6.0 ships #15656.
+
+**Hidden windows on Metal (probed for #50, 2026-12-28: SDL 3.4.22, M1 Max, macOS 27.3).** A
+claimed cocoa window that was never shown gets real drawables: 200 frames, none nil, `nextDrawable`
+median 7.2 ms and at most 8.3 ms, so VSYNC paces a hidden window at the display's 120 Hz. The
+swapchain is B8G8R8A8_UNORM at the window's size in pixels and follows `SDL_SetWindowSize`. So
+hidden runs test the whole present path. Vulkan gives a hidden window NULL without an error or a
+wait (S4 `:10134`).
+
+**A nil drawable ends the process on Metal**, with debug mode on or off: SDL returns its texture
+container non-NULL, then hands nil to `presentDrawable:`, where Metal asserts "drawable must not be
+nil." and aborts (probed by making `nextDrawable` return nil). SDL's API does not show the nil, and
+debug mode refuses to cancel a command buffer that acquired a texture. A drawable is nil after a
+second without a free one (V-A1); holding three did not provoke it on a hidden window.
+
+**Built (#50, `sdlgpu_device.h`).** `device::claim` gives the owner of a window's claim;
+`device::present` then draws the presented picture over the whole swapchain texture, whatever its
+size.
+
+- `window_takes_frames` skips the acquire while the window is minimised or occluded, where
+  drawables may run out. A nil drawable for a visible window stays open: setting
+  `allowsNextDrawableTimeout` to NO on the layer (found by `SDL_PROP_WINDOW_COCOA_METAL_VIEW_TAG_NUMBER`)
+  would wait instead of aborting; untried.
+- The picture goes through a pass of the adapter's own, one triangle with the smooth clamp sampler.
+  `SDL_BlitGPUTexture` sets the full-target viewport that its pass already has, and Metal's
+  validation reports "redundant setViewport.", which `gpu-validate.sh` fails on.
+- `choose_present_mode` maps the VSync setting; on macOS off stays VSYNC until the caller passes
+  `macos_immediate::allow`. No run has presented with IMMEDIATE or MAILBOX, or to a Vulkan or D3D12
+  window.
 
 ## 7. Per-backend performance measurement (R11)
 
