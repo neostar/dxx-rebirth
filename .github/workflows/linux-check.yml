@@ -6,7 +6,7 @@
 # job runs one part of `tools/dev/check.sh --parts`, offline on a clean
 # clone of the commit; together they are the full checks.
 # tools/dev/ci.sh --gate takes a passed run of its HEAD in place of its
-# own container leg (tools/dev/github-check.sh), reading the commit from
+# own container leg (tools/dev/github_check.py), reading the commit from
 # the run's title and the job names below.
 # Started by hand only: workflow_dispatch is its one trigger, and
 # tools/dev/check.sh fails on any other, and on a runner that is not free.
@@ -80,6 +80,7 @@ jobs:
           path: job.log
           if-no-files-found: warn
           retention-days: 5
+          overwrite: true
 
   check:
     name: part ${{ matrix.part }}
@@ -140,3 +141,4 @@ jobs:
           path: job.log
           if-no-files-found: warn
           retention-days: 5
+          overwrite: true

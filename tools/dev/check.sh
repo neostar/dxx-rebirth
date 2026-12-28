@@ -910,12 +910,13 @@ tools_steps=(shellcheck stale_hashes test_git shell_tests)
 # lists its steps in the full checks' order; `rest` is every other step, so
 # a new step cannot fall out of the split.  A step reading what another
 # writes shares its part: tidy and gl_calls read build/dev's compilation
-# database, which unit_tests writes.
+# database, which unit_tests writes, and gl_calls the header kconfig
+# generates.
 split_parts=(shell_tests tidy sanitizer_tests rest)
 # shellcheck disable=SC2034  # part_steps reads them by name
 {
 	part_shell_tests=(shell_tests)
-	part_tidy=(unit_tests tidy gl_calls)
+	part_tidy=(unit_tests kconfig tidy gl_calls)
 	part_sanitizer_tests=(sanitizer_tests)
 }
 

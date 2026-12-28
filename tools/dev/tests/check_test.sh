@@ -1191,6 +1191,9 @@ test_fast_allows_the_fork_workflows()
 	assert_eq "$?" 0 "$out"
 	assert_eq "$(sed -nE 's/^ *part: \[(.*)\]$/\1/p' "$r/.github/workflows/linux-check.yml")" \
 		"$("$r/tools/dev/check.sh" --parts | paste -s -d, - | sed 's/,/, /g')"
+	# A re-run of failed jobs uploads its logs under the same names.
+	w=$r/.github/workflows/linux-check.yml
+	assert_eq "$(grep -c 'overwrite: true' "$w")" "$(grep -c 'uses: actions/upload-artifact@' "$w")"
 }
 
 # Test that the workflow check is a visible SKIP without upstream/master.
@@ -1337,7 +1340,7 @@ test_part_tidy_holds_the_database_and_its_readers()
 {
 	local r
 	r=$(make_dev_repo) || die "make_dev_repo failed"
-	assert_eq "$("$r/tools/dev/check.sh" --part tidy --list)" $'unit_tests\ntidy\ngl_calls'
+	assert_eq "$("$r/tools/dev/check.sh" --part tidy --list)" $'unit_tests\nkconfig\ntidy\ngl_calls'
 }
 
 # Test that a part runs its own steps only, times each, prints the peak

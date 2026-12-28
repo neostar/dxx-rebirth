@@ -162,7 +162,9 @@ save)
 	tag=$(image_tag)
 	file=$images_dir/${tag/:/-}.tar.zst
 	mkdir -p "$images_dir"
-	docker save "$tag" | zstd -q -T0 -o "$file.part"
+	set -o pipefail
+	docker save "$tag" | zstd -q -T0 -o "$file.part" ||
+		{ rm -f "$file.part"; echo "container.sh: cannot export $tag" >&2; exit 1; }
 	find "$images_dir" -name 'dxx-rebirth-ref-*' ! -name "$(basename "$file").part" -delete
 	mv "$file.part" "$file"
 	echo "container.sh: saved $tag to $file"

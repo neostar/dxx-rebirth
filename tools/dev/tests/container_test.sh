@@ -176,4 +176,19 @@ test_run_with_a_lost_client_leaves_no_container()
 	assert_eq "$(ls "$r/containers")" ""
 }
 
+# Test that a failing `docker save` fails the export and keeps the last one.
+test_failed_save_keeps_the_old_export()
+{
+	local r out rc file
+	r=$(make_container_repo) || die "make_container_repo failed"
+	printf '#!/bin/sh\necho partial; exit 1\n' > "$r/bin/docker"
+	file=$r/third_party/images/$("$r/tools/dev/container.sh" tag | tr : -).tar.zst
+	mkdir -p "${file%/*}"
+	echo old > "$file"
+	out=$(PATH="$r/bin:$PATH" "$r/tools/dev/container.sh" save 2>&1) && rc=0 || rc=$?
+	[[ $rc -ne 0 ]] || fail "save passed: $out"
+	assert_eq "$(cat "$file")" old
+	assert_eq "$(ls "${file%/*}")" "${file##*/}"
+}
+
 run_tests
