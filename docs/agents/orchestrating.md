@@ -56,7 +56,11 @@ repository; its header lists them).
   every merge until then. Note `OLD_BASE=$(git merge-base sdl-gpu-port HEAD)` and
   `OLD_HEAD=$(git rev-parse HEAD)`, rebase the branch onto the `sdl-gpu-port` tip and check
   `git range-diff OLD_BASE..OLD_HEAD sdl-gpu-port..HEAD`: every commit `=`, or a change you can
-  account for. Then run the merge gate, `tools/dev/ci.sh --gate` (ADR 6), with `DXX_D2_DATA`
+  account for. When `tools/dev/ci.sh --gate --plan` names the `container` or `full` part, have
+  GitHub run the container leg first (ADR 4): push the branch, `gh workflow run linux-check.yml -R
+  neostar/dxx-rebirth --ref sdl-gpu-port -f commit="$(git rev-parse HEAD)"`, and wait for the run
+  to end; the gate then takes it for that commit, and runs the leg here without it.
+  Then run the merge gate, `tools/dev/ci.sh --gate` (ADR 6), with `DXX_D2_DATA`
   set, alone on the machine (no implementer or building reviewer: parallel builds push its legs
   over budget); it must pass, and it refuses an empty range (a branch already merged). Before
   signing, sign a throwaway object (`git commit-tree -S HEAD^{tree} </dev/null`): a locked

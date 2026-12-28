@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The fork's CI (ADR 4): local only, one command.
+# The fork's CI (ADR 4), one command.
 #
 #   ci.sh [--fast] [--clean] [--container]
 #   ci.sh --gate [--base REV] [--plan]
@@ -54,8 +54,12 @@
 # holding DESCENT2.HOG (R1 needs the game data, game-data.md), and on an
 # empty base..HEAD (HEAD is the base, or merged into it), which would
 # check nothing.  It logs HEAD and its tree first; HEAD must not move
-# while it runs.  --plan prints that, the changed paths, what each adds
-# and the parts that would run, and runs nothing.  A passing gate records
+# while it runs.  Where it would run the container leg (the container and
+# full parts), a passed run of the Linux checks on GitHub for HEAD
+# (github_check.py, #98) stands in for it; without one the leg runs here.
+# The native leg, and R1 with it, always runs here.  --plan prints that,
+# the changed paths, what each adds and the parts that would run, and runs
+# nothing.  A passing gate records
 # the tree it checked in the clone's git directory (dxx-gate/passed/,
 # shared by its worktrees).
 #
@@ -400,7 +404,18 @@ done
 
 logs=$(mktemp -d "${TMPDIR:-/tmp}/ci.XXXXXX")
 failed=()
-# Run the legs: native (unless --container) and container, at once, each
+# Succeed when the Linux checks passed on GitHub for HEAD, setting
+# github_run to the run's URL; say the verdict either way.
+github_run=''
+github_passed()
+{
+	local out rc
+	out=$(python3 "$dev_dir/github_check.py" "$gate_head" 2>&1) && rc=0 || rc=$?
+	say "$out"
+	[[ $rc -eq 0 ]] && github_run=${out##* }
+}
+# Run the legs: native (unless --container) and container (unless a GitHub
+# run stands in for it), at once, each
 # one's output printed whole when both are done, native first; add each
 # failed one to failed.
 run_legs()
@@ -415,12 +430,14 @@ run_legs()
 		} > "$logs/native" 2>&1 &
 		pid[native]=$!
 	fi
-	legs+=(container)
-	{
-		echo "== ci: container check.sh ${clean[*]-} ${fast[*]-}"
-		"$dev_dir/container.sh" check "${clean[@]+"${clean[@]}"}" "${fast[@]+"${fast[@]}"}"
-	} > "$logs/container" 2>&1 &
-	pid[container]=$!
+	if [[ -z $github_run ]]; then
+		legs+=(container)
+		{
+			echo "== ci: container check.sh ${clean[*]-} ${fast[*]-}"
+			"$dev_dir/container.sh" check "${clean[@]+"${clean[@]}"}" "${fast[@]+"${fast[@]}"}"
+		} > "$logs/container" 2>&1 &
+		pid[container]=$!
+	fi
 	for leg in "${legs[@]}"; do
 		wait "${pid[$leg]}" || failed+=("$leg")
 		tee -a "$log" < "$logs/$leg"
@@ -451,9 +468,10 @@ else
 		gate) gate_part gate "$dev_dir/check.sh" --gate "$gate_rev" ;;
 		tools) gate_part tools "$dev_dir/check.sh" --tools "${gate_tests[@]+"${gate_tests[@]}"}" ;;
 		gpu) gate_part gpu "$dev_dir/check.sh" --gpu ;;
-		container) gate_part container "$dev_dir/container.sh" check --clean ;;
+		container) github_passed || gate_part container "$dev_dir/container.sh" check --clean ;;
 		full)
 			clean=(--clean)
+			github_passed
 			say "== ci: gate part full: ci.sh --clean"
 			run_legs
 			[[ " ${failed[*]-} " != *" native "* && " ${failed[*]-} " != *" container "* ]] ||
@@ -471,7 +489,8 @@ if [[ $gate -eq 1 && ${#failed[@]} -eq 0 ]]; then
 		say "ci.sh: HEAD moved from ${gate_head:0:12} or the tree changed while the gate ran" >&2
 		failed+=(head)
 	elif ! dir=$(passed_dir) || ! mkdir -p "$dir" ||
-		! echo "head $gate_head base $gate_rev $(date -u +%FT%TZ)" > "$dir/$gate_tree"; then
+		! echo "head $gate_head base $gate_rev $(date -u +%FT%TZ)${github_run:+ container: $github_run}" \
+			> "$dir/$gate_tree"; then
 		say "ci.sh: cannot record the tested tree $gate_tree" >&2
 		failed+=(record)
 	fi

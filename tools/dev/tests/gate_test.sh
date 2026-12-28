@@ -24,10 +24,11 @@ make_gate_repo()
 	r=$(make_repo) || die "make_repo failed"
 	mkdir -p "$r/tools/dev/tests"
 	cp "$DEV_DIR"/{ci,container,deps,env,run}.sh "$DEV_DIR"/{toolchain.pins,requirements.lock} \
-		"$r/tools/dev/"
+		"$DEV_DIR/github_check.py" "$r/tools/dev/"
 	cp -R "$DEV_DIR/container" "$r/tools/dev/"
 	printf '#!/usr/bin/env bash\n%s\necho "native check $*"\n%s\nexit "${FAKE_CHECK_RC:-0}"\n' \
-		'[[ ${1-} != --doctor ]] || { echo "${FAKE_DOCTOR_OUT-doctor ok}"; exit "${FAKE_DOCTOR_RC:-0}"; }' \
+		'[[ ${1-} != --doctor ]] || { echo "${FAKE_DOCTOR_OUT-doctor ok}"; exit "${FAKE_DOCTOR_RC:-0}"; }
+[[ ${1-} != --parts ]] || { echo rest; exit 0; }' \
 		'[[ -z ${FAKE_CHECK_TOUCH-} ]] || echo x > "$FAKE_CHECK_TOUCH"' > "$r/tools/dev/check.sh"
 	chmod +x "$r/tools/dev/check.sh"
 	printf '# runs tools/dev/run.sh\n' > "$r/tools/dev/tests/a_test.sh"
@@ -49,14 +50,30 @@ DOCKER
 	printf '%s\n' "$r"
 }
 
-# Run ci.sh of repo $1 with the fake docker in $2, a fake DXX_D2_DATA
-# and the remaining arguments.
+# Put a fake gh into $1 that logs to $1/gh.log and reports one run of the
+# Linux checks of commit $2, whose job `part rest` concluded $3.
+fake_gh()
+{
+	cat > "$1/gh" <<GH
+#!/bin/sh
+echo "\$*" >> "$1/gh.log"
+case "\$2" in
+list) echo '[{"databaseId":7,"displayTitle":"Linux checks $2","headBranch":"sdl-gpu-port",
+"conclusion":"$3","createdAt":"2026-12-28T10:00:00Z","url":"https://example.invalid/7"}]' ;;
+view) echo '{"status":"completed","conclusion":"$3","jobs":[{"name":"part rest","conclusion":"$3"}]}' ;;
+esac
+GH
+	chmod +x "$1/gh"
+}
+
+# Run ci.sh of repo $1 with the fake docker in $2, a fake DXX_D2_DATA, the
+# fake gh in $2 (none unless fake_gh made one) and the remaining arguments.
 run_gate()
 {
 	local r=$1 bin=$2; shift 2
 	mkdir -p "$bin/tm" "$bin/d2"
 	: > "$bin/d2/DESCENT2.HOG"
-	(cd "$r" && PATH="$bin:$PATH" DXX_D2_DATA=${DATA-$bin/d2} DXX_TMUTIL="$(fake_tmutil "$bin/tm")" \
+	(cd "$r" && PATH="$bin:$PATH" DXX_GH="$bin/gh" DXX_D2_DATA=${DATA-$bin/d2} DXX_TMUTIL="$(fake_tmutil "$bin/tm")" \
 		DXX_CI_MACHINE_LOCK="$bin/machine.lock" tools/dev/ci.sh "$@" 2>&1)
 }
 
@@ -220,6 +237,53 @@ test_parts_follow_the_changed_paths()
 	assert_contains "$out" "container ran"
 	assert_contains "$(cat "$bin/docker.args")" "CI_COMMIT="
 	assert_not_contains "$out" $'native check \n'
+}
+
+# Test that a passed Linux check run on GitHub for HEAD stands in for the
+# container leg, of the container part and of the full run alike, the
+# native parts still running; the record of the tree names the run.
+test_github_pass_replaces_the_container_leg()
+{
+	local bin r out path
+	bin=$(make_scratch) || die "make_scratch failed"
+	r=$(make_gate_repo "$bin") || die "make_gate_repo failed"
+	for path in tools/dev/toolchain.pins contrib/planted.txt; do
+		change "$r" "$path"
+		fake_gh "$bin" "$(tgit -C "$r" rev-parse HEAD)" success
+		out=$(run_gate "$r" "$bin" --gate --base base)
+		assert_eq "$?" 0 "$out"
+		assert_contains "$out" "passed on GitHub"
+		assert_contains "$out" "native check --gate"
+		assert_not_contains "$out" "container ran"
+		assert_contains "$(cat "$r/.git/dxx-gate/passed/$(tgit -C "$r" rev-parse 'HEAD^{tree}')")" \
+			"container: https://example.invalid/7"
+		tgit -C "$r" branch -f base HEAD
+	done
+	assert_contains "$out" $'== ci: native check.sh \nnative check \n'
+}
+
+# Test that without a passed run of HEAD the container leg runs here, saying
+# why, and that a gate with no container leg does not ask GitHub.
+test_without_a_github_pass_the_container_leg_runs()
+{
+	local bin r out
+	bin=$(make_scratch) || die "make_scratch failed"
+	r=$(make_gate_repo "$bin") || die "make_gate_repo failed"
+	change "$r" common/main/game.cpp
+	fake_gh "$bin" "$(tgit -C "$r" rev-parse HEAD)" success
+	out=$(run_gate "$r" "$bin" --gate --base base)
+	assert_eq "$?" 0 "$out"
+	[[ ! -e $bin/gh.log ]] || fail "a game change asked GitHub"
+	change "$r" tools/dev/toolchain.pins
+	out=$(run_gate "$r" "$bin" --gate --base base)
+	assert_eq "$?" 0 "$out"
+	assert_contains "$out" "no pass on GitHub"
+	assert_contains "$out" "container ran"
+	fake_gh "$bin" "$(tgit -C "$r" rev-parse HEAD)" failure
+	out=$(run_gate "$r" "$bin" --gate --base base)
+	assert_eq "$?" 0 "$out"
+	assert_contains "$out" "no pass on GitHub"
+	assert_contains "$out" "container ran"
 }
 
 # Test that a change to the SDL_GPU device's sources adds the gpu part,
