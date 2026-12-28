@@ -113,6 +113,10 @@ struct display
 	typename Ops::gl_context_ptr gl;
 	/* The present mode of the claimed window; none on GL. */
 	std::optional<render::sdlgpu::present_mode> present;
+	/* The VSync setting whose present mode SDL refused; the window then has
+	 * VSYNC, until the setting changes.
+	 */
+	std::optional<bool> refused_vsync;
 	renderer chosen{renderer::gl};
 	/* display_request::hidden. */
 	bool hidden{false};
@@ -217,6 +221,7 @@ void move_onto(const SDL_Rect &area, Window *const window, const pixel_size size
 
 /* Has d's claimed window present as the VSync setting asks: d.present says
  * with which mode, d.swap_interval_error why it is not the one asked for.
+ * A setting that was refused is not asked for again until another one was.
  * False when the window has lost its swapchain for good.
  */
 template <typename Ops>
@@ -224,6 +229,9 @@ template <typename Ops>
 bool set_gpu_vsync(display<Ops> &d, const bool vsync, Ops ops)
 {
 	d.swap_interval_error.reset();
+	if (d.claim && d.refused_vsync == vsync)
+		return true;
+	d.refused_vsync.reset();
 	d.present = ops.set_gpu_vsync(*d.gpu, vsync);
 	if (!d.present)
 	{
@@ -232,6 +240,7 @@ bool set_gpu_vsync(display<Ops> &d, const bool vsync, Ops ops)
 		 * would lose the swapchain again.
 		 */
 		d.swap_interval_error = ops.last_error();
+		d.refused_vsync = vsync;
 		d.claim = {};
 		d.claim = ops.claim_window(*d.gpu, d.window.get());
 		d.present = render::sdlgpu::present_mode::vsync;
@@ -284,6 +293,7 @@ display<Ops> open_display(const display_request &r, Ops ops)
 		d.chosen = renderer::gl;
 		d.swap_interval_error.reset();
 		d.present.reset();
+		d.refused_vsync.reset();
 		d.claim = {};
 		d.window = {};
 		d.gpu = {};

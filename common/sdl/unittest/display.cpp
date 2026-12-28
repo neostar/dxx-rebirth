@@ -71,6 +71,8 @@ struct fake_sdl
 	int windows{0};
 	int claims{0};
 	bool has_swapchain{false};
+	/* How often a refused present mode cost the window its swapchain. */
+	int swapchains_lost{0};
 	/* The size SDL_GPU draws at. */
 	pixel_size gpu_canvas{};
 	/* The present mode follows VSync off. */
@@ -204,6 +206,7 @@ struct fake_ops
 		if (!sdl->present_mode_changes)
 		{
 			sdl->has_swapchain = false;
+			++sdl->swapchains_lost;
 			sdl->error = "swapchain lost";
 			return std::nullopt;
 		}
@@ -629,6 +632,30 @@ BOOST_AUTO_TEST_CASE(a_swapchain_the_menu_lost_is_claimed_again)
 	sdl.present_mode_changes = false;
 	sdl.claim_possible = false;
 	BOOST_TEST(!dcx::sdl::set_gpu_vsync(d, true, fake_ops{&sdl}));
+}
+
+/* Test that a setting SDL refused is not asked for again at the next close of
+ * the menu, which would lose the swapchain again, and that it is once the
+ * player has changed the setting in between.
+ */
+BOOST_AUTO_TEST_CASE(a_refused_vsync_setting_loses_the_swapchain_once)
+{
+	fake_sdl sdl;
+	auto r{gl_request()};
+	r.preferred = renderer::sdl_gpu;
+	auto d{dcx::sdl::open_display(r, fake_ops{&sdl})};
+	sdl.present_mode_changes = false;
+	BOOST_TEST(dcx::sdl::set_gpu_vsync(d, false, fake_ops{&sdl}));
+	BOOST_TEST(d.swap_interval_error.has_value());
+	BOOST_TEST(dcx::sdl::set_gpu_vsync(d, false, fake_ops{&sdl}));
+	BOOST_TEST(sdl.swapchains_lost == 1);
+	BOOST_TEST(sdl.claims == 1);
+	BOOST_TEST((d.present == std::optional{present_mode::vsync}));
+	BOOST_TEST(!d.swap_interval_error.has_value());
+	sdl.present_mode_changes = true;
+	BOOST_TEST(dcx::sdl::set_gpu_vsync(d, true, fake_ops{&sdl}));
+	BOOST_TEST(dcx::sdl::set_gpu_vsync(d, false, fake_ops{&sdl}));
+	BOOST_TEST((d.present == std::optional{present_mode::immediate}));
 }
 
 /* Test that a window SDL_GPU cannot claim is replaced by one for GL: device

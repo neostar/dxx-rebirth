@@ -291,7 +291,9 @@ size, in a second command buffer, so that the wait for the display holds up no d
   (`set_gpu_vsync`, `display.h`), which claims the window again when SDL lost its swapchain over
   it; the log names the mode, and on macOS why off is VSYNC. VSync on is always VSYNC then, so the
   pacer's bound, which takes the setting, agrees with the mode; with off, `-maxfps` holds in every
-  mode. No run has presented with IMMEDIATE or MAILBOX, or to a Vulkan or D3D12
+  mode. On D3D12 the new claim is not safe in SDL 3.4.22: a failed present mode has already
+  destroyed the swapchain, and ending the claim runs `D3D12_INTERNAL_DestroySwapchain` again, which
+  has no guard (`SDL_gpu_d3d12.c:6978-6996`, `:7062`). No run has presented with IMMEDIATE or MAILBOX, or to a Vulkan or D3D12
   window.
 
 ## 7. Per-backend performance measurement (R11)

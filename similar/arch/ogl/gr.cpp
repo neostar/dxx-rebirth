@@ -178,8 +178,14 @@ void log_samples(const render::sdlgpu::device &device)
 void log_present_mode(const sdl::display<sdl::sdl_display_ops> &d)
 {
 	static std::string_view logged;
-	if (d.swap_interval_error)
-		con_printf(CON_URGENT, "SDL3: cannot set the present mode: %s", d.swap_interval_error->c_str());
+	if (d.refused_vsync)
+	{
+		/* Once: the next close of the menu finds no error. */
+		if (d.swap_interval_error)
+			con_printf(CON_URGENT, "SDL3: SDL_GPU: VSync %s, present mode VSYNC: SDL refused the change: %s", CGameCfg.VSync ? "on" : "off", d.swap_interval_error->c_str());
+		logged = {};
+		return;
+	}
 #ifdef __APPLE__
 	constexpr bool macos{true};
 #else
