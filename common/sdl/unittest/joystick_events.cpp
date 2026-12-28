@@ -60,6 +60,9 @@
 #include "timer.h"
 #include "window.h"
 #include "cmd.h"
+#if SDL_MAJOR_VERSION == 3
+#include "common/sdl/display.h"
+#endif
 #include "tools/dev/upstream_end.h"
 // clang-format on
 
