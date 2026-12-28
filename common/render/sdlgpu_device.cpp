@@ -775,6 +775,63 @@ class sdl_commands final : public commands
 	}
 };
 
+/* Records into cb the download of texture's pixels c, RGBA8, into the
+ * transfer buffer it returns, for take_download once cb has run.
+ */
+[[nodiscard]]
+transfer_handle record_download(SDL_GPUDevice *const d, resource_ledger &l,
+                                SDL_GPUCommandBuffer *const cb, SDL_GPUTexture *const texture,
+                                const read_clip &c)
+{
+	const std::size_t bytes{image_bytes(c.size, pixel_format::rgba8)};
+	if (bytes > std::numeric_limits<std::uint32_t>::max())
+		throw std::length_error("read_pixels: the rectangle is too large for a transfer buffer");
+	SDL_GPUTransferBufferCreateInfo info{};
+	info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+	info.size = static_cast<std::uint32_t>(bytes);
+	transfer_handle download{d, SDL_CreateGPUTransferBuffer(d, &info), &l,
+	                         "SDL_CreateGPUTransferBuffer"};
+	SDL_GPUCopyPass *const copy{SDL_BeginGPUCopyPass(cb)};
+	if (copy == nullptr)
+		sdl_failed("SDL_BeginGPUCopyPass");
+	SDL_GPUTextureRegion region{};
+	region.texture = texture;
+	region.x = c.source_x;
+	region.y = c.source_y;
+	region.w = c.size.width;
+	region.h = c.size.height;
+	region.d = 1;
+	SDL_GPUTextureTransferInfo destination{};
+	destination.transfer_buffer = download.get();
+	/* Tightly packed rows, top row first: SDL_GPU's textures are top-down. */
+	SDL_DownloadFromGPUTexture(copy, &region, &destination);
+	SDL_EndGPUCopyPass(copy);
+	return download;
+}
+
+/* Writes the pixels c of download into pixels, the image of a rectangle of
+ * size (place_rows).
+ */
+void take_download(SDL_GPUDevice *const d, const transfer_handle &download, const read_clip &c,
+                   const render::extent size, const pixel_format format,
+                   const std::span<std::uint8_t> pixels)
+{
+	const auto mapped{
+	    sdl::map_for_reading(d, download.get(), image_bytes(c.size, pixel_format::rgba8))};
+	if (mapped.empty())
+		sdl_failed("SDL_MapGPUTransferBuffer");
+	try
+	{
+		place_rows(mapped, c, size, format, pixels);
+	}
+	catch (...)
+	{
+		SDL_UnmapGPUTransferBuffer(d, download.get());
+		throw;
+	}
+	SDL_UnmapGPUTransferBuffer(d, download.get());
+}
+
 /* What the device draws into, all of one size. */
 struct target_set
 {
@@ -1097,50 +1154,17 @@ void device::read_pixels(const read_source source, const read_rect &rect, const 
 		return;
 	}
 	const auto &c{clip.value()};
-	const std::size_t bytes{image_bytes(c.size, pixel_format::rgba8)};
-	if (bytes > std::numeric_limits<std::uint32_t>::max())
-		throw std::length_error("read_pixels: the rectangle is too large for a transfer buffer");
 	SDL_GPUDevice *const d{s.gpu.get()};
-	SDL_GPUTransferBufferCreateInfo info{};
-	info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
-	info.size = static_cast<std::uint32_t>(bytes);
-	const transfer_handle download{d, SDL_CreateGPUTransferBuffer(d, &info), s.ledger.get(),
-	                               "SDL_CreateGPUTransferBuffer"};
 	command_buffer cb{d};
 	const bool drawing{source == read_source::drawing};
 	if (drawing)
 		s.flush(cb.get());
-	SDL_GPUCopyPass *const copy{SDL_BeginGPUCopyPass(cb.get())};
-	if (copy == nullptr)
-		sdl_failed("SDL_BeginGPUCopyPass");
-	SDL_GPUTextureRegion region{};
-	region.texture = drawing ? s.resolved() : s.targets.presented.get();
-	region.x = c.source_x;
-	region.y = c.source_y;
-	region.w = c.size.width;
-	region.h = c.size.height;
-	region.d = 1;
-	SDL_GPUTextureTransferInfo destination{};
-	destination.transfer_buffer = download.get();
-	/* Tightly packed rows, top row first: SDL_GPU's textures are top-down. */
-	SDL_DownloadFromGPUTexture(copy, &region, &destination);
-	SDL_EndGPUCopyPass(copy);
+	const auto download{record_download(d, *s.ledger, cb.get(),
+	                                    drawing ? s.resolved() : s.targets.presented.get(), c)};
 	cb.submit_and_wait(d);
 	if (drawing)
 		s.flushed();
-	const auto mapped{sdl::map_for_reading(d, download.get(), bytes)};
-	if (mapped.empty())
-		sdl_failed("SDL_MapGPUTransferBuffer");
-	try
-	{
-		place_rows(mapped, c, rect.size, format, pixels);
-	}
-	catch (...)
-	{
-		SDL_UnmapGPUTransferBuffer(d, download.get());
-		throw;
-	}
-	SDL_UnmapGPUTransferBuffer(d, download.get());
+	take_download(d, download, c, rect.size, format, pixels);
 }
 
 void device::resize(const render::extent size)
