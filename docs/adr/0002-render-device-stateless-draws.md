@@ -10,6 +10,7 @@ Amended 2026-10-28 (owner, #29): the depth band keeps `discard` on every depth-t
 Amended 2026-10-29 (#33): the font formats are not quantized; the adapter uploads the texel GL samples.
 Amended 2026-10-29 (#34): SDL_GPU builds GL's mipmaps; the FLIP bound of each texture filter.
 Amended 2026-10-31 (#31): the vertex shader's position is `precise`.
+Amended 2026-12-28 (#35): multisampling, and the shape of a multisampled point.
 
 ## Context
 
@@ -137,6 +138,18 @@ ties, and that sticky state is what lets the alpha test leak into 2D.
     and keeps the slide only by rounding to nearest; Vulkan guarantees 4 (#37 checks). Wide lines
     and points at a sub-viewport's edge: GL spills fragments past the viewport (only the scissor
     stops them), SDL_GPU clips to the viewport.
+- **Multisampling** (#35): `config::samples` gets `choose_samples`' answer (4, else 2, else 1)
+  from the counts colour and depth both support (`caps::sample_counts`). Every pass resolves into
+  a single-sample texture and stores the samples (`pass_targets_of`); present and `read_pixels`
+  use the resolved one. 1 sample has no resolve texture.
+  - A point is GL's disc of its size, not rounded to whole pixels (OpenGL 2.1, 3.3.2). Lines keep
+    the quad above: on the lines trace the specification's multisample rectangle (3.4.4) took
+    FLIP to 0.09, against 0.011 to 0.017 with the quad.
+  - **R3** (Metal, `rtrace-tests.sh`'s `check_msaa`): each synthetic trace at 4 and 2 samples on
+    GL and SDL_GPU, judged by R4's FLIP bounds. The lines trace alone misses them (p95 frame
+    mean 0.0107 at 4 samples, 0.0169 at 2, bound 0.01), from the edge samples of its points:
+    Apple's GL covers a few samples no disc, polygon or square model reproduced. It is held to
+    pinned Metal hashes until the owner decides.
 - The **front end** (`similar/arch/ogl`) keeps the game's current blend and alpha reference, as GL
   did, and builds each draw state from them. Game code calling `gr_settransblend` is unchanged.
   `render::ambient::fan(vertices, texture)` (`common/render/ambient.h`) builds the common case's
