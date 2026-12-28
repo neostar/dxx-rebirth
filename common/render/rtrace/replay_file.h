@@ -33,7 +33,7 @@ using use_device = std::function<void(device &, std::uint32_t samples)>;
  */
 using device_host = std::function<void(extent, std::uint32_t samples, const use_device &)>;
 
-/* RTRACE_SAMPLES' value: 1, 2 or 4; none for anything else. */
+/* RTRACE_SAMPLES' value: 1, 2, 4 or 8; none for anything else. */
 [[nodiscard]]
 std::optional<std::uint32_t> parse_samples(std::string_view text);
 
@@ -73,8 +73,8 @@ int replay_file(std::string_view path, std::ostream &log, const device_host &hos
  * that directory, and with RTRACE_GAME_LOG set, the game-order lines to
  * that file, created or emptied first, and with RTRACE_RECORD_HASHES and
  * RTRACE_RECORD_HASH_FRAMES=FIRST-LAST set, both or neither, the record
- * hashes to that file (replay_outputs); with RTRACE_SAMPLES set to 1, 2 or
- * 4, multisampled with that many samples per pixel; 2 on a usage error,
+ * hashes to that file (replay_outputs); with RTRACE_SAMPLES set to 1, 2, 4
+ * or 8, multisampled with that many samples per pixel; 2 on a usage error,
  * such as another value of it, else replay_file's status, 1 when a log
  * cannot be written or an exception escapes.
  */

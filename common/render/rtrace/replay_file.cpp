@@ -81,7 +81,7 @@ std::uint64_t bottom_first_hash(const render::replayed_frame &f)
 
 std::optional<std::uint32_t> parse_samples(const std::string_view text)
 {
-	for (const std::uint32_t n : {1u, 2u, 4u})
+	for (const std::uint32_t n : {1u, 2u, 4u, 8u})
 		if (text == std::to_string(n))
 			return n;
 	return {};
@@ -202,7 +202,7 @@ int run(const int argc, char **const argv, const char *const name, const device_
 		samples = parse_samples(env);
 		if (!samples)
 		{
-			std::cerr << name << ": RTRACE_SAMPLES=" << env << " is not 1, 2 or 4\n";
+			std::cerr << name << ": RTRACE_SAMPLES=" << env << " is not 1, 2, 4 or 8\n";
 			return 2;
 		}
 	}

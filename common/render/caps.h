@@ -44,13 +44,13 @@ struct caps
 };
 
 /* The sample count a target gets when wanted samples are asked of a
- * renderer with c: the most of 4, 2 and 1 that c supports and that is not
+ * renderer with c: the most of 8, 4 and 2 that c supports and that is not
  * above wanted; 1 where none is.
  */
 [[nodiscard]]
 constexpr std::uint32_t choose_samples(const std::uint32_t wanted, const caps &c)
 {
-	for (const std::uint32_t n : {4u, 2u})
+	for (const std::uint32_t n : {8u, 4u, 2u})
 		if (n <= wanted && c.supports_samples(n))
 			return n;
 	return 1;

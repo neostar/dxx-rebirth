@@ -138,8 +138,8 @@ ties, and that sticky state is what lets the alpha test leak into 2D.
     and keeps the slide only by rounding to nearest; Vulkan guarantees 4 (#37 checks). Wide lines
     and points at a sub-viewport's edge: GL spills fragments past the viewport (only the scissor
     stops them), SDL_GPU clips to the viewport.
-- **Multisampling** (#35): `config::samples` gets `choose_samples`' answer (4, else 2, else 1)
-  from the counts colour and depth both support (`caps::sample_counts`). Every pass resolves into
+- **Multisampling** (#35): `config::samples` gets `choose_samples`' answer (the most of 8, 4 and
+  2 not above it, else 1) from the counts colour and depth both support (`caps::sample_counts`). Every pass resolves into
   a single-sample texture and stores the samples (`pass_targets_of`); present and `read_pixels`
   use the resolved one. 1 sample has no resolve texture.
   - A point is GL's disc of its size, not rounded to whole pixels (OpenGL 2.1, 3.3.2). Lines keep

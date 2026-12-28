@@ -513,13 +513,15 @@ BOOST_AUTO_TEST_CASE(samples_are_kept_across_the_passes_of_a_frame)
 	BOOST_TEST(mixed <= 128u);
 }
 
-/* Test that a sample count the device lacks falls back (8 is past what the
- * renderer asks for), and that 1 sample makes no resolve texture and draws
+/* Test that the device takes 8 samples where it has them and else 4 (Apple
+ * GPUs up to Apple9 have 4), and that 1 sample makes no resolve texture and draws
  * the edge without in-between values.
  */
 BOOST_AUTO_TEST_CASE(sample_count_falls_back_and_one_sample_is_unchanged)
 {
-	BOOST_TEST(sdlgpu::device::create(multisampled_config(8))->samples() == 4u);
+	const auto eight{sdlgpu::device::create(multisampled_config(8))};
+	BOOST_TEST(eight->samples() == (eight->probed().supports_samples(8) ? 8u : 4u));
+	std::cout << "sdlgpu: 8 samples supported: " << eight->probed().supports_samples(8) << '\n';
 	auto d{sdlgpu::device::create(multisampled_config(1))};
 	BOOST_TEST(d->samples() == 1u);
 	BOOST_TEST(d->ledger()->counts().textures == 4u);

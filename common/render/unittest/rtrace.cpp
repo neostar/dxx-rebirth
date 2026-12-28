@@ -264,13 +264,14 @@ BOOST_AUTO_TEST_CASE(hidden_window_draws_multisampled)
 	BOOST_TEST((red_at(drawing(d)) == 0 || red_at(drawing(d)) == 255));
 }
 
-/* Test that RTRACE_SAMPLES takes 1, 2 and 4 and nothing else. */
+/* Test that RTRACE_SAMPLES takes 1, 2, 4 and 8 and nothing else. */
 BOOST_AUTO_TEST_CASE(sample_counts_of_the_environment)
 {
 	BOOST_TEST(render::rtrace::parse_samples("1").value_or(0) == 1u);
 	BOOST_TEST(render::rtrace::parse_samples("2").value_or(0) == 2u);
 	BOOST_TEST(render::rtrace::parse_samples("4").value_or(0) == 4u);
-	for (const auto *const bad : {"", "0", "3", "8", "4x", " 4", "44"})
+	BOOST_TEST(render::rtrace::parse_samples("8").value_or(0) == 8u);
+	for (const auto *const bad : {"", "0", "3", "16", "4x", " 4", "44"})
 		BOOST_TEST(!render::rtrace::parse_samples(bad).has_value(), "accepted " << bad);
 }
 

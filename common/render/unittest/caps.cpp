@@ -149,8 +149,9 @@ BOOST_AUTO_TEST_CASE(probe_needs_a_sample_count_for_color_and_depth)
 	BOOST_TEST(!c.value().common.supports_samples(8));
 }
 
-/* Test the fallback of a wanted sample count: 4, then 2, then 1, never
- * above the wanted one, and 1 where nothing else is supported.
+/* Test the fallback of a wanted sample count: the most of 8, 4 and 2
+ * supported and not above the wanted one, and 1 where none is; a wanted 4
+ * tries 4, then 2, then 1.
  */
 BOOST_AUTO_TEST_CASE(sample_count_falls_back_to_2_then_1)
 {
@@ -168,8 +169,10 @@ BOOST_AUTO_TEST_CASE(sample_count_falls_back_to_2_then_1)
 	BOOST_TEST(render::choose_samples(4, caps_of({})) == 1u);
 	/* 2x is not on every Mac: a wanted 2 falls to 1, never up to 4. */
 	BOOST_TEST(render::choose_samples(2, caps_of({1, 4})) == 1u);
-	/* 4 is the most the renderer asks for. */
-	BOOST_TEST(render::choose_samples(8, all) == 4u);
+	/* 8 only where the device has it, else 4. */
+	BOOST_TEST(render::choose_samples(8, all) == 8u);
+	BOOST_TEST(render::choose_samples(8, caps_of({1, 2, 4})) == 4u);
+	BOOST_TEST(render::choose_samples(4, caps_of({1, 2, 4, 8})) == 4u);
 	BOOST_TEST(render::choose_samples(0, all) == 1u);
 }
 

@@ -69,7 +69,8 @@ struct config
 	 */
 	bool depth_clip{false};
 	/* The samples wanted per pixel; the device takes choose_samples' answer
-	 * (4, else 2, else 1) and says which it took (device::samples).
+	 * (the most of 8, 4 and 2 supported and not above it, else 1) and says which it took
+	 * (device::samples).
 	 */
 	std::uint32_t samples{1};
 };

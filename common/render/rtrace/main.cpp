@@ -21,7 +21,7 @@
  * so with RTRACE_GAME_LOG set to a file the same lines with the
  * bottom-first hash also go there, to compare with the game's log line by
  * line (docs/agents/game-data.md).
- * With RTRACE_SAMPLES set to 1, 2 or 4, both replay multisampled with that
+ * With RTRACE_SAMPLES set to 1, 2, 4 or 8, both replay multisampled with that
  * many samples per pixel, print `NAME: N samples` with the count they got on
  * stderr, and fail on another count.
  *
