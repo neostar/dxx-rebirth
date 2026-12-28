@@ -28,6 +28,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -73,6 +74,10 @@ struct config
 	 * (device::samples).
 	 */
 	std::uint32_t samples{1};
+	/* Test surface: a true answer fails the making of targets of that size
+	 * and sample count, as missing video memory does.
+	 */
+	std::function<bool(render::extent, std::uint32_t)> refuse_targets{};
 };
 
 /* Live SDL_GPU objects of each kind: textures (the targets), buffers
@@ -216,6 +221,14 @@ class device final : public render::device
 	 */
 	void read_pixels(read_source source, const read_rect &rect, pixel_format format,
 	                 std::span<std::uint8_t> pixels) override;
+
+	/* Makes the targets size: what was recorded is submitted, the slots keep
+	 * their textures, the drawing starts at the clear colour and presented
+	 * reads zero until the next present.  The size the device has changes
+	 * nothing.  Throws std::runtime_error, leaving the device as it was,
+	 * when size has no pixels or its targets cannot be made.
+	 */
+	void resize(render::extent size);
 
 	/* Test and measurement surface: what the probe found, the ledger, and
 	 * M6's time.

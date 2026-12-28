@@ -1755,6 +1755,75 @@ BOOST_AUTO_TEST_CASE(released_slot_given_an_image_after_a_draw_keeps_the_draw)
 	BOOST_TEST(ledger->created_count(kind::texture) - base_created == 1u);
 }
 
+/* Test that a device resized to target draws and reads back at target's
+ * size with the textures its slots held before: slot 1's, uploaded by an
+ * earlier present, and slot 20001's, whose upload still waited beside a
+ * draw.  The drawing starts at the clear colour, nothing is presented until the next
+ * present, and no object is left over from the old targets.
+ */
+BOOST_AUTO_TEST_CASE(resized_device_keeps_its_textures)
+{
+	const auto d{sdlgpu::device::create(test_config({.width = 96, .height = 72}))};
+	constexpr render::texture_slot movie_slot{20001};
+	const auto pixels{checker()};
+	d->texture({1}, &pixels.image);
+	d->draw(textured_quad{{1}}.call);
+	d->present();
+	const texture_pixels grey{{{9, 9, 9, 255, 9, 9, 9, 255, 9, 9, 9, 255, 9, 9, 9, 255}}};
+	d->texture(movie_slot, &grey.image);
+	d->draw(quad{{{1, 0, 0, 1}}}.call);
+	const auto counts{d->ledger()->counts()};
+	d->resize(target);
+	BOOST_TEST((d->ledger()->counts() == counts));
+	BOOST_TEST(pixels_other_than(presented(*d), {{0, 0, 0}}) == 0u);
+	d->draw(textured_quad{movie_slot, 0.5f}.call);
+	const auto half{drawing(*d)};
+	BOOST_TEST(block_other_than(half, 0, 0, 64, 24, {{9, 9, 9}}) == 0u);
+	BOOST_TEST(block_other_than(half, 0, 24, 64, 24, clear_rgb) == 0u);
+	d->draw(textured_quad{{1}}.call);
+	d->present();
+	const auto rgb{presented(*d)};
+	BOOST_TEST(block_other_than(rgb, 0, 24, 32, 24, red) == 0u);
+	BOOST_TEST(block_other_than(rgb, 32, 24, 32, 24, green) == 0u);
+	BOOST_TEST(block_other_than(rgb, 0, 0, 32, 24, blue) == 0u);
+	BOOST_TEST(block_other_than(rgb, 32, 0, 32, 24, white) == 0u);
+}
+
+/* Test that a resize to the size the device has keeps the image: the game
+ * sets its canvas at every mode set.
+ */
+BOOST_AUTO_TEST_CASE(resize_to_the_same_size_changes_nothing)
+{
+	const auto d{sdlgpu::device::create(test_config(target))};
+	d->draw(quad{{{1, 0, 0, 1}}}.call);
+	d->present();
+	d->resize(target);
+	BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
+	BOOST_TEST(pixels_other_than(drawing(*d), red) == 0u);
+}
+
+/* Test that a resize whose targets cannot be made throws and leaves the
+ * device as it was, its recorded draw and presented image included; so
+ * does one to no pixels.
+ */
+BOOST_AUTO_TEST_CASE(failed_resize_keeps_the_old_targets)
+{
+	auto c{test_config(target)};
+	c.refuse_targets = [](const render::extent size, std::uint32_t) { return size.width > 64; };
+	const auto d{sdlgpu::device::create(c)};
+	d->draw(quad{{{1, 0, 0, 1}}}.call);
+	d->present();
+	d->draw(quad{{{0, 1, 0, 1}}, 0.5f}.call);
+	const auto counts{d->ledger()->counts()};
+	BOOST_CHECK_THROW(d->resize({.width = 96, .height = 72}), std::runtime_error);
+	BOOST_CHECK_THROW(d->resize({.width = 0, .height = 48}), std::runtime_error);
+	BOOST_TEST((d->ledger()->counts() == counts));
+	BOOST_TEST(pixels_other_than(presented(*d), red) == 0u);
+	const auto rgb{drawing(*d)};
+	BOOST_TEST(block_other_than(rgb, 0, 0, 64, 24, green) == 0u);
+	BOOST_TEST(block_other_than(rgb, 0, 24, 64, 24, red) == 0u);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 /* Test the D3D12 clear-value rule (sdlgpu_clears.h) without a GPU: the

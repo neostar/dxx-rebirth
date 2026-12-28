@@ -734,6 +734,17 @@ class sdl_commands final : public commands
 	}
 };
 
+/* What the device draws into, all of one size. */
+struct target_set
+{
+	texture_handle color;
+	/* Where the passes resolve color; only with more than 1 sample. */
+	texture_handle resolve;
+	texture_handle depth;
+	/* A copy of the colour target as the last present left it. */
+	texture_handle presented;
+};
+
 /* The uniform blocks as the shaders lay them out. */
 static_assert(sizeof(vertex_uniforms) == 128);
 static_assert(sizeof(fragment_uniforms) == 16);
@@ -751,12 +762,7 @@ struct device::state
 	device_caps caps{};
 	/* The samples per pixel of color and depth. */
 	std::uint32_t samples{1};
-	texture_handle color;
-	/* Where the passes resolve color; only with more than 1 sample. */
-	texture_handle resolve;
-	texture_handle depth;
-	/* A copy of the colour target as the last present left it. */
-	texture_handle presented;
+	target_set targets;
 	texture_handle white;
 	/* The closed sampler set, indexed by sampler_key. */
 	std::array<sampler_handle, sampler_set_size> samplers;
@@ -780,9 +786,10 @@ struct device::state
 	std::size_t vertex_capacity{0};
 	/* The draws and clears since the last flush. */
 	sdlgpu::frame record{{1, 1}};
-	/* A target not yet drawn to is undefined, so its first pass clears it. */
-	bool color_defined{false};
-	bool depth_defined{false};
+	/* Targets not yet drawn to are undefined, so their first pass clears
+	 * them, colour and depth alike.
+	 */
+	bool targets_defined{false};
 	bool has_presented{false};
 
 	/* The single-sample image of what was drawn, which present copies and
@@ -791,7 +798,43 @@ struct device::state
 	[[nodiscard]]
 	SDL_GPUTexture *resolved() const
 	{
-		return samples > 1 ? resolve.get() : color.get();
+		return samples > 1 ? targets.resolve.get() : targets.color.get();
+	}
+
+	/* Targets of size with count samples per pixel.  Throws
+	 * std::runtime_error when they cannot be had.
+	 */
+	[[nodiscard]]
+	target_set make_targets(const render::extent size, const std::uint32_t count) const
+	{
+		if (size.width == 0 || size.height == 0)
+			throw std::runtime_error("sdlgpu: the target has no pixels");
+		if (cfg.refuse_targets && cfg.refuse_targets(size, count))
+			throw std::runtime_error("sdlgpu: the configuration refuses the targets");
+		const auto make{[&](const SDL_GPUTextureFormat format, const SDL_GPUTextureUsageFlags usage,
+		                    const target_clears &c, const std::uint32_t n) {
+			return create_target(gpu.get(), *ledger, format, usage, size, c, 1, n);
+		}};
+		target_set t;
+		t.color = make(color_format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, clears, count);
+		if (count > 1)
+			t.resolve = make(color_format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, clears, 1);
+		t.depth =
+		    make(to_sdl(caps.depth), SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, clears, count);
+		t.presented = make(color_format, SDL_GPU_TEXTUREUSAGE_SAMPLER, no_clears, 1);
+		return t;
+	}
+	/* Takes t, make_targets' answer for size and count, for the device's
+	 * targets, with nothing drawn yet.  Submit what is recorded first.
+	 */
+	void take_targets(target_set t, const render::extent size, const std::uint32_t count)
+	{
+		record.retarget(size, count > 1);
+		targets = std::move(t);
+		cfg.target = size;
+		samples = count;
+		targets_defined = false;
+		has_presented = false;
 	}
 
 	/* Encodes the recorded frame into cb. */
@@ -803,22 +846,29 @@ struct device::state
 		                                .vertices = vertices,
 		                                .vertex_capacity = vertex_capacity,
 		                                .pipelines = pipelines,
-		                                .color = color.get(),
-		                                .resolve = resolve.get(),
-		                                .depth = depth.get(),
+		                                .color = targets.color.get(),
+		                                .resolve = targets.resolve.get(),
+		                                .depth = targets.depth.get(),
 		                                .white = white.get(),
 		                                .samplers = samplers,
 		                                .textures = textures,
 		                                .clears = clears};
 		sdl_commands c{gpu.get(), cb, r};
-		(void)record.encode(c, {.color = !color_defined, .depth = !depth_defined});
+		(void)record.encode(c, {.color = !targets_defined, .depth = !targets_defined});
 	}
 	/* Marks the targets drawn to, once flush's buffer is submitted. */
 	void flushed()
 	{
 		ledger->flushed();
-		color_defined = true;
-		depth_defined = true;
+		targets_defined = true;
+	}
+	/* Encodes and submits what is recorded. */
+	void submit_recorded()
+	{
+		command_buffer cb{gpu.get()};
+		flush(cb.get());
+		cb.submit();
+		flushed();
 	}
 };
 
@@ -830,8 +880,6 @@ device::~device() = default;
 
 std::unique_ptr<device> device::create(const config &c)
 {
-	if (c.target.width == 0 || c.target.height == 0)
-		throw std::runtime_error("sdlgpu: the target has no pixels");
 	auto s{std::make_unique<state>()};
 	s->cfg = c;
 	s->gpu = create_gpu_device(c);
@@ -842,18 +890,9 @@ std::unique_ptr<device> device::create(const config &c)
 		throw std::runtime_error(std::string{"sdlgpu: "} + to_string(probed.error()));
 	s->caps = probed.value();
 	s->clears = target_clears_of(c.clear_rgba);
-	s->samples = choose_samples(c.samples, s->caps.common);
-	s->color = create_target(d, l, color_format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, c.target,
-	                         s->clears, 1, s->samples);
-	if (s->samples > 1)
-		s->resolve = create_target(d, l, color_format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, c.target,
-		                           s->clears);
-	s->depth = create_target(d, l, to_sdl(s->caps.depth), SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
-	                         c.target, s->clears, 1, s->samples);
-	s->presented =
-	    create_target(d, l, color_format, SDL_GPU_TEXTUREUSAGE_SAMPLER, c.target, no_clears);
+	const std::uint32_t samples{choose_samples(c.samples, s->caps.common)};
+	s->take_targets(s->make_targets(c.target, samples), c.target, samples);
 	s->white = create_white(d, l);
-	s->record = sdlgpu::frame{c.target, s->samples > 1};
 	for (std::size_t i{0}; i != sampler_set_size; ++i)
 		s->samplers.at(i) = create_sampler(d, l, sampler_key_at(i), s->caps);
 	s->pipeline_time = build_pipelines(d, l, s->caps, s->samples, c.depth_clip, s->pipelines);
@@ -910,12 +949,7 @@ void device::texture(const texture_slot slot, const texture_image *const image)
 	 * encode and submit it first (research #71, area 2, item 4).
 	 */
 	if (s.record.samples(slot))
-	{
-		command_buffer cb{s.gpu.get()};
-		s.flush(cb.get());
-		cb.submit();
-		s.flushed();
-	}
+		s.submit_recorded();
 	const extent size{image->desc().size};
 	const std::uint32_t levels{mip_levels_of(image->desc(), s.caps)};
 	/* The record and the handles change together or not at all: the new
@@ -958,7 +992,7 @@ void device::present()
 	SDL_GPUTextureLocation from{};
 	from.texture = s.resolved();
 	SDL_GPUTextureLocation to{};
-	to.texture = s.presented.get();
+	to.texture = s.targets.presented.get();
 	SDL_CopyGPUTextureToTexture(copy, &from, &to, s.cfg.target.width, s.cfg.target.height, 1,
 	                            false);
 	SDL_EndGPUCopyPass(copy);
@@ -1012,7 +1046,7 @@ void device::read_pixels(const read_source source, const read_rect &rect, const 
 	if (copy == nullptr)
 		sdl_failed("SDL_BeginGPUCopyPass");
 	SDL_GPUTextureRegion region{};
-	region.texture = drawing ? s.resolved() : s.presented.get();
+	region.texture = drawing ? s.resolved() : s.targets.presented.get();
 	region.x = c.source_x;
 	region.y = c.source_y;
 	region.w = c.size.width;
@@ -1039,6 +1073,16 @@ void device::read_pixels(const read_source source, const read_rect &rect, const 
 		throw;
 	}
 	SDL_UnmapGPUTransferBuffer(d, download.get());
+}
+
+void device::resize(const render::extent size)
+{
+	auto &s{*state_};
+	if (size == s.cfg.target)
+		return;
+	auto t{s.make_targets(size, s.samples)};
+	s.submit_recorded();
+	s.take_targets(std::move(t), size, s.samples);
 }
 
 const device_caps &device::probed() const
