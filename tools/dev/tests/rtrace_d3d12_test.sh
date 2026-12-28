@@ -35,7 +35,9 @@ INFO: sdlgpu: debug mode on'
 # too.  With $FAKE_SLEEP set it hangs that many seconds first.  With
 # RTRACE_SAMPLES set it also prints `rtrace-gpu: N samples`, N that count or
 # $FAKE_SAMPLES ("none": no line), and logs $FAKE_LINES4 instead of the pins
-# and $FAKE_HASH4 for their hashes, when set, after $FAKE_OUT4.
+# and $FAKE_HASH4 for their hashes, when set, after $FAKE_OUT4; and copies
+# the file $FAKE_SNAPSHOT names, as its first such run finds it, to at4
+# beside it.
 fake_build()
 {
 	local d
@@ -49,6 +51,7 @@ if [[ -n ${RTRACE_SAMPLES-} ]]; then
 	got=${FAKE_SAMPLES-$RTRACE_SAMPLES}
 	[[ $got == none ]] || printf 'rtrace-gpu: %s samples\r\n' "$got"
 	[[ -z ${FAKE_OUT4-} ]] || printf '%s\r\n' "$FAKE_OUT4"
+	[[ -z ${FAKE_SNAPSHOT-} || -e $here/at4 ]] || cp "$FAKE_SNAPSHOT" "$here/at4"
 fi
 [[ -z ${FAKE_SLEEP-} ]] || sleep "$FAKE_SLEEP"
 case ${1##*/} in
@@ -57,6 +60,7 @@ case ${1##*/} in
 	flash.rtr) lines=$PIN_FLASH ;;
 	walls.rtr) lines=$PIN_WALLS ;;
 	alpha.rtr) lines=$PIN_ALPHA ;;
+	oversize.rtr) lines=$PIN_OVERSIZE ;;
 	lines.rtr) lines=$PIN_LINES ;;
 	fonts.rtr) lines=$PIN_FONTS ;;
 	filters.rtr) lines=$PIN_FILTERS ;;
@@ -87,6 +91,7 @@ check()
 	out=$(cd "$cwd" && D3D12_LINES=$d3d12_lines PIN_SAMPLE="${expected[*]}" \
 		PIN_OVERBRIGHT="${expected_overbright[*]}" PIN_FLASH="${expected_flash[*]}" \
 		PIN_WALLS="${expected_walls[*]}" PIN_ALPHA="${expected_alpha[*]}" \
+		PIN_OVERSIZE="${expected_oversize[*]}" \
 		PIN_LINES="${expected_lines[*]}" PIN_FONTS="${expected_fonts[*]}" \
 		PIN_FILTERS="${expected_filters[*]}" PIN_OVERLAY="${expected_overlay[*]}" \
 		PIN_MOVIE="${expected_movie[*]}" \
@@ -112,6 +117,7 @@ overbright.rtr direct3d12 1 1x
 flash.rtr direct3d12 1 1x
 walls.rtr direct3d12 1 1x
 alpha.rtr direct3d12 1 1x
+oversize.rtr direct3d12 1 1x
 lines.rtr direct3d12 1 1x
 fonts.rtr direct3d12 1 1x
 filters.rtr direct3d12 1 1x
@@ -122,6 +128,7 @@ overbright.rtr direct3d12 1 4
 flash.rtr direct3d12 1 4
 walls.rtr direct3d12 1 4
 alpha.rtr direct3d12 1 4
+oversize.rtr direct3d12 1 4
 lines.rtr direct3d12 1 4
 fonts.rtr direct3d12 1 4
 filters.rtr direct3d12 1 4
@@ -154,6 +161,8 @@ alpha ${expected_alpha[2]}
 alpha ${expected_alpha[3]}
 alpha ${expected_alpha[4]}
 alpha ${expected_alpha[5]}
+oversize ${expected_oversize[0]}
+oversize ${expected_oversize[1]}
 lines ${expected_lines[0]}
 lines ${expected_lines[1]}
 lines ${expected_lines[2]}
@@ -182,6 +191,7 @@ $(for i in "${!expected_movie[@]}"; do echo "movie ${expected_movie[i]}"; done)"
 		PIN_FLASH="${expected_flash[0]}|${expected_flash[1]}|${expected_flash[2]}" \
 		PIN_WALLS="${expected_walls[0]}|${expected_walls[1]}|${expected_walls[2]}" \
 		PIN_ALPHA="${expected_alpha[0]}|${expected_alpha[1]}|${expected_alpha[2]}|${expected_alpha[3]}|${expected_alpha[4]}|${expected_alpha[5]}" \
+		PIN_OVERSIZE="${expected_oversize[0]}|${expected_oversize[1]}" \
 		PIN_LINES="${expected_lines[0]}|${expected_lines[1]}|${expected_lines[2]}|${expected_lines[3]}|${expected_lines[4]}" \
 		PIN_FONTS="$(IFS='|' && echo "${expected_fonts[*]}")" \
 		PIN_FILTERS="$(IFS='|' && echo "${expected_filters[*]}")" \
@@ -292,7 +302,7 @@ test_launcher_runs_the_program()
 	chmod +x "$l/launch"
 	out=$(check "$d" "$l/launch")
 	assert_contains "$out" "status 0"
-	assert_eq "$(wc -l < "$l/launches" | tr -d ' ')" 20
+	assert_eq "$(wc -l < "$l/launches" | tr -d ' ')" 22
 }
 
 # Test that the pass at 4 samples has the first pass's conditions and needs
@@ -320,6 +330,20 @@ test_four_sample_pass_is_held_like_the_first()
 	assert_eq "$(head -n 1 "$d/calls.log")" "sample.rtr direct3d12 1 1x"
 }
 
+# Test that the 1-sample pass's hashes are in the file before the 4-sample
+# pass starts, so that a hang there, which the workflow's step limit ends,
+# leaves them; the file ends with both passes'.
+test_first_pass_hashes_survive_the_second()
+{
+	local d out
+	d=$(fake_build)
+	out=$(FAKE_SNAPSHOT="$d/hashes.txt" check --hashes "$d/hashes.txt" "$d")
+	assert_contains "$out" "status 0"
+	assert_eq "$(cat "$d/at4")" "$(grep -v @ "$d/hashes.txt")"
+	assert_contains "$(cat "$d/at4")" "movie ${expected_movie[0]}"
+	assert_contains "$(cat "$d/hashes.txt")" "movie@4 ${expected_movie[0]}"
+}
+
 # Test that the smoke mode (Wine) passes a run that renders every frame on
 # D3D12 without the debug layer, GPU-based validation, WARP or GL's hashes,
 # does not ask the program for GPU-based validation, and records no hashes.
@@ -336,6 +360,7 @@ overbright.rtr direct3d12 unset 1x
 flash.rtr direct3d12 unset 1x
 walls.rtr direct3d12 unset 1x
 alpha.rtr direct3d12 unset 1x
+oversize.rtr direct3d12 unset 1x
 lines.rtr direct3d12 unset 1x
 fonts.rtr direct3d12 unset 1x
 filters.rtr direct3d12 unset 1x
@@ -368,7 +393,7 @@ test_smoke_run_fails_on_missing_frames_driver_or_status()
 	chmod +x "$l/launch"
 	out=$(FAKE_OUT=$wine_lines check --smoke "$d" "$l/launch")
 	assert_contains "$out" "status 0"
-	assert_eq "$(wc -l < "$l/launches" | tr -d ' ')" 10
+	assert_eq "$(wc -l < "$l/launches" | tr -d ' ')" 11
 }
 
 # Test the usage errors and a directory without the build.

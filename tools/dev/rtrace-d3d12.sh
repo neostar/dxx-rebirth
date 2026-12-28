@@ -30,6 +30,8 @@
 # rounds UNORM ties differently from a GPU.  Every trace then runs again at
 # 4 samples (RTRACE_SAMPLES, #35) under the same conditions; rtrace-gpu
 # must say it got 4, and its lines are recorded as `TRACE@4 INDEX WxH HASH`.
+# FILE is written after each pass, so a second pass that hangs until the
+# run is killed leaves the first pass's lines.
 #
 # --smoke (Wine): the exe runs, SDL picks D3D12 and every trace renders all
 # its frames.  No debug layer or GPU-based validation is asked for or
@@ -151,6 +153,7 @@ check_all()
 	check "$flash" flash "${#expected_flash[@]}" ${1+"$1"} || rc=1
 	check "$walls" walls "${#expected_walls[@]}" ${1+"$1"} || rc=1
 	check "$alpha" alpha "${#expected_alpha[@]}" ${1+"$1"} || rc=1
+	check "$oversize" oversize "${#expected_oversize[@]}" ${1+"$1"} || rc=1
 	check "$lines_rtr" lines "${#expected_lines[@]}" ${1+"$1"} || rc=1
 	check "$fonts" fonts "${#expected_fonts[@]}" ${1+"$1"} || rc=1
 	check "$filters" filters "${#expected_filters[@]}" ${1+"$1"} || rc=1
@@ -158,15 +161,22 @@ check_all()
 	check "$movie" movie "${#expected_movie[@]}" ${1+"$1"} || rc=1
 	return "$rc"
 }
+# Write the lines recorded so far to the hashes file.
+record()
+{
+	cp "$tmp/hashes" "$hashes" && return
+	echo "rtrace-d3d12: cannot write $hashes" >&2
+	return 1
+}
 rc=0
 check_all || rc=1
-[[ $smoke -eq 1 ]] || check_all 4 || rc=1
 if [[ $smoke -eq 0 ]]; then
-	if cp "$tmp/hashes" "$hashes"; then
+	record || rc=1
+	check_all 4 || rc=1
+	if record; then
 		echo "rtrace-d3d12: frame hashes (recorded in $hashes, not compared):"
 		cat "$tmp/hashes"
 	else
-		echo "rtrace-d3d12: cannot write $hashes" >&2
 		rc=1
 	fi
 fi
