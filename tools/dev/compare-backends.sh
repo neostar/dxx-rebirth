@@ -310,4 +310,8 @@ case $rc in
 		fi ;;
 	*) echo "compare-backends: compare_frames.py failed (status $rc)" >&2; rc=1 ;;
 esac
+if [[ $backend == metal && $name == lines && $exact -eq 0 && $rc -ne 0 ]]; then
+	echo "compare-backends: note: the lines trace is past R4's p95 bound against GL on Metal" \
+		"by its line ends (ADR 2); R3 holds it to its own pins and GL goldens (#32)" >&2
+fi
 exit "$rc"

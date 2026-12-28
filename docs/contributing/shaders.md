@@ -17,7 +17,9 @@ percentile of the frames' mean FLIP error must be 0.01 or less, and the worst fr
 or less.
 
 A backend must also draw exactly what it drew before. On Metal, the committed traces that match GL
-pixel for pixel (all but `lines` and `filters`) are therefore held bit-exact. To hold any other
+pixel for pixel (all but `lines` and `filters`) are therefore held bit-exact. The `lines` trace
+fails the FLIP gate on Metal (a few pixels at line ends weigh heavily on its 64x48 frames): hold it
+to its own earlier frames with `--exact`. To hold any other
 trace or backend to its own earlier frames, keep them with `--out` before your change and compare
 the new ones with `--exact` (see "Frames from another machine"):
 

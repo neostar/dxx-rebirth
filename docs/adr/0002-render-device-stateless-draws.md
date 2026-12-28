@@ -112,6 +112,8 @@ ties, and that sticky state is what lets the alpha test leak into 2D.
   - Points: a square of round(size) pixels, at least 1, centred on the point (Apple's GL rounds
     1.5 to 2). The game's widths are whole (`linedotscale`).
   - Quads are drawn without culling, as GL culls triangles only.
+  - Against R4's FLIP gate the lines trace fails on Metal (frame 0: 0.029, over the p95 bound of
+    0.01, inside the worst bound of 0.03; 2026-12-28), so R3 holds it to its own tolerance.
   - **R3 tolerance** (Metal): on the lines trace (`lines.rtr`), loops, strips and points are
     bit-exact (frame 2 has GL's hash). The other frames cover GL's pixels but at most 14, 0, 2
     and 1 of 3072 px in frames 0, 1, 3 and 4, each

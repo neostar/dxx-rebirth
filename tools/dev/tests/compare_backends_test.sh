@@ -225,6 +225,17 @@ test_metal_own_pinned_traces_are_judged_by_flip()
 	done
 }
 
+# Test that a failing lines trace on Metal says that its line ends put it
+# past the gate and what holds it instead.
+test_failing_lines_trace_names_its_own_bound()
+{
+	local f out
+	f=$(fake_bins)
+	out=$(FAKE_POKE_GPU="300 30" cb "$f" "$REPO_ROOT/common/render/rtrace/synthetic/lines.rtr" metal)
+	assert_contains "$out" "note: the lines trace is past R4's p95 bound against GL on Metal"
+	assert_contains "$out" "status 1"
+}
+
 # Test that frames recorded elsewhere on both sides are judged by FLIP on
 # Metal, and bit for bit with --exact.
 test_recorded_frames_on_metal_by_flip_and_exact()
