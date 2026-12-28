@@ -11,6 +11,9 @@
 # DESCENT2.HOG (docs/agents/game-data.md); without either the run fails
 # before it starts anything.  REV, the commit the frames are compared with,
 # defaults to the branch point, the merge-base of HEAD and sdl-gpu-port.
+# A REV that is HEAD with nothing changed has nothing to compare (status
+# 2): pass another.  TERM, INT or HUP ends the running step, its container
+# or game with it, and then the run, with status 128 + the signal's number.
 # Both legs test the working tree.  Every run is windowless and silent.
 # Each step prints what it runs and its time; a failed step is named at the
 # end, the others still run, and the exit status is then 1 (2: usage).
@@ -65,6 +68,11 @@ else
 		{ echo "full-data.sh: no merge-base of HEAD and sdl-gpu-port; pass --base" >&2; exit 2; }
 fi
 cd "$root" || exit 1
+if [[ $rev == $(git rev-parse HEAD) ]]; then
+	changed=$(git status --porcelain) || { echo "full-data.sh: git status failed" >&2; exit 1; }
+	[[ -n $changed ]] ||
+		{ echo "full-data.sh: $rev is this clean tree's commit: nothing to compare; pass --base REV" >&2; exit 2; }
+fi
 
 # The D1 or D2 scenes of game $1: the baseline of $rev, then the tree
 # against it.
@@ -76,7 +84,8 @@ scenes()
 step_d1() { scenes d1x; }
 step_container()
 {
-	"$dev_dir/container.sh" run --data tools/dev/full-data.sh --leg container --base "$rev"
+	"$dev_dir/container.sh" run --data env "DXX_JOBS=$dev_jobs" \
+		tools/dev/full-data.sh --leg container --base "$rev"
 }
 step_games()
 {
@@ -93,7 +102,8 @@ keep_outputs()
 	local out=${DXX_FULL_DATA_OUT:-/out} d sub
 	[[ -d $out ]] || return 0
 	for d in r1 r1-d1x; do
-		for sub in baseline run build.log; do
+		# baseline.new holds the reason of a failed capture.
+		for sub in baseline baseline.new run build.log; do
 			[[ -e traces/local/$d/$sub ]] || continue
 			{ mkdir -p "$out/$d" && rm -rf "${out:?}/$d/$sub" &&
 				cp -R "traces/local/$d/$sub" "$out/$d/$sub"; } ||
@@ -102,7 +112,35 @@ keep_outputs()
 	done
 }
 
+# The job of the step that runs, its own process group.
+step=''
+# End the running step on a signal, then the run with status $1: TERM to the
+# step's group, and wait for all of it, which container.sh and run.sh need
+# to remove the container and end the game; kill what runs after 60 s.
+end_run()
+{
+	trap '' INT TERM HUP
+	if [[ -n $step ]]; then
+		kill -TERM -- -"$step" 2>/dev/null
+		for _ in $(seq 600); do
+			kill -0 -- -"$step" 2>/dev/null || break
+			sleep 0.1
+		done
+		kill -KILL -- -"$step" 2>/dev/null
+		wait "$step" 2>/dev/null
+	fi
+	exit "$1"
+}
+trap 'end_run 143' TERM
+trap 'end_run 130' INT
+trap 'end_run 129' HUP
+
 if [[ $leg == container ]]; then
+	# An earlier run's outputs must not lie beside this one's.
+	out=${DXX_FULL_DATA_OUT:-/out}
+	[[ ! -d $out ]] || rm -rf "${out:?}/r1" "${out:?}/r1-d1x" ||
+		{ echo "full-data.sh: cannot clear the earlier outputs in $out" >&2; exit 1; }
+	echo "SKIP rtrace tests: no Linux pins yet (#81)"
 	export LP_NUM_THREADS=$DXX_JOBS
 	copies=$(mktemp -d "${TMPDIR:-/tmp}/full-data.XXXXXX") ||
 		{ echo "full-data.sh: mktemp failed" >&2; exit 1; }
@@ -119,7 +157,12 @@ failed=()
 for s in "${steps[@]}"; do
 	echo "== $s"
 	start=$SECONDS
-	"step_$s" || failed+=("$s")
+	set -m
+	"step_$s" < /dev/null &
+	step=$!
+	set +m
+	wait "$step" || failed+=("$s")
+	step=''
 	echo "-- $s: $((SECONDS - start)) s"
 done
 [[ $leg != container ]] || keep_outputs || failed+=(keep_outputs)

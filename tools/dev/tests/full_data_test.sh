@@ -33,7 +33,9 @@ EOF_FAKE
 	done
 	{ tgit -C "$r" add tools && tgit -C "$r" commit -q -m base &&
 		tgit -C "$r" branch sdl-gpu-port &&
-		tgit -C "$r" commit -q --allow-empty -m change; } || die "making the repository failed"
+		tgit -C "$r" commit -q --allow-empty -m change &&
+		printf '%s\n' /d1 /d2 /calls /data_dirs /traces /keep /stopped /pids \
+			>> "$r/.git/info/exclude"; } || die "making the repository failed"
 	printf '%s\n' "$r"
 }
 
@@ -53,11 +55,11 @@ test_runs_d1_here_and_the_rest_in_the_container()
 	local r out rc base
 	r=$(make_full_data_repo) || die "make_full_data_repo failed"
 	base=$(tgit -C "$r" rev-parse sdl-gpu-port)
-	out=$(full_data "$r" 2>&1) && rc=0 || rc=$?
+	out=$(DXX_JOBS=3 full_data "$r" 2>&1) && rc=0 || rc=$?
 	assert_eq "$rc" 0 "$out"
 	assert_eq "$(cat "$r/calls")" "r1 capture --base $base [game=d1x sdl3=1]
 r1 check --base $base [game=d1x sdl3=1]
-container run --data tools/dev/full-data.sh --leg container --base $base [game= sdl3=]"
+container run --data env DXX_JOBS=3 tools/dev/full-data.sh --leg container --base $base [game= sdl3=]"
 	assert_contains "$out" "full-data.sh: passed"
 }
 
@@ -68,14 +70,15 @@ test_container_leg_checks_both_games()
 {
 	local r out rc head
 	r=$(make_full_data_repo) || die "make_full_data_repo failed"
-	head=$(tgit -C "$r" rev-parse HEAD)
-	out=$(full_data "$r" --leg container --base HEAD 2>&1) && rc=0 || rc=$?
+	head=$(tgit -C "$r" rev-parse HEAD~1)
+	out=$(full_data "$r" --leg container --base HEAD~1 2>&1) && rc=0 || rc=$?
 	assert_eq "$rc" 0 "$out"
 	assert_eq "$(cat "$r/calls")" "build dev sdl3=1 d1x=1 d2x=1 build/dev-sdl3/d1x-rebirth/d1x-rebirth build/dev-sdl3/d2x-rebirth/d2x-rebirth [game= sdl3=]
 r1 capture --base $head [game=d2x sdl3=1]
 r1 check --base $head [game=d2x sdl3=1]
 r1 capture --base $head [game=d1x sdl3=1]
 r1 check --base $head [game=d1x sdl3=1]"
+	assert_contains "$out" "SKIP rtrace tests: no Linux pins yet (#81)"
 }
 
 # Test that a failed step fails the run and is named, that the other steps
@@ -117,13 +120,71 @@ test_container_leg_keeps_its_logs()
 	local r out rc keep
 	r=$(make_full_data_repo) || die "make_full_data_repo failed"
 	keep=$r/keep
-	mkdir -p "$keep" "$r"/traces/local/r1{,-d1x}/{run,src}
+	mkdir -p "$keep/r1/run" "$keep/r1-d1x/baseline.new" "$r"/traces/local/r1{,-d1x}/{run,src} \
+		"$r/traces/local/r1/baseline.new"
+	echo old > "$keep/r1/run/old.log"
+	echo old > "$keep/r1-d1x/baseline.new/old.log"
+	echo failed > "$r/traces/local/r1/baseline.new/s1.out"
 	echo frames > "$r/traces/local/r1/run/demo.log"
 	echo frames > "$r/traces/local/r1-d1x/run/d1.log"
 	out=$(DXX_FULL_DATA_OUT=$keep full_data "$r" --leg container 2>&1) && rc=0 || rc=$?
 	assert_eq "$rc" 0 "$out"
 	assert_eq "$(cat "$keep/r1/run/demo.log" "$keep/r1-d1x/run/d1.log")" $'frames\nframes'
 	[[ ! -e $keep/r1/src ]] || fail "the build tree was kept"
+	assert_eq "$(cat "$keep/r1/baseline.new/s1.out")" failed
+	[[ ! -e $keep/r1/run/old.log && ! -e $keep/r1-d1x/baseline.new ]] ||
+		fail "an earlier run's outputs were left"
+}
+
+# Test that a base that is the clean tree's own commit is refused, and that
+# the same base with a changed tree is compared.
+test_base_equal_to_a_clean_tree_is_refused()
+{
+	local r out rc
+	r=$(make_full_data_repo) || die "make_full_data_repo failed"
+	tgit -C "$r" branch -f sdl-gpu-port HEAD
+	out=$(full_data "$r" 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 2 "$out"
+	assert_contains "$out" "nothing to compare; pass --base REV"
+	[[ ! -e $r/calls ]] || fail "something ran: $(cat "$r/calls")"
+	echo '# changed' >> "$r/tools/dev/build.sh"
+	out=$(full_data "$r" 2>&1) && rc=0 || rc=$?
+	assert_eq "$rc" 0 "$out"
+}
+
+# Test that TERM or HUP to the run alone ends the step that runs, and what
+# it started, before the run ends with the signal's status.
+test_a_signal_ends_the_running_step()
+{
+	local r sig rc job
+	r=$(make_full_data_repo) || die "make_full_data_repo failed"
+	cat > "$r/tools/dev/r1.sh" <<EOF_HANG
+#!/usr/bin/env bash
+# A step that takes 0.5 s to stop, as a container's removal does.
+trap 'sleep 0.5; echo stopped >> "$r/stopped"; exit 143' TERM HUP
+sleep 30 &
+echo "\$\$ \$!" > "$r/pids"
+wait
+EOF_HANG
+	chmod +x "$r/tools/dev/r1.sh"
+	tgit -C "$r" commit -q -a -m hang || die "commit failed"
+	for sig in TERM:143 HUP:129; do
+		rm -f "$r/pids" "$r/stopped"
+		full_data "$r" > "$r/traces.out" 2>&1 &
+		job=$!
+		for _ in $(seq 100); do
+			[[ -s $r/pids ]] && break
+			sleep 0.1
+		done
+		[[ -s $r/pids ]] || die "the step did not start: $(cat "$r/traces.out")"
+		kill -s "${sig%:*}" "$job"
+		wait "$job" && rc=0 || rc=$?
+		assert_eq "$rc" "${sig#*:}" "${sig%:*}: $(cat "$r/traces.out")"
+		[[ -e $r/stopped ]] || fail "${sig%:*}: the run ended before its step"
+		# shellcheck disable=SC2046  # two pids
+		! kill -0 $(cat "$r/pids") 2>/dev/null || fail "${sig%:*}: the step still runs"
+		rm -f "$r/traces.out"
+	done
 }
 
 # Test that missing data fails the run with the reason before anything
