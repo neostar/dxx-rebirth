@@ -960,11 +960,22 @@ struct claimed_window
 	}
 	void prepare(resource_ledger &l)
 	{
-		format = SDL_GetGPUSwapchainTextureFormat(gpu, window);
-		if (format == SDL_GPU_TEXTUREFORMAT_INVALID)
-			sdl_failed("SDL_GetGPUSwapchainTextureFormat");
-		pipeline = build_window_pipeline(gpu, l, format);
+		match_format(l);
 		triangle = create_window_triangle(gpu, l);
+	}
+	/* Builds the pipeline for the swapchain's format, unless it has it.  SDL
+	 * may change the format when it makes the swapchain again, which an
+	 * acquire can do.
+	 */
+	void match_format(resource_ledger &l)
+	{
+		const auto now{SDL_GetGPUSwapchainTextureFormat(gpu, window)};
+		if (now == SDL_GPU_TEXTUREFORMAT_INVALID)
+			sdl_failed("SDL_GetGPUSwapchainTextureFormat");
+		if (now == format)
+			return;
+		pipeline = build_window_pipeline(gpu, l, now);
+		format = now;
 	}
 	void release()
 	{
@@ -1026,7 +1037,7 @@ struct device::state
 
 	/* The claimed window, or null. */
 	[[nodiscard]]
-	const claimed_window *shown_window() const
+	claimed_window *shown_window() const
 	{
 		return window && window->window != nullptr ? window.get() : nullptr;
 	}
@@ -1081,7 +1092,7 @@ struct device::state
 	 */
 	void show()
 	{
-		const auto *const w{shown_window()};
+		auto *const w{shown_window()};
 		if (w == nullptr)
 			return;
 		if (!window_takes_frames(SDL_GetWindowFlags(w->window)))
@@ -1098,17 +1109,29 @@ struct device::state
 		/* From here cb must be submitted: SDL refuses to cancel a buffer
 		 * that acquired a texture.
 		 */
-		const bool takes{texture != nullptr && size.width != 0 && size.height != 0};
-		std::optional<std::string> failed;
-		if (takes && !draw_presented(cb.get(), *w, texture))
-			failed = sdl_error("SDL_BeginGPURenderPass");
-		cb.submit();
-		if (failed)
-			throw std::runtime_error(failed.value());
-		if (takes)
-			++window_frames.drawn;
-		else
+		if (texture == nullptr || size.width == 0 || size.height == 0)
+		{
+			cb.submit();
 			skip_window_frame();
+			return;
+		}
+		bool drew{false};
+		std::string failed;
+		try
+		{
+			w->match_format(*ledger);
+			drew = draw_presented(cb.get(), *w, texture);
+			if (!drew)
+				failed = sdl_error("SDL_BeginGPURenderPass");
+		}
+		catch (const std::runtime_error &e)
+		{
+			failed = e.what();
+		}
+		cb.submit();
+		if (!drew)
+			throw std::runtime_error(failed);
+		++window_frames.drawn;
 	}
 
 	/* The single-sample image of what was drawn, which present copies and
@@ -1461,6 +1484,11 @@ present_mode device::set_vsync(const bool vsync, const macos_immediate m)
 		sdl_failed("SDL_SetGPUSwapchainParameters");
 	w.mode = mode;
 	return mode;
+}
+
+SDL_GPUDevice *device::gpu() const
+{
+	return state_->gpu.get();
 }
 
 device::window_frame_counts device::window_frames() const

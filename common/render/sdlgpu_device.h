@@ -36,6 +36,7 @@
 #include "common/render/sdlgpu_frame.h"
 #include "common/render/sdlgpu_probe.h"
 
+struct SDL_GPUDevice;
 struct SDL_Window;
 
 namespace dcx::render::sdlgpu {
@@ -320,6 +321,9 @@ class device final : public render::device
 	 */
 	[[nodiscard]]
 	frame::fixes viewport_fixes() const;
+	/* Test surface: SDL's device, which this one owns. */
+	[[nodiscard]]
+	SDL_GPUDevice *gpu() const;
 	/* The driver SDL chose: metal, vulkan or direct3d12. */
 	[[nodiscard]]
 	std::string driver() const;

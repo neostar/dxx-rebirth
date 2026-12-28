@@ -2257,6 +2257,35 @@ BOOST_AUTO_TEST_CASE(a_thousand_skipped_frames_keep_the_buffers_bounded)
 	BOOST_TEST(growth_while_minimised(target, 1, 1000) <= 4);
 }
 
+/* Test that a swapchain whose format changes under the claim, as SDL's
+ * Vulkan backend may change it when it makes the swapchain again, still
+ * gets each frame, through a pipeline built once for the new format.
+ */
+BOOST_AUTO_TEST_CASE(presents_after_the_swapchain_changes_its_format)
+{
+	const auto w{make_hidden_window()};
+	const auto d{sdlgpu::device::create(test_config(target))};
+	const auto claim{d->claim(w.get())};
+	BOOST_REQUIRE(claim);
+	d->present();
+	constexpr auto linear{SDL_GPU_SWAPCHAINCOMPOSITION_SDR_LINEAR};
+	if (!SDL_WindowSupportsGPUSwapchainComposition(d->gpu(), w.get(), linear))
+	{
+		std::cout << "sdlgpu: no second swapchain format to test\n";
+		return;
+	}
+	using kind = sdlgpu::resource_ledger::kind;
+	const auto built{d->ledger()->created_count(kind::pipeline)};
+	const auto counts{d->ledger()->counts()};
+	BOOST_REQUIRE(
+	    SDL_SetGPUSwapchainParameters(d->gpu(), w.get(), linear, SDL_GPU_PRESENTMODE_VSYNC));
+	d->present();
+	d->present();
+	BOOST_TEST(d->ledger()->created_count(kind::pipeline) - built == 1u);
+	BOOST_TEST((d->ledger()->counts() == counts));
+	BOOST_TEST(d->window_frames().drawn == 3u);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 /* Test the D3D12 clear-value rule (sdlgpu_clears.h) without a GPU: the
