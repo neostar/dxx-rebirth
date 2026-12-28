@@ -9,7 +9,7 @@
 
 #include <cmath>
 
-#include "common/sdl/dxx-sdl.h"
+#include "common/sdl/window_state.h"
 
 namespace dcx::sdl {
 
@@ -45,13 +45,29 @@ inline pixel_point window_to_pixels(const window_point p, const float density)
 	        .y = static_cast<int>(std::floor(p.y * scale))};
 }
 
-#if SDL_MAJOR_VERSION == 3
-/* The pixel `p` lands on in `window`. */
-[[nodiscard]]
-inline pixel_point window_to_pixels(SDL_Window *const window, const window_point p)
+/* What a window shows: a canvas, stretched over the window's pixels where the
+ * sizes differ, as SDL_GPU shows one whose new size it refused.
+ */
+struct canvas_view
 {
-	return window_to_pixels(p, window ? SDL_GetWindowPixelDensity(window) : 0.f);
+	/* The window's pixels per window coordinate. */
+	float density{0.f};
+	pixel_size window{};
+	pixel_size canvas{};
+};
+
+/* The pixel of the canvas seen at a point in window coordinates. */
+[[nodiscard]]
+inline pixel_point window_to_canvas(const window_point p, const canvas_view &v)
+{
+	if (v.canvas == v.window || v.window.width <= 0 || v.window.height <= 0)
+		return window_to_pixels(p, v.density);
+	const auto stretched{[](const float at, const int canvas, const int window) {
+		return at * static_cast<float>(canvas) / static_cast<float>(window);
+	}};
+	return window_to_pixels({.x = stretched(p.x, v.canvas.width, v.window.width),
+	                         .y = stretched(p.y, v.canvas.height, v.window.height)},
+	                        v.density);
 }
-#endif
 
 }

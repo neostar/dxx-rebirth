@@ -43,6 +43,7 @@
 #include "common/debug/input_script.h"
 #include "common/sdl/gamepad_layout.h"
 #include "common/sdl/virtual_joystick.h"
+#include "common/sdl/window_coords.h"
 
 // clang-format off
 #include "tools/dev/upstream_begin.h"
@@ -120,6 +121,14 @@ CCfg CGameCfg;
 
 // NOLINTNEXTLINE(readability-identifier-naming): the game's name for its window
 SDL_Window *g_pRebirthSDLMainWindow;
+
+#if SDL_MAJOR_VERSION == 3
+/* The cursor stays out of this test. */
+sdl::pixel_point gr_canvas_point(const sdl::window_point p)
+{
+	return sdl::window_to_pixels(p, 1.f);
+}
+#endif
 
 /* The controls menu's labels, which kconfig.cpp defines. */
 joybutton_text_t joybutton_text;

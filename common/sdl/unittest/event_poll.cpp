@@ -193,6 +193,12 @@ window_event_result joy_device_removed(const SDL_JoyDeviceEvent *)
 
 void gr_handle_window_event(const SDL_Event &)
 {}
+
+/* No canvas here: every window has one pixel to a point. */
+sdl::pixel_point gr_canvas_point(const sdl::window_point p)
+{
+	return sdl::window_to_pixels(p, 1.f);
+}
 #else
 window_event_result gc_button_handler(const SDL_ControllerButtonEvent *)
 {

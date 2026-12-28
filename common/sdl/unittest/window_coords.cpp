@@ -15,7 +15,10 @@
 #define BOOST_TEST_MODULE Rebirth window coords
 #include <boost/test/unit_test.hpp>
 
+using dcx::sdl::canvas_view;
 using dcx::sdl::pixel_point;
+using dcx::sdl::window_point;
+using dcx::sdl::window_to_canvas;
 using dcx::sdl::window_to_pixels;
 
 /* Test that at density 1 a point is its own pixel. */
@@ -57,4 +60,28 @@ BOOST_AUTO_TEST_CASE(fractional_density_lands_on_the_pixel_the_point_starts_in)
 BOOST_AUTO_TEST_CASE(unknown_density_keeps_the_point)
 {
 	BOOST_TEST((window_to_pixels({.x = 9, .y = 4}, 0.f) == pixel_point{.x = 9, .y = 4}));
+}
+
+/* Test that on a canvas of another size than the window, which shows it
+ * stretched, the cursor is on the canvas pixel seen under it, up to the last.
+ */
+BOOST_AUTO_TEST_CASE(a_stretched_canvas_has_the_pixel_seen_under_the_cursor)
+{
+	const canvas_view stretched{.density = 2.f, .window = {1600, 1200}, .canvas = {1280, 960}};
+	BOOST_TEST((window_to_canvas({.x = 400, .y = 300}, stretched) == pixel_point{640, 480}));
+	BOOST_TEST((window_to_canvas({.x = 799.5f, .y = 599.5f}, stretched) == pixel_point{1279, 959}));
+	BOOST_TEST((window_to_canvas({.x = -0.25f, .y = 0}, stretched) == pixel_point{-1, 0}));
+}
+
+/* Test that a canvas that covers the window has the window's own pixels, and
+ * so has one beside a window without any (a minimised one).
+ */
+BOOST_AUTO_TEST_CASE(a_canvas_of_the_windows_size_has_its_pixels)
+{
+	constexpr window_point p{.x = 3, .y = 5};
+	BOOST_TEST(
+	    (window_to_canvas(p, {.density = 1.5f, .window = {1201, 901}, .canvas = {1201, 901}}) ==
+		 window_to_pixels(p, 1.5f)));
+	BOOST_TEST((window_to_canvas(p, {.density = 0.f, .window = {0, 0}, .canvas = {640, 480}}) ==
+	            pixel_point{3, 5}));
 }

@@ -22,6 +22,7 @@
 #include "common/sdl/dxx-sdl.h"
 #include "common/sdl/load_pump.h"
 #include "common/sdl/sdl_deleter.h"
+#include "common/sdl/window_coords.h"
 #include "common/sdl/window_state.h"
 #include "dxxsconf.h"
 
@@ -575,6 +576,10 @@ void gr_handle_window_event(const SDL_Event &event);
 /* The SDL_GPU device the game draws through, null when the renderer is GL. */
 [[nodiscard]]
 sdl::sdl_display_ops::gpu_device *gr_gpu_device();
+
+/* The canvas pixel seen at p in the game's window. */
+[[nodiscard]]
+sdl::pixel_point gr_canvas_point(sdl::window_point p);
 
 /* The window's visibility for the frame pacer: visible before the window
  * exists.

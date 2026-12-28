@@ -1318,6 +1318,17 @@ void gr_handle_window_event(const SDL_Event &event)
 		sdl::handle_window_event(*main_display, event, dsx::pixel_size_of(Game_screen_mode), sdl::sdl_display_ops{}, dsx::canvas_follower{});
 }
 
+sdl::pixel_point gr_canvas_point(const sdl::window_point p)
+{
+	using ops = sdl::sdl_display_ops;
+	const auto window{g_pRebirthSDLMainWindow};
+	const auto pixels{ops::window_pixels(window)};
+	/* GL draws at the window's pixels; SDL_GPU stretches a canvas that did
+	 * not get the window's size.
+	 */
+	return window_to_canvas(p, {.density = SDL_GetWindowPixelDensity(window), .window = pixels, .canvas = gr_gpu_device() ? dsx::canvas_follower::canvas_size() : pixels});
+}
+
 visibility gr_window_visibility()
 {
 	return main_display ? main_display->state.vis() : visibility::visible;

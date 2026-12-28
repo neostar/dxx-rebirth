@@ -222,10 +222,11 @@ in `SDL_hints.h` and serves sdl2-compat; the helper is the supported path.
 ## Cursor coordinates and warp (#43)
 
 The game's virtual cursor (summed `xrel`) and `mouse_flush`'s `SDL_GetMouseState` are window
-coordinates, while menus hit-test canvases in pixels. `mouse_get_pos` converts with the window
-module's `window_to_pixels` (`common/sdl/window_coords.h`, `sdl-window.md` §4). On SDL3 the
-cursor is a float: cut to whole points, it would skip every odd pixel at density 2. Flight deltas
-stay in window coordinates, so the mouse turns the ship the same at every density.
+coordinates, while menus hit-test canvases in pixels. `mouse_get_pos` converts with
+`gr_canvas_point` and the window module's `window_to_canvas` (`common/sdl/window_coords.h`,
+`sdl-window.md` §4). On SDL3 the cursor is a float: cut to whole points, it would skip every odd
+pixel at density 2. Flight deltas stay in window coordinates, so the mouse turns the ship the same
+at every density.
 Warps in relative mode emit no motion by default (`SDL_HINT_MOUSE_RELATIVE_WARP_MOTION`
 [S7:2940-2953]); the game never warps, and needs no warp.
 

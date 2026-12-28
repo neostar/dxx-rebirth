@@ -162,8 +162,10 @@ Retina display draws 2048x1536. `common/sdl/display.h` holds the rules and
 - A fullscreen request can end without an event: on macOS a failed entry sends none
   (`windowDidFailToEnterFullScreen`). So a new resolution first waits for an unconfirmed request and
   takes the window as SDL has it.
-- Mouse positions are window coordinates, fractions included; `window_to_pixels`
-  (`common/sdl/window_coords.h`) is the one conversion.
+- Mouse positions are window coordinates, fractions included; `window_to_canvas`
+  (`common/sdl/window_coords.h`) is the one conversion, `gr_canvas_point` its use in the game. The
+  canvas has the window's pixels, except where SDL_GPU refused the window's new size: it then shows
+  the old canvas stretched, and the cursor is on the pixel seen under it.
 - **A hidden harness window has density 1** (owner, 2026-12-28), and content scale 1 for the same
   reason: its frames are the configured size and compare with earlier runs and other machines. So
   no hidden run shows a density bug. To look for one, add the flag to the hidden case of `window_flags` for a throwaway

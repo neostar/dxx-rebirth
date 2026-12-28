@@ -22,7 +22,7 @@
 #include "common/sdl/mouse_input.h"
 #endif
 #if SDL_MAJOR_VERSION == 3
-#include "common/sdl/window_coords.h"
+#include "common/sdl/display.h"
 #endif
 
 #include "maths.h"
@@ -235,8 +235,8 @@ std::tuple<int, int, int> mouse_get_pos()
 {
 	//event_poll();		// Have to assume this is called in event_process, because event_poll can cause a window to close (depending on what the user does)
 #if SDL_MAJOR_VERSION == 3
-	/* The cursor is in window coordinates; menus hit-test in pixels. */
-	const auto [x, y]{sdl::window_to_pixels(g_pRebirthSDLMainWindow, {.x = Mouse.x, .y = Mouse.y})};
+	/* The cursor is in window coordinates; menus hit-test in canvas pixels. */
+	const auto [x, y]{gr_canvas_point({.x = Mouse.x, .y = Mouse.y})};
 	return {
 		x,
 		y,
