@@ -38,10 +38,10 @@
 int main(const int argc, char **const argv)
 {
 	namespace render = dcx::render;
-	return render::rtrace::run(
-	    argc, argv, "rtrace",
-	    [](const render::extent target, const std::function<void(render::device &)> &use) {
-		    render::rtrace::gl_host host{target};
-		    use(host.device());
-	    });
+	return render::rtrace::run(argc, argv, "rtrace",
+	                           [](const render::extent target, const std::uint32_t samples,
+	                              const render::rtrace::use_device &use) {
+		                           render::rtrace::gl_host host{target, samples};
+		                           use(host.device(), host.samples());
+	                           });
 }

@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <memory>
 
 #include "common/render/gl_device.h"
@@ -32,13 +33,16 @@ class gl_host
 {
 	struct sdl_window;
 	std::unique_ptr<sdl_window> window_;
+	std::uint32_t samples_;
 	render::gl_device device_;
 
   public:
-	/* Throws std::runtime_error, with SDL's message, when SDL's video, the
-	 * window or the context cannot be had.
+	/* A window of samples samples per pixel, 1 for none.  Throws
+	 * std::runtime_error, with SDL's message, when SDL's video, the window
+	 * or the context cannot be had; a context may give fewer samples than
+	 * asked (samples() tells).
 	 */
-	explicit gl_host(extent target);
+	explicit gl_host(extent target, std::uint32_t samples = 1);
 	~gl_host();
 	gl_host(const gl_host &) = delete;
 	gl_host &operator=(const gl_host &) = delete;
@@ -48,6 +52,14 @@ class gl_host
 	render::gl_device &device()
 	{
 		return device_;
+	}
+	/* The samples per pixel the context has, as GL_SAMPLES says: 1 without
+	 * multisampling.
+	 */
+	[[nodiscard]]
+	std::uint32_t samples() const
+	{
+		return samples_;
 	}
 };
 

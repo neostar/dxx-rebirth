@@ -63,8 +63,10 @@ while :; do sleep 0.2; done
 # leaves the last frame out, R2_FAKE_REPLAY_SILENT=1 writes nothing,
 # R2_FAKE_REPLAY_EXIT=N exits N, R2_FAKE_REPLAY_HANG=1 hangs, and
 # R2_FAKE_SAME_RECORDS=1 gives the game's record hashes also for a frame it
-# drew otherwise.
+# drew otherwise.  An RTRACE_SAMPLES in its environment, which would replay
+# multisampled, makes it exit 9.
 stub_rtrace='#!/usr/bin/env bash
+[[ -z ${RTRACE_SAMPLES-} ]] || exit 9
 if [[ -n ${R2_FAKE_REPLAY_HANG-} ]]; then
 	echo $$ > "$RTRACE_GAME_LOG.pid"
 	while :; do sleep 1; done
@@ -189,7 +191,8 @@ test_equal_replay_passes()
 	r2_mac_only
 	d=$(r2_setup)
 	# Settings of the caller's run do not reach this one.
-	out=$(DXX_DBG_RECORD_HASHES=/x DXX_DBG_INPUT_SCRIPT=/x r2_run "$d" 2>&1) && rc=0 || rc=$?
+	out=$(DXX_DBG_RECORD_HASHES=/x DXX_DBG_INPUT_SCRIPT=/x RTRACE_SAMPLES=4 r2_run "$d" 2>&1) &&
+		rc=0 || rc=$?
 	assert_eq "$rc" 0 "$out"
 	assert_contains "$out" "R2: 9/9 frames identical (5 of the demo's)"
 	assert_contains "$out" "r2.sh: passed"

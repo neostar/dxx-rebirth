@@ -14,6 +14,7 @@
 #include <exception>
 #include <expected>
 #include <fstream>
+#include <initializer_list>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -78,6 +79,14 @@ std::uint64_t bottom_first_hash(const render::replayed_frame &f)
 
 }
 
+std::optional<std::uint32_t> parse_samples(const std::string_view text)
+{
+	for (const std::uint32_t n : {1u, 2u, 4u})
+		if (text == std::to_string(n))
+			return n;
+	return {};
+}
+
 int replay_file(const std::string_view path, std::ostream &log, const device_host &host,
                 const std::string_view name, const replay_outputs &outputs)
 {
@@ -111,7 +120,14 @@ int replay_file(const std::string_view path, std::ostream &log, const device_hos
 	}
 	unsigned frames{0};
 	std::expected<void, render::trace::read_error> done;
-	host(h.value().target, [&](render::device &d) {
+	const std::uint32_t wanted{outputs.samples.value_or(1)};
+	std::uint32_t got{0};
+	host(h.value().target, wanted, [&](render::device &d, const std::uint32_t samples) {
+		got = samples;
+		if (outputs.samples)
+			std::cerr << name << ": " << got << " samples\n";
+		if (got != wanted)
+			return;
 		std::optional<render::record_hash_device> hasher;
 		if (outputs.record_log)
 			hasher.emplace(
@@ -130,6 +146,12 @@ int replay_file(const std::string_view path, std::ostream &log, const device_hos
 				                                          bottom_first_hash(f));
 		});
 	});
+	if (got != wanted)
+	{
+		std::cerr << name << ": " << path << ": asked for " << wanted << " samples, got " << got
+		          << '\n';
+		return 1;
+	}
 	if (!done)
 	{
 		std::cerr << name << ": " << path << ": " << render::trace::to_string(done.error())
@@ -174,6 +196,16 @@ int run(const int argc, char **const argv, const char *const name, const device_
 		    << ": RTRACE_RECORD_HASHES and RTRACE_RECORD_HASH_FRAMES=FIRST-LAST go together\n";
 		return 2;
 	}
+	std::optional<std::uint32_t> samples;
+	if (const char *const env{std::getenv("RTRACE_SAMPLES")})
+	{
+		samples = parse_samples(env);
+		if (!samples)
+		{
+			std::cerr << name << ": RTRACE_SAMPLES=" << env << " is not 1, 2 or 4\n";
+			return 2;
+		}
+	}
 	try
 	{
 		std::ofstream record_log;
@@ -200,7 +232,8 @@ int run(const int argc, char **const argv, const char *const name, const device_
 		                             .game_log = game_log.is_open() ? &game_log : nullptr,
 		                             .record_log = hashes ? &record_log : nullptr,
 		                             .record_frames =
-		                                 range.value_or(frame_range{.first = 0, .last = 0})};
+		                                 range.value_or(frame_range{.first = 0, .last = 0}),
+		                             .samples = samples};
 		int rc{0};
 		if (args.size() == 2)
 			rc = replay_file(args[1], std::cout, host, name, outputs);

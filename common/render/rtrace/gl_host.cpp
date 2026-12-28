@@ -74,14 +74,18 @@ struct video_subsystem
 };
 
 /* Asks for the default framebuffer the game's window has: 8 bits a colour
- * channel, a 24-bit depth buffer, double buffered.
+ * channel, a 24-bit depth buffer, double buffered, and, above 1, samples
+ * samples per pixel, as the game's Multisample does.
  */
-void set_gl_attributes()
+void set_gl_attributes(const std::uint32_t samples)
 {
+	const bool multisample{samples > 1};
 	for (const auto [attribute, value] :
 	     {std::pair{SDL_GL_RED_SIZE, 8}, std::pair{SDL_GL_GREEN_SIZE, 8},
 	      std::pair{SDL_GL_BLUE_SIZE, 8}, std::pair{SDL_GL_DEPTH_SIZE, 24},
-	      std::pair{SDL_GL_DOUBLEBUFFER, 1}})
+	      std::pair{SDL_GL_DOUBLEBUFFER, 1},
+	      std::pair{SDL_GL_MULTISAMPLEBUFFERS, multisample ? 1 : 0},
+	      std::pair{SDL_GL_MULTISAMPLESAMPLES, multisample ? static_cast<int>(samples) : 0}})
 	{
 #if SDL_MAJOR_VERSION == 2
 		if (SDL_GL_SetAttribute(attribute, value) != 0)
@@ -124,8 +128,8 @@ struct gl_host::sdl_window
 	video_subsystem video;
 	sdl::sdl_unique_ptr<SDL_Window, SDL_DestroyWindow> window;
 	gl_context context;
-	explicit sdl_window(const extent target)
-	    : window{(set_gl_attributes(), create_window(target))},
+	explicit sdl_window(const extent target, const std::uint32_t samples)
+	    : window{(set_gl_attributes(samples), create_window(target))},
 	      context{SDL_GL_CreateContext(window.get())}
 	{
 		if (!context)
@@ -174,7 +178,7 @@ bool has_gl_extension(const char *name)
 struct gl_host::sdl_window
 {
 	[[noreturn]]
-	explicit sdl_window(extent)
+	explicit sdl_window(extent, std::uint32_t)
 	{
 		throw std::runtime_error("rtrace: needs SDL 2 or 3; SDL 1.2 has no hidden windows");
 	}
@@ -195,6 +199,17 @@ bool has_gl_extension(const char *)
 
 namespace {
 
+/* The samples per pixel of the context's framebuffer, 1 without
+ * multisampling, whose GL_SAMPLES is 0.
+ */
+[[nodiscard]]
+std::uint32_t context_samples()
+{
+	GLint samples{0};
+	glGetIntegerv(GL_SAMPLES, &samples);
+	return samples > 1 ? static_cast<std::uint32_t>(samples) : 1u;
+}
+
 /* The context's GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, 0 without the
  * extension.
  */
@@ -209,8 +224,8 @@ float context_max_anisotropy()
 
 }
 
-gl_host::gl_host(const extent target)
-    : window_{std::make_unique<sdl_window>(target)},
+gl_host::gl_host(const extent target, const std::uint32_t samples)
+    : window_{std::make_unique<sdl_window>(target, samples)}, samples_{context_samples()},
       device_{render::gl_caps(context_max_anisotropy()),
 	          {
                   .swap = [w = window_.get()] { w->swap(); },

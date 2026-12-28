@@ -116,6 +116,14 @@ render::draw_call flat_draw(const render::topology t, const std::span<const rend
 constexpr std::array<float, 4> red{{1, 0, 0, 1}};
 constexpr std::array<float, 2> no_uv{{0, 0}};
 
+/* The replay's host on GL's hidden window, as rtrace's. */
+void gl_replay_host(const render::extent t, const std::uint32_t samples,
+                    const render::rtrace::use_device &use)
+{
+	render::rtrace::gl_host h{t, samples};
+	use(h.device(), h.samples());
+}
+
 bool every_pixel_is(const std::span<const std::uint8_t> rgb, const std::array<std::uint8_t, 3> p)
 {
 	for (std::size_t i{0}; i + 2 < rgb.size(); i += 3)
@@ -222,6 +230,77 @@ BOOST_AUTO_TEST_CASE(hidden_window_draws)
 	const quad q{red};
 	d.draw(q.call);
 	BOOST_TEST(every_pixel_is(drawing(d), {{255, 0, 0}}));
+}
+
+/* Test that the host gets the samples asked of its window, and resolves an
+ * edge half across a pixel's four samples to half of its colour, in the image
+ * being drawn and the presented one; 1 sample, the default, does not.
+ */
+BOOST_AUTO_TEST_CASE(hidden_window_draws_multisampled)
+{
+	/* Half across row 24 from the bottom, the 23rd from the top. */
+	constexpr float half_row_y{24.5f / target.height};
+	constexpr std::size_t half_row{target.height - 1 - 24};
+	const auto red_at{[](const bytes &rgb) { return rgb.at(half_row * target.width * 3); }};
+	const quad q{{{1, 1, 1, 1}}, half_row_y};
+	{
+		render::rtrace::gl_host host{target, 4};
+		BOOST_TEST(host.samples() == 4u);
+		auto &d{host.device()};
+		d.clear({.color = true, .depth = true});
+		d.draw(q.call);
+		BOOST_TEST((red_at(drawing(d)) == 127 || red_at(drawing(d)) == 128));
+		d.present();
+		bytes rgb(render::image_bytes(target, render::pixel_format::rgb8));
+		d.read_pixels(render::read_source::presented, {.x = 0, .y = 0, .size = target},
+		              render::pixel_format::rgb8, rgb);
+		BOOST_TEST((red_at(rgb) == 127 || red_at(rgb) == 128));
+	}
+	render::rtrace::gl_host host{target};
+	BOOST_TEST(host.samples() == 1u);
+	auto &d{host.device()};
+	d.clear({.color = true, .depth = true});
+	d.draw(q.call);
+	BOOST_TEST((red_at(drawing(d)) == 0 || red_at(drawing(d)) == 255));
+}
+
+/* Test that RTRACE_SAMPLES takes 1, 2 and 4 and nothing else. */
+BOOST_AUTO_TEST_CASE(sample_counts_of_the_environment)
+{
+	BOOST_TEST(render::rtrace::parse_samples("1").value_or(0) == 1u);
+	BOOST_TEST(render::rtrace::parse_samples("2").value_or(0) == 2u);
+	BOOST_TEST(render::rtrace::parse_samples("4").value_or(0) == 4u);
+	for (const auto *const bad : {"", "0", "3", "8", "4x", " 4", "44"})
+		BOOST_TEST(!render::rtrace::parse_samples(bad).has_value(), "accepted " << bad);
+}
+
+/* Test that a replay asked for samples its host did not get fails, without
+ * a frame, and that one that got them succeeds.
+ */
+BOOST_AUTO_TEST_CASE(replay_fails_without_the_samples_asked)
+{
+	const auto &suite{boost::unit_test::framework::master_test_suite()};
+	BOOST_REQUIRE(suite.argc == 12);
+	// NOLINTNEXTLINE(clang-diagnostic-unsafe-buffer-usage-in-container): argv holds argc pointers
+	const std::span<char *const> args{suite.argv, static_cast<std::size_t>(suite.argc)};
+	const render::rtrace::device_host one_sample{
+	    [](const render::extent t, std::uint32_t, const render::rtrace::use_device &use) {
+		    gl_replay_host(t, 1, use);
+	    }};
+	std::ostringstream refused, records;
+	BOOST_TEST(render::rtrace::replay_file(args[1], refused, one_sample, "test-rtrace",
+	                                       {.frames_dir = {},
+	                                        .game_log = nullptr,
+	                                        .record_log = &records,
+	                                        .record_frames = {.first = 0, .last = 1},
+	                                        .samples = 4}) == 1);
+	BOOST_TEST(refused.str().empty());
+	BOOST_TEST(records.str().empty());
+	std::ostringstream taken;
+	BOOST_TEST(render::rtrace::replay_file(
+	               args[1], taken, render::rtrace::device_host{gl_replay_host}, "test-rtrace",
+	               {.frames_dir = {}, .game_log = nullptr, .samples = 4}) == 0);
+	BOOST_TEST(!taken.str().empty());
 }
 
 /* Test that the adapter on the host keeps the alpha test: an unblended draw
@@ -1346,11 +1425,7 @@ BOOST_AUTO_TEST_CASE(replay_writes_each_frame_to_the_frames_directory)
 	               ("test-rtrace-frames-" + std::to_string(::getpid()))};
 	std::filesystem::remove_all(dir);
 	BOOST_REQUIRE(std::filesystem::create_directory(dir));
-	const render::rtrace::device_host host{
-	    [](const render::extent t, const std::function<void(render::device &)> &use) {
-		    render::rtrace::gl_host h{t};
-		    use(h.device());
-	    }};
+	const render::rtrace::device_host host{gl_replay_host};
 	std::ostringstream none_log;
 	BOOST_REQUIRE(render::rtrace::replay_file(args[1], none_log, host, "test-rtrace", {}) == 0);
 	BOOST_TEST(std::filesystem::is_empty(dir));
@@ -1395,11 +1470,7 @@ BOOST_AUTO_TEST_CASE(replay_logs_the_games_bottom_first_hashes)
 	               ("test-rtrace-game-log-" + std::to_string(::getpid()))};
 	std::filesystem::remove_all(dir);
 	BOOST_REQUIRE(std::filesystem::create_directory(dir));
-	const render::rtrace::device_host host{
-	    [](const render::extent t, const std::function<void(render::device &)> &use) {
-		    render::rtrace::gl_host h{t};
-		    use(h.device());
-	    }};
+	const render::rtrace::device_host host{gl_replay_host};
 	std::ostringstream log, game_log;
 	BOOST_REQUIRE(
 	    render::rtrace::replay_file(args[1], log, host, "test-rtrace",
@@ -1447,11 +1518,7 @@ BOOST_AUTO_TEST_CASE(replay_writes_record_hashes_of_the_range)
 	BOOST_REQUIRE(suite.argc == 12);
 	// NOLINTNEXTLINE(clang-diagnostic-unsafe-buffer-usage-in-container): argv holds argc pointers
 	const std::span<char *const> args{suite.argv, static_cast<std::size_t>(suite.argc)};
-	const render::rtrace::device_host host{
-	    [](const render::extent t, const std::function<void(render::device &)> &use) {
-		    render::rtrace::gl_host h{t};
-		    use(h.device());
-	    }};
+	const render::rtrace::device_host host{gl_replay_host};
 	std::ostringstream log, record_log;
 	BOOST_REQUIRE(render::rtrace::replay_file(args[1], log, host, "test-rtrace",
 	                                          {.frames_dir = {},
@@ -1485,7 +1552,7 @@ BOOST_AUTO_TEST_CASE(record_hash_variables_go_together)
 {
 	bool hosted{false};
 	const render::rtrace::device_host host{
-	    [&hosted](const render::extent, const std::function<void(render::device &)> &) {
+	    [&hosted](const render::extent, std::uint32_t, const render::rtrace::use_device &) {
 		    hosted = true;
 	    }};
 	std::string name{"rtrace"}, trace_path{"/nonexistent.rtr"};

@@ -281,12 +281,15 @@ int main(const int argc, char **const argv)
 #endif
 	return render::rtrace::run(
 	    argc, argv, "rtrace-gpu",
-	    [&after_create](const render::extent target,
-		                const std::function<void(render::device &)> &use) {
+	    [&after_create](const render::extent target, const std::uint32_t samples,
+		                const render::rtrace::use_device &use) {
 		    const video_subsystem video;
-		    const auto d{render::sdlgpu::device::create(
-		        {.target = target, .debug_mode = true, .driver = {}, .clear_rgba = {}})};
+		    const auto d{render::sdlgpu::device::create({.target = target,
+			                                             .debug_mode = true,
+			                                             .driver = {},
+			                                             .clear_rgba = {},
+			                                             .samples = samples})};
 		    after_create();
-		    use(*d);
+		    use(*d, d->samples());
 	    });
 }

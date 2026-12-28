@@ -12,7 +12,9 @@
 
 #pragma once
 
+#include <cstdint>
 #include <functional>
+#include <optional>
 #include <ostream>
 #include <string_view>
 
@@ -22,10 +24,18 @@
 
 namespace dcx::render::rtrace {
 
-/* Makes a device drawing to a target of the given size and hands it to the
- * function for the replay's length.
+/* A host's device, and the samples per pixel it got. */
+using use_device = std::function<void(device &, std::uint32_t samples)>;
+
+/* Makes a device drawing to a target of the given size, asking it for the
+ * given samples per pixel, and hands it to the function for the replay's
+ * length with the samples it got.
  */
-using device_host = std::function<void(extent, const std::function<void(device &)> &)>;
+using device_host = std::function<void(extent, std::uint32_t samples, const use_device &)>;
+
+/* RTRACE_SAMPLES' value: 1, 2 or 4; none for anything else. */
+[[nodiscard]]
+std::optional<std::uint32_t> parse_samples(std::string_view text);
 
 /* What a replay writes beside its frame hash lines.  With frames_dir not
  * empty, each frame's RGB pixels, top row first (the bytes its line
@@ -35,7 +45,10 @@ using device_host = std::function<void(extent, const std::function<void(device &
  * and the game's frame hash log hashes them in (DXX_DBG_FRAMEHASH), so a
  * replay's frames compare with the game's line by line.  With record_log,
  * the record hashes of the frames record_frames names go there
- * (record_hashes.h), numbered by the replay's presents.
+ * (record_hashes.h), numbered by the replay's presents.  With samples, the
+ * host is asked for that many per pixel, the replay fails unless it got
+ * them, and a line `NAME: N samples` on stderr says what it got; without,
+ * 1 is asked for.
  */
 struct replay_outputs
 {
@@ -43,6 +56,7 @@ struct replay_outputs
 	std::ostream *game_log;
 	std::ostream *record_log{nullptr};
 	frame_range record_frames{.first = 0, .last = 0};
+	std::optional<std::uint32_t> samples{};
 };
 
 /* Replays the trace at path through host's device, writing the frame hash
@@ -59,7 +73,9 @@ int replay_file(std::string_view path, std::ostream &log, const device_host &hos
  * that directory, and with RTRACE_GAME_LOG set, the game-order lines to
  * that file, created or emptied first, and with RTRACE_RECORD_HASHES and
  * RTRACE_RECORD_HASH_FRAMES=FIRST-LAST set, both or neither, the record
- * hashes to that file (replay_outputs); 2 on a usage error, else replay_file's status, 1 when a log
+ * hashes to that file (replay_outputs); with RTRACE_SAMPLES set to 1, 2 or
+ * 4, multisampled with that many samples per pixel; 2 on a usage error,
+ * such as another value of it, else replay_file's status, 1 when a log
  * cannot be written or an exception escapes.
  */
 [[nodiscard]]
