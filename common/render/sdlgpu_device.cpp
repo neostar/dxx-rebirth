@@ -323,6 +323,33 @@ sampler_handle create_sampler(SDL_GPUDevice *const d, resource_ledger &l, const 
 	return {d, SDL_CreateGPUSampler(d, &info), &l, "SDL_CreateGPUSampler"};
 }
 
+/* Runs copy, which records into the copy pass it is given an upload from
+ * the transfer buffer it is given, holding bytes, and waits for the GPU: for
+ * what the device uploads once.
+ */
+template <typename F>
+void upload_once(SDL_GPUDevice *const d, resource_ledger &l, const std::span<const std::byte> bytes,
+                 const F &copy)
+{
+	SDL_GPUTransferBufferCreateInfo info{};
+	info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+	info.size = static_cast<std::uint32_t>(bytes.size());
+	const transfer_handle upload{d, SDL_CreateGPUTransferBuffer(d, &info), &l,
+	                             "SDL_CreateGPUTransferBuffer"};
+	const auto mapped{sdl::map_for_writing(d, upload.get(), bytes.size(), false)};
+	if (mapped.empty())
+		sdl_failed("SDL_MapGPUTransferBuffer");
+	std::ranges::copy(bytes, mapped.begin());
+	SDL_UnmapGPUTransferBuffer(d, upload.get());
+	command_buffer cb{d};
+	SDL_GPUCopyPass *const pass{SDL_BeginGPUCopyPass(cb.get())};
+	if (pass == nullptr)
+		sdl_failed("SDL_BeginGPUCopyPass");
+	copy(pass, upload.get());
+	SDL_EndGPUCopyPass(pass);
+	cb.submit_and_wait(d);
+}
+
 /* The 1x1 opaque white texture untextured draws bind (sdlgpu_frame.h),
  * uploaded before the device is handed out.
  */
@@ -331,31 +358,18 @@ texture_handle create_white(SDL_GPUDevice *const d, resource_ledger &l)
 {
 	texture_handle white{
 	    create_target(d, l, color_format, SDL_GPU_TEXTUREUSAGE_SAMPLER, {1, 1}, no_clears)};
-	constexpr std::uint32_t bytes{4};
-	SDL_GPUTransferBufferCreateInfo info{};
-	info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-	info.size = bytes;
-	const transfer_handle upload{d, SDL_CreateGPUTransferBuffer(d, &info), &l,
-	                             "SDL_CreateGPUTransferBuffer"};
-	const auto mapped{sdl::map_for_writing(d, upload.get(), bytes, false)};
-	if (mapped.empty())
-		sdl_failed("SDL_MapGPUTransferBuffer");
-	std::ranges::fill(mapped, std::byte{0xff});
-	SDL_UnmapGPUTransferBuffer(d, upload.get());
-	command_buffer cb{d};
-	SDL_GPUCopyPass *const copy{SDL_BeginGPUCopyPass(cb.get())};
-	if (copy == nullptr)
-		sdl_failed("SDL_BeginGPUCopyPass");
-	SDL_GPUTextureTransferInfo from{};
-	from.transfer_buffer = upload.get();
-	SDL_GPUTextureRegion to{};
-	to.texture = white.get();
-	to.w = 1;
-	to.h = 1;
-	to.d = 1;
-	SDL_UploadToGPUTexture(copy, &from, &to, false);
-	SDL_EndGPUCopyPass(copy);
-	cb.submit_and_wait(d);
+	constexpr std::array<std::uint8_t, 4> pixel{{255, 255, 255, 255}};
+	upload_once(d, l, std::as_bytes(std::span{pixel}),
+	            [&white](SDL_GPUCopyPass *const pass, SDL_GPUTransferBuffer *const upload) {
+		            SDL_GPUTextureTransferInfo from{};
+		            from.transfer_buffer = upload;
+		            SDL_GPUTextureRegion to{};
+		            to.texture = white.get();
+		            to.w = 1;
+		            to.h = 1;
+		            to.d = 1;
+		            SDL_UploadToGPUTexture(pass, &from, &to, false);
+	            });
 	return white;
 }
 
@@ -467,6 +481,49 @@ SDL_GPUColorTargetBlendState blend_state(const render::blend b)
 	return s;
 }
 
+/* Every pipeline's vertices: render::vertex, from slot 0. */
+constexpr SDL_GPUVertexBufferDescription vertex_buffer{.slot = 0,
+                                                       .pitch = sizeof(render::vertex),
+                                                       .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX,
+                                                       .instance_step_rate = 0};
+constexpr std::array<SDL_GPUVertexAttribute, 3> vertex_attributes{{
+    {.location = 0,
+	 .buffer_slot = 0,
+	 .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+	 .offset = offsetof(render::vertex, pos)},
+    {.location = 1,
+	 .buffer_slot = 0,
+	 .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
+	 .offset = offsetof(render::vertex, rgba)},
+    {.location = 2,
+	 .buffer_slot = 0,
+	 .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
+	 .offset = offsetof(render::vertex, uv)},
+}};
+constexpr SDL_GPUVertexInputState vertex_input{.vertex_buffer_descriptions = &vertex_buffer,
+                                               .num_vertex_buffers = 1,
+                                               .vertex_attributes = vertex_attributes.data(),
+                                               .num_vertex_attributes = vertex_attributes.size()};
+
+[[nodiscard]]
+shader_handle create_vertex_shader(SDL_GPUDevice *const d, resource_ledger &l,
+                                   const SDL_GPUShaderFormat formats)
+{
+	return create_shader(d, l, pick_code<vertex_blobs>(formats), SDL_GPU_SHADERSTAGE_VERTEX,
+	                     shaders::pos_color_uv_vert::samplers,
+	                     shaders::pos_color_uv_vert::uniform_buffers);
+}
+
+/* The fragment shader without the alpha test. */
+[[nodiscard]]
+shader_handle create_opaque_shader(SDL_GPUDevice *const d, resource_ledger &l,
+                                   const SDL_GPUShaderFormat formats)
+{
+	return create_shader(d, l, pick_code<opaque_fragment_blobs>(formats),
+	                     SDL_GPU_SHADERSTAGE_FRAGMENT, shaders::tex_opaque_frag::samplers,
+	                     shaders::tex_opaque_frag::uniform_buffers);
+}
+
 /* The closed pipeline set, indexed by (blend, depth, cull, alpha test), for targets of
  * samples samples, clipping depth as asked; returns how long it took, shaders included
  * (M6).
@@ -478,33 +535,11 @@ std::chrono::nanoseconds build_pipelines(SDL_GPUDevice *const d, resource_ledger
 {
 	const auto start{std::chrono::steady_clock::now()};
 	const auto formats{SDL_GetGPUShaderFormats(d)};
-	const auto vertex{create_shader(
-	    d, l, pick_code<vertex_blobs>(formats), SDL_GPU_SHADERSTAGE_VERTEX,
-	    shaders::pos_color_uv_vert::samplers, shaders::pos_color_uv_vert::uniform_buffers)};
+	const auto vertex{create_vertex_shader(d, l, formats)};
 	const auto fragment{create_shader(
 	    d, l, pick_code<fragment_blobs>(formats), SDL_GPU_SHADERSTAGE_FRAGMENT,
 	    shaders::tex_modulate_frag::samplers, shaders::tex_modulate_frag::uniform_buffers)};
-	const auto opaque_fragment{create_shader(
-	    d, l, pick_code<opaque_fragment_blobs>(formats), SDL_GPU_SHADERSTAGE_FRAGMENT,
-	    shaders::tex_opaque_frag::samplers, shaders::tex_opaque_frag::uniform_buffers)};
-	SDL_GPUVertexBufferDescription buffer{};
-	buffer.slot = 0;
-	buffer.pitch = sizeof(render::vertex);
-	buffer.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
-	const std::array<SDL_GPUVertexAttribute, 3> attributes{{
-	    {.location = 0,
-		 .buffer_slot = 0,
-		 .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
-		 .offset = offsetof(render::vertex, pos)},
-	    {.location = 1,
-		 .buffer_slot = 0,
-		 .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
-		 .offset = offsetof(render::vertex, rgba)},
-	    {.location = 2,
-		 .buffer_slot = 0,
-		 .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
-		 .offset = offsetof(render::vertex, uv)},
-	}};
+	const auto opaque_fragment{create_opaque_shader(d, l, formats)};
 	pipelines.reserve(pipeline_set_size);
 	/* In the set's order, so that index_of finds each key's pipeline. */
 	for (std::size_t i{0}; i != pipeline_set_size; ++i)
@@ -516,10 +551,7 @@ std::chrono::nanoseconds build_pipelines(SDL_GPUDevice *const d, resource_ledger
 		SDL_GPUGraphicsPipelineCreateInfo info{};
 		info.vertex_shader = vertex.get();
 		info.fragment_shader = alpha_test ? fragment.get() : opaque_fragment.get();
-		info.vertex_input_state.vertex_buffer_descriptions = &buffer;
-		info.vertex_input_state.num_vertex_buffers = 1;
-		info.vertex_input_state.vertex_attributes = attributes.data();
-		info.vertex_input_state.num_vertex_attributes = attributes.size();
+		info.vertex_input_state = vertex_input;
 		info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
 		info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
 		info.rasterizer_state.cull_mode =
