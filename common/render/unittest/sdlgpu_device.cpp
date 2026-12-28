@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -78,6 +79,42 @@ struct video_fixture
 	video_fixture(video_fixture &&) = delete;
 	video_fixture &operator=(video_fixture &&) = delete;
 };
+
+/* The live allocations SDL has made, its buffers and command buffers of
+ * every backend included (a cycled buffer's copies too): the ledger counts
+ * only the handles the device holds.  Counted from main() on.
+ */
+std::atomic<std::int64_t> live_allocations{0};
+SDL_malloc_func original_malloc;
+SDL_calloc_func original_calloc;
+SDL_realloc_func original_realloc;
+SDL_free_func original_free;
+
+extern "C" {
+void *SDLCALL counted_malloc(const std::size_t size)
+{
+	void *const p{original_malloc(size)};
+	live_allocations += p != nullptr;
+	return p;
+}
+void *SDLCALL counted_calloc(const std::size_t count, const std::size_t size)
+{
+	void *const p{original_calloc(count, size)};
+	live_allocations += p != nullptr;
+	return p;
+}
+void *SDLCALL counted_realloc(void *const old, const std::size_t size)
+{
+	void *const p{original_realloc(old, size)};
+	live_allocations += old == nullptr && p != nullptr;
+	return p;
+}
+void SDLCALL counted_free(void *const p)
+{
+	live_allocations -= p != nullptr;
+	original_free(p);
+}
+}
 
 /* An asymmetric clear colour, so that a channel swap or a missed clear
  * shows (the spike's K1).
@@ -2128,6 +2165,55 @@ BOOST_AUTO_TEST_CASE(vsync_setting_picks_the_present_mode)
 	BOOST_TEST(d->window_frames().drawn == 3u);
 }
 
+/* How many allocations SDL holds more after frames presents to a minimised
+ * window than after the first few, each frame blending layers quads over a
+ * target of size.
+ */
+[[nodiscard]]
+std::int64_t growth_while_minimised(const render::extent size, const unsigned layers,
+                                    const unsigned frames)
+{
+	const auto w{make_hidden_window()};
+	const auto d{sdlgpu::device::create(test_config(size))};
+	const auto claim{d->claim(w.get())};
+	BOOST_REQUIRE(claim);
+	BOOST_REQUIRE(SDL_MinimizeWindow(w.get()));
+	quad q{{{1, 1, 1, 0.5f}}, 0, {.blend = render::blend::normal}};
+	q.call.viewport.size = size;
+	const auto present{[&](const unsigned n) {
+		for (unsigned i{0}; i != n; ++i)
+		{
+			for (unsigned layer{0}; layer != layers; ++layer)
+				d->draw(q.call);
+			d->present();
+		}
+	}};
+	constexpr unsigned warm_up{4};
+	present(warm_up);
+	const auto before{live_allocations.load()};
+	present(frames - warm_up);
+	BOOST_TEST(d->window_frames().skipped == frames);
+	return live_allocations - before;
+}
+
+/* Test that skipped frames do not pile up: the window's texture is what
+ * paces the GPU, and what SDL's Vulkan backend frees finished command
+ * buffers for, so without one each frame would take new buffers.  A frame
+ * here keeps the GPU busy longer than the CPU, which shows it on Metal.
+ */
+BOOST_AUTO_TEST_CASE(skipped_frames_wait_for_the_gpu)
+{
+	BOOST_TEST(growth_while_minimised({.width = 2048, .height = 2048}, 200, 40) <= 4);
+}
+
+/* Test the same over many cheap frames, which shows it on Vulkan, lavapipe
+ * included.
+ */
+BOOST_AUTO_TEST_CASE(a_thousand_skipped_frames_keep_the_buffers_bounded)
+{
+	BOOST_TEST(growth_while_minimised(target, 1, 1000) <= 4);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 /* Test the D3D12 clear-value rule (sdlgpu_clears.h) without a GPU: the
@@ -2219,6 +2305,14 @@ BOOST_AUTO_TEST_CASE(ledger_counts_a_double_release)
 
 int main(const int argc, char **const argv)
 {
+	/* Before SDL allocates anything. */
+	SDL_GetOriginalMemoryFunctions(&original_malloc, &original_calloc, &original_realloc,
+	                               &original_free);
+	if (!SDL_SetMemoryFunctions(counted_malloc, counted_calloc, counted_realloc, counted_free))
+	{
+		std::cerr << "test-sdlgpu: SDL_SetMemoryFunctions: " << SDL_GetError() << '\n';
+		return EXIT_FAILURE;
+	}
 	/* Video init on macOS makes the process a foreground app that takes
 	 * focus; this test stays in the background.  Here, never in the
 	 * device: the game is a foreground app.  Overriding, since SDL refuses a

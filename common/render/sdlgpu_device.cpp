@@ -1064,6 +1064,17 @@ struct device::state
 		SDL_EndGPURenderPass(pass);
 		return true;
 	}
+	/* Ends a frame that no swapchain texture paces.  Only a command buffer
+	 * that asked for one makes SDL's Vulkan backend free the finished ones
+	 * once a window is claimed (3.4.22), and on every backend it bounds the
+	 * frames in flight; each unfinished frame costs new upload buffers.
+	 */
+	void skip_window_frame()
+	{
+		++window_frames.skipped;
+		if (!SDL_WaitForGPUIdle(gpu.get()))
+			sdl_failed("SDL_WaitForGPUIdle");
+	}
 	/* Draws the presented picture into the claimed window, if there is one
 	 * and it takes a frame.  Its own command buffer, so that the wait for
 	 * the display holds up no draws.
@@ -1075,7 +1086,7 @@ struct device::state
 			return;
 		if (!window_takes_frames(SDL_GetWindowFlags(w->window)))
 		{
-			++window_frames.skipped;
+			skip_window_frame();
 			return;
 		}
 		command_buffer cb{gpu.get()};
@@ -1094,7 +1105,10 @@ struct device::state
 		cb.submit();
 		if (failed)
 			throw std::runtime_error(failed.value());
-		++(takes ? window_frames.drawn : window_frames.skipped);
+		if (takes)
+			++window_frames.drawn;
+		else
+			skip_window_frame();
 	}
 
 	/* The single-sample image of what was drawn, which present copies and

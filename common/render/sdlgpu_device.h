@@ -234,10 +234,13 @@ class device final : public render::device
 	/* Ends the frame: read_source::presented is now this picture.  With a
 	 * claimed window it is also drawn over the window's whole swapchain
 	 * texture, whose size may differ from the target's; the call may then
-	 * wait for the display.  Without a texture (the window is minimised or
-	 * occluded, or SDL has none) the window's frame is skipped, at once and
-	 * without an error: the caller paces itself.  Throws std::runtime_error
-	 * when SDL fails.
+	 * wait for the display.  Minimised or occluded, or where SDL answers
+	 * with no texture, the window's frame is skipped without an error, once
+	 * the GPU is idle: it waits for no display, so the caller paces itself.
+	 * On Metal SDL 3.4.22 does not answer so for a window that is seen but
+	 * gets no drawable within a second: the process ends (area 6).  Throws
+	 * std::runtime_error when SDL fails; what was recorded is lost when the
+	 * submit does.
 	 */
 	void present() override;
 	/* Reads rect of the target: zero outside it (readback.h).  Throws
