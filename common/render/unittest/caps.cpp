@@ -80,8 +80,14 @@ sdlgpu::format_queries device_with(const std::initializer_list<sdlgpu::depth_for
 	        [d = std::vector(depths)](const sdlgpu::depth_format f) {
 		        return std::ranges::contains(d, f);
 	        },
-	    .samples_supported = [s = std::vector(samples)](
-	                             const std::uint32_t n) { return std::ranges::contains(s, n); },
+	    .color_samples_supported =
+	        [s = std::vector(samples)](const std::uint32_t n) {
+		        return std::ranges::contains(s, n);
+	        },
+	    .depth_samples_supported =
+	        [s = std::vector(samples)](sdlgpu::depth_format, const std::uint32_t n) {
+		        return std::ranges::contains(s, n);
+	        },
 	};
 }
 
@@ -125,6 +131,58 @@ BOOST_AUTO_TEST_CASE(probe_records_sample_counts)
 	BOOST_TEST(!c.value().supports_samples(8));
 }
 
+/* Test that a sample count is supported only where both the colour and the
+ * depth target can have it, asked of the depth format the probe chose.
+ */
+BOOST_AUTO_TEST_CASE(probe_needs_a_sample_count_for_color_and_depth)
+{
+	auto q{device_with({sdlgpu::depth_format::d32_float}, {1})};
+	q.color_samples_supported = [](const std::uint32_t n) { return n == 1 || n == 2 || n == 4; };
+	q.depth_samples_supported = [](const sdlgpu::depth_format f, const std::uint32_t n) {
+		return f == sdlgpu::depth_format::d32_float && (n == 1 || n == 4 || n == 8);
+	};
+	const auto c{sdlgpu::probe_caps(q, 1)};
+	BOOST_REQUIRE(c.has_value());
+	BOOST_TEST(c.value().common.supports_samples(1));
+	BOOST_TEST(!c.value().common.supports_samples(2));
+	BOOST_TEST(c.value().common.supports_samples(4));
+	BOOST_TEST(!c.value().common.supports_samples(8));
+}
+
+/* Test the fallback of a wanted sample count: 4, then 2, then 1, never
+ * above the wanted one, and 1 where nothing else is supported.
+ */
+BOOST_AUTO_TEST_CASE(sample_count_falls_back_to_2_then_1)
+{
+	const auto caps_of{[](const std::initializer_list<std::uint32_t> samples) {
+		return sdlgpu::probe_caps(device_with({sdlgpu::depth_format::d32_float}, samples), 1)
+		    .value()
+		    .common;
+	}};
+	const auto all{caps_of({1, 2, 4, 8})};
+	BOOST_TEST(render::choose_samples(4, all) == 4u);
+	BOOST_TEST(render::choose_samples(2, all) == 2u);
+	BOOST_TEST(render::choose_samples(1, all) == 1u);
+	BOOST_TEST(render::choose_samples(4, caps_of({1, 2})) == 2u);
+	BOOST_TEST(render::choose_samples(4, caps_of({1})) == 1u);
+	BOOST_TEST(render::choose_samples(4, caps_of({})) == 1u);
+	/* 2x is not on every Mac: a wanted 2 falls to 1, never up to 4. */
+	BOOST_TEST(render::choose_samples(2, caps_of({1, 4})) == 1u);
+	/* 4 is the most the renderer asks for. */
+	BOOST_TEST(render::choose_samples(8, all) == 4u);
+	BOOST_TEST(render::choose_samples(0, all) == 1u);
+}
+
+/* Test that a renderer that reports no counts, as GL's caps do, has 1x
+ * only.
+ */
+BOOST_AUTO_TEST_CASE(caps_default_to_one_sample)
+{
+	BOOST_TEST(render::caps{}.supports_samples(1));
+	BOOST_TEST(!render::caps{}.supports_samples(4));
+	BOOST_TEST(render::choose_samples(4, render::gl_caps(16.f)) == 1u);
+}
+
 /* Test that anisotropy is the requested one clamped to 16, which SDL passes
  * on unclamped, and that 1 or less counts as none in the common caps.
  */
@@ -162,11 +220,14 @@ BOOST_AUTO_TEST_CASE(probe_clamps_anisotropy_up_to_1)
 BOOST_AUTO_TEST_CASE(probe_rejects_missing_queries)
 {
 	auto q{device_with({sdlgpu::depth_format::d32_float}, {1})};
-	q.samples_supported = nullptr;
+	q.color_samples_supported = nullptr;
 	BOOST_CHECK_THROW(std::ignore = sdlgpu::probe_caps(q, 1), std::invalid_argument);
 	auto r{device_with({sdlgpu::depth_format::d32_float}, {1})};
 	r.depth_supported = nullptr;
 	BOOST_CHECK_THROW(std::ignore = sdlgpu::probe_caps(r, 1), std::invalid_argument);
+	auto t{device_with({sdlgpu::depth_format::d32_float}, {1})};
+	t.depth_samples_supported = nullptr;
+	BOOST_CHECK_THROW(std::ignore = sdlgpu::probe_caps(t, 1), std::invalid_argument);
 }
 
 namespace {
@@ -175,7 +236,6 @@ namespace {
 sdlgpu::device_caps caps_with(const bool nearest_anisotropy)
 {
 	return sdlgpu::device_caps{.depth = sdlgpu::depth_format::d32_float,
-	                           .sample_counts = 1,
 	                           .max_anisotropy = 16.f,
 	                           .common = {.anisotropic = true},
 	                           .anisotropy_with_nearest = nearest_anisotropy};

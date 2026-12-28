@@ -12,6 +12,9 @@
 
 #pragma once
 
+#include <cstdint>
+#include <initializer_list>
+
 namespace dcx::render {
 
 struct caps
@@ -24,8 +27,34 @@ struct caps
 	bool quad_buffer_stereo{false};
 	/* copy_region: copies a rectangle of the target to another place. */
 	bool copy_region{false};
+	/* The sample counts a target's colour and depth can both have: bit n
+	 * set is 2^n samples, n < 4.  1x is every renderer's; GL's caps report
+	 * no more, since the game's GL asks its window for multisampling.
+	 */
+	std::uint8_t sample_counts{1};
+	[[nodiscard]]
+	constexpr bool supports_samples(const std::uint32_t samples) const
+	{
+		for (unsigned n{0}; n < 4; ++n)
+			if (samples == 1u << n)
+				return (unsigned{sample_counts} >> n & 1u) != 0;
+		return false;
+	}
 	constexpr bool operator==(const caps &) const = default;
 };
+
+/* The sample count a target gets when wanted samples are asked of a
+ * renderer with c: the most of 4, 2 and 1 that c supports and that is not
+ * above wanted; 1 where none is.
+ */
+[[nodiscard]]
+constexpr std::uint32_t choose_samples(const std::uint32_t wanted, const caps &c)
+{
+	for (const std::uint32_t n : {4u, 2u})
+		if (n <= wanted && c.supports_samples(n))
+			return n;
+	return 1;
+}
 
 /* What the GL adapter reads from its context when it is created. */
 struct gl_context_features

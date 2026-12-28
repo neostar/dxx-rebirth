@@ -215,9 +215,13 @@ format_queries queries_of(SDL_GPUDevice *const d)
 		        return SDL_GPUTextureSupportsFormat(d, to_sdl(f), SDL_GPU_TEXTURETYPE_2D,
 				                                    SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
 	        },
-	    .samples_supported =
+	    .color_samples_supported =
 	        [d](const std::uint32_t samples) {
 		        return SDL_GPUTextureSupportsSampleCount(d, color_format, to_sample_count(samples));
+	        },
+	    .depth_samples_supported =
+	        [d](const depth_format f, const std::uint32_t samples) {
+		        return SDL_GPUTextureSupportsSampleCount(d, to_sdl(f), to_sample_count(samples));
 	        },
 	    .anisotropy_with_nearest = driver_allows_nearest_anisotropy(driver_name(d)),
 	};

@@ -38,13 +38,15 @@ enum class depth_format : std::uint8_t
 };
 
 /* What the probe asks a device: whether it can make a depth target of a
- * format, and a colour target (R8G8B8A8_UNORM) of a sample count.
+ * format, and whether a colour target (R8G8B8A8_UNORM) and a depth target
+ * of a format can have a sample count.
  * anisotropy_with_nearest is no format query but a fact the driver gives.
  */
 struct format_queries
 {
 	std::function<bool(depth_format)> depth_supported;
-	std::function<bool(std::uint32_t samples)> samples_supported;
+	std::function<bool(std::uint32_t samples)> color_samples_supported;
+	std::function<bool(depth_format, std::uint32_t samples)> depth_samples_supported;
 	/* Whether a nearest-filtered sampler may enable anisotropy; see
 	 * driver_allows_nearest_anisotropy.  Without an answer: no.
 	 */
@@ -70,13 +72,12 @@ constexpr bool driver_allows_nearest_anisotropy(const std::string_view driver)
 inline constexpr float max_anisotropy_limit{16.f};
 
 /* What the probe found: the depth format of the offscreen target, the
- * colour target's sample counts (bit n set: 2^n samples, n < 4), the
- * anisotropy samplers ask for, and the common caps (ADR 2).
+ * anisotropy samplers ask for, and the common caps (ADR 2), which hold the
+ * targets' sample counts.
  */
 struct device_caps
 {
 	sdlgpu::depth_format depth;
-	std::uint8_t sample_counts;
 	float max_anisotropy;
 	render::caps common;
 	/* Anisotropy with nearest filtering: false on D3D12. */
@@ -84,10 +85,7 @@ struct device_caps
 	[[nodiscard]]
 	constexpr bool supports_samples(const std::uint32_t samples) const
 	{
-		for (unsigned n{0}; n < 4; ++n)
-			if (samples == 1u << n)
-				return (unsigned{sample_counts} >> n & 1u) != 0;
-		return false;
+		return common.supports_samples(samples);
 	}
 };
 
@@ -122,23 +120,23 @@ constexpr const char *to_string(const probe_failure f)
 inline std::expected<device_caps, probe_failure> probe_caps(const format_queries &q,
                                                             const float requested_anisotropy)
 {
-	if (!q.depth_supported || !q.samples_supported)
-		throw std::invalid_argument("probe_caps: format_queries needs both of its queries");
+	if (!q.depth_supported || !q.color_samples_supported || !q.depth_samples_supported)
+		throw std::invalid_argument("probe_caps: format_queries needs all of its queries");
 	if (!q.depth_supported(depth_format::d32_float))
 		return std::unexpected(q.depth_supported(depth_format::d24_unorm)
 		                           ? probe_failure::d24_only
 								   : probe_failure::no_depth_format);
 	std::uint8_t counts{0};
 	for (unsigned n{0}; n < 4; ++n)
-		if (q.samples_supported(1u << n))
+		if (q.color_samples_supported(1u << n) &&
+		    q.depth_samples_supported(depth_format::d32_float, 1u << n))
 			counts = static_cast<std::uint8_t>(counts | 1u << n);
 	const float anisotropy{std::isnan(requested_anisotropy)
 	                           ? 1.f
 							   : std::clamp(requested_anisotropy, 1.f, max_anisotropy_limit)};
 	return device_caps{.depth = depth_format::d32_float,
-	                   .sample_counts = counts,
 	                   .max_anisotropy = anisotropy,
-	                   .common = {.anisotropic = anisotropy > 1.f},
+	                   .common = {.anisotropic = anisotropy > 1.f, .sample_counts = counts},
 	                   .anisotropy_with_nearest = q.anisotropy_with_nearest};
 }
 
