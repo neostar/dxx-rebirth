@@ -175,4 +175,46 @@ constexpr std::uint32_t mip_levels_of(const render::texture_desc &d, const devic
 			   : 1u;
 }
 
+/* How a window's swapchain shows the presented picture
+ * (SDL_GPUPresentMode): at the display's refresh; at once, tearing; or at
+ * the refresh, the newest picture replacing one that waits.
+ */
+enum class present_mode : std::uint8_t
+{
+	vsync,
+	immediate,
+	mailbox,
+};
+
+/* The present modes a window has besides VSYNC, which every one has, and
+ * whether it is a macOS window.
+ */
+struct present_support
+{
+	bool immediate{false};
+	bool mailbox{false};
+	bool macos{false};
+};
+
+/* Whether a macOS window may present with IMMEDIATE: on a 120 Hz display in
+ * fullscreen it can crash and restart the Mac (SDL #12715, open; M8).
+ */
+enum class macos_immediate : std::uint8_t
+{
+	refuse,
+	allow,
+};
+
+/* The present mode of the VSync setting on a window with s. */
+[[nodiscard]]
+constexpr present_mode choose_present_mode(const bool vsync, const present_support &s,
+                                           const macos_immediate m = macos_immediate::refuse)
+{
+	if (vsync || (s.macos && m == macos_immediate::refuse))
+		return present_mode::vsync;
+	if (s.immediate)
+		return present_mode::immediate;
+	return s.mailbox ? present_mode::mailbox : present_mode::vsync;
+}
+
 }

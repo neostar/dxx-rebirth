@@ -353,3 +353,34 @@ BOOST_AUTO_TEST_CASE(probe_reports_anisotropy_with_nearest)
 	BOOST_TEST(!sdlgpu::driver_allows_nearest_anisotropy("direct3d12"));
 	BOOST_TEST(!sdlgpu::driver_allows_nearest_anisotropy(""));
 }
+
+/* Test the present mode of the menu's VSync setting: on, VSYNC, whatever
+ * the window has; off, IMMEDIATE, else MAILBOX, else VSYNC.
+ */
+BOOST_AUTO_TEST_CASE(present_mode_follows_the_vsync_setting)
+{
+	using enum sdlgpu::present_mode;
+	const auto choose{[](const bool vsync_on, const bool has_immediate, const bool has_mailbox) {
+		return sdlgpu::choose_present_mode(vsync_on,
+		                                   {.immediate = has_immediate, .mailbox = has_mailbox});
+	}};
+	BOOST_TEST((choose(true, true, true) == vsync));
+	BOOST_TEST((choose(false, true, true) == immediate));
+	BOOST_TEST((choose(false, true, false) == immediate));
+	BOOST_TEST((choose(false, false, true) == mailbox));
+	BOOST_TEST((choose(false, false, false) == vsync));
+}
+
+/* Test that VSync off stays VSYNC on macOS, where IMMEDIATE can restart
+ * the machine (SDL #12715), unless the caller allows it.
+ */
+BOOST_AUTO_TEST_CASE(macos_keeps_vsync_until_immediate_is_allowed)
+{
+	using enum sdlgpu::present_mode;
+	using sdlgpu::macos_immediate;
+	const sdlgpu::present_support mac{.immediate = true, .mailbox = true, .macos = true};
+	BOOST_TEST((sdlgpu::choose_present_mode(false, mac) == vsync));
+	BOOST_TEST((sdlgpu::choose_present_mode(false, mac, macos_immediate::refuse) == vsync));
+	BOOST_TEST((sdlgpu::choose_present_mode(false, mac, macos_immediate::allow) == immediate));
+	BOOST_TEST((sdlgpu::choose_present_mode(true, mac, macos_immediate::allow) == vsync));
+}
