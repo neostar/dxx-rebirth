@@ -1916,6 +1916,27 @@ BOOST_AUTO_TEST_CASE(creation_falls_back_to_fewer_samples)
 	BOOST_CHECK_THROW((void)sdlgpu::device::create(c), std::runtime_error);
 }
 
+/* Test that the device tells how many draws had their viewport clamped to
+ * the target or were dropped outside it, over its whole life: a present, a
+ * resize and another sample count reset nothing.
+ */
+BOOST_AUTO_TEST_CASE(viewport_fixes_are_counted_for_the_devices_life)
+{
+	const auto d{sdlgpu::device::create(test_config(target))};
+	BOOST_TEST(d->viewport_fixes().clamped == 0u);
+	quad q{{{1, 0, 0, 1}}};
+	q.call.viewport = {.x = 32, .y = 0, .size = target};
+	d->draw(q.call);
+	d->present();
+	d->resize({.width = 80, .height = 48});
+	BOOST_TEST(d->set_samples(4) == 4u);
+	d->draw(q.call);
+	q.call.viewport = {.x = 80, .y = 0, .size = target};
+	d->draw(q.call);
+	BOOST_TEST(d->viewport_fixes().clamped == 2u);
+	BOOST_TEST(d->viewport_fixes().dropped == 1u);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 /* Test the D3D12 clear-value rule (sdlgpu_clears.h) without a GPU: the

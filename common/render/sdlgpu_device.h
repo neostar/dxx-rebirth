@@ -252,6 +252,11 @@ class device final : public render::device
 	 */
 	[[nodiscard]]
 	std::chrono::nanoseconds pipeline_build_time() const;
+	/* The draws since the device was made whose viewport reached past the
+	 * target: clamped to it, or dropped with no pixel of it inside (#37).
+	 */
+	[[nodiscard]]
+	frame::fixes viewport_fixes() const;
 	/* The driver SDL chose: metal, vulkan or direct3d12. */
 	[[nodiscard]]
 	std::string driver() const;

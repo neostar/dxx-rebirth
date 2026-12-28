@@ -1155,6 +1155,11 @@ std::chrono::nanoseconds device::pipeline_build_time() const
 	return state_->pipeline_time;
 }
 
+frame::fixes device::viewport_fixes() const
+{
+	return state_->record.viewport_fixes();
+}
+
 std::string device::driver() const
 {
 	return driver_name(state_->gpu.get());
