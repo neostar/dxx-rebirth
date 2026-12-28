@@ -70,6 +70,7 @@
 #include "common/debug/hidden_window.h"
 #endif
 #if SDL_MAJOR_VERSION == 3
+#include "common/render/sdlgpu_canvas.h"
 #include "common/sdl/assertion_exit.h"
 #include "common/sdl/display.h"
 #include "event.h"
@@ -101,7 +102,7 @@ static int g_iRebirthWindowX, g_iRebirthWindowY;
 /* The window of main_display, for the code that takes it from here. */
 SDL_Window *g_pRebirthSDLMainWindow;
 namespace {
-/* The game's window and GL context, from gr_init to gr_close. */
+/* The game's window and its renderer's side, from gr_init to gr_close. */
 std::optional<sdl::display<sdl::sdl_display_ops>> main_display;
 }
 #endif
@@ -155,6 +156,12 @@ static int gr_set_canvas_mode(screen_mode mode);
 
 namespace {
 
+/* The samples per pixel the player set, as gr_set_attributes asks of GL. */
+std::uint32_t configured_samples()
+{
+	return CGameCfg.Multisample ? 4 : 1;
+}
+
 /* The game's side of the window's changes (common/sdl/display.h, `Game`). */
 struct canvas_follower
 {
@@ -164,6 +171,15 @@ struct canvas_follower
 	}
 	static bool set_canvas(const sdl::pixel_size size)
 	{
+		if (const auto gpu{gr_gpu_device()})
+			if (const auto refused{render::sdlgpu::fit_canvas(gpu->inner(), {static_cast<std::uint32_t>(size.width), static_cast<std::uint32_t>(size.height)}, configured_samples())})
+			{
+				/* The first canvas: there is none to keep. */
+				if (canvas_size() == sdl::pixel_size{})
+					Error("SDL_GPU cannot draw at %dx%d: %s", size.width, size.height, refused->c_str());
+				con_printf(CON_URGENT, "SDL_GPU cannot draw at %dx%d, keeping the size: %s", size.width, size.height, refused->c_str());
+				return false;
+			}
 		gr_set_canvas_mode(screen_mode(size.width, size.height));
 		return true;
 	}
@@ -910,7 +926,11 @@ int gr_init()
 #endif
 
 #ifdef _WIN32
+#if SDL_MAJOR_VERSION == 3
+	/* Below, once GL is what the game runs on. */
+#else
 	ogl_init_load_library();
+#endif
 #endif
 
 	gr_set_attributes();
@@ -961,10 +981,13 @@ int gr_init()
 #elif SDL_MAJOR_VERSION == 3
 	assert(!g_pRebirthSDLMainWindow);
 	const auto mode{Game_screen_mode};
-	/* GL until #50 gives the game its SDL_GPU device. */
 	sdl::display_request request{
 		.title = DESCENT_VERSION,
 		.size = {SM_W(mode), SM_H(mode)},
+		.preferred = CGameArg.OglSdlGpu ? sdl::renderer::sdl_gpu : sdl::renderer::gl,
+		.gpu_driver = CGameArg.OglGpuDriver.empty() ? nullptr : CGameArg.OglGpuDriver.c_str(),
+		.samples = configured_samples(),
+		.gpu_failed = [](const char *const message) { Error("%s", message); },
 		.fullscreen = !CGameCfg.WindowMode && !CGameArg.SysWindow,
 		.borderless = CGameArg.SysNoBorders,
 		.vsync = CGameCfg.VSync,
@@ -992,6 +1015,21 @@ int gr_init()
 		con_printf(CON_URGENT, "SDL3: cannot set the swap interval: %s", opened.swap_interval_error->c_str());
 	g_pRebirthSDLMainWindow = opened.window.get();
 	main_display = std::move(opened);
+	if (const auto gpu{gr_gpu_device()})
+	{
+		const auto &device{gpu->inner()};
+		con_printf(CON_NORMAL, "SDL3: renderer SDL_GPU, driver %s, device %s, %u samples per pixel", device.driver().c_str(), SDL_GetStringProperty(SDL_GetGPUDeviceProperties(device.gpu()), SDL_PROP_GPU_DEVICE_NAME_STRING, "unknown"), static_cast<unsigned>(device.samples()));
+		/* It always can: -gl_readpixels_ok is about GL drivers. */
+		CGameArg.DbgGlReadPixelsOk = true;
+	}
+	else
+	{
+		con_puts(CON_NORMAL, "SDL3: renderer OpenGL");
+#ifdef _WIN32
+		/* Only now, so that a run on SDL_GPU needs no OpenGL. */
+		ogl_init_load_library();
+#endif
+	}
 	/* Only macOS and Wayland have a density, only Windows and X11 a scale:
 	 * a density of 1 beside a scale of 2 is right there.
 	 */
@@ -1267,6 +1305,11 @@ namespace dcx {
 bool ogl_renderer_is_gl()
 {
 	return main_display && main_display->chosen == sdl::renderer::gl;
+}
+
+sdl::sdl_display_ops::gpu_device *gr_gpu_device()
+{
+	return main_display ? main_display->gpu.get() : nullptr;
 }
 
 void gr_handle_window_event(const SDL_Event &event)

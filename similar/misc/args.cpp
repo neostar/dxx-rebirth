@@ -139,6 +139,19 @@ template<typename E> E arg_enum(Arglist::iterator &pp, Arglist::const_iterator e
 	return static_cast<E>(arg_integer(pp, std::move(end)));
 }
 
+#if DXX_USE_OGL && SDL_MAJOR_VERSION == 3
+/* Whether the renderer named is SDL_GPU. */
+static bool arg_renderer(Arglist::iterator &pp, Arglist::const_iterator end)
+{
+	const auto arg{pp};
+	advance_arg_iterator(pp, std::move(end));
+	const bool sdl_gpu{!d_stricmp(pp->c_str(), "sdl_gpu")};
+	if (!sdl_gpu && d_stricmp(pp->c_str(), "gl"))
+		throw conversion_failure(std::move(*arg), std::move(*pp));
+	return sdl_gpu;
+}
+#endif
+
 #if DXX_USE_UDP
 static void arg_port_number(Arglist::iterator &pp, Arglist::const_iterator end, uint16_t &out, bool allow_privileged)
 {
@@ -323,6 +336,12 @@ static void ReadCmdArgs(Inilist &ini, Arglist &&Args)
 			GameArg.GfxSkipHiresMovie 		= 1;
 #endif
 #if DXX_USE_OGL
+#if SDL_MAJOR_VERSION == 3
+		else if (!d_stricmp(p, "-renderer"))
+			CGameArg.OglSdlGpu = arg_renderer(pp, end);
+		else if (!d_stricmp(p, "-gpu_driver"))
+			CGameArg.OglGpuDriver = arg_string(pp, end);
+#endif
 	// OpenGL Options
 
 		else if (!d_stricmp(p, "-gl_fixedfont"))

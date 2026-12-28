@@ -110,6 +110,12 @@ struct CArg : prohibit_void_ptr<>
 	static constexpr std::true_type CtlNoJoystick{};
 #endif
 #if DXX_USE_OGL
+#if SDL_MAJOR_VERSION == 3
+	/* -renderer sdl_gpu: draw through SDL_GPU instead of OpenGL. */
+	bool OglSdlGpu;
+	/* -gpu_driver: SDL_GPU's driver, empty for SDL's choice. */
+	std::string OglGpuDriver;
+#endif
 	bool OglFixedFont;
 	SyncGLMethod OglSyncMethod;
 	bool OglDarkEdges;

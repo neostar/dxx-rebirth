@@ -572,6 +572,10 @@ namespace dcx {
  */
 void gr_handle_window_event(const SDL_Event &event);
 
+/* The SDL_GPU device the game draws through, null when the renderer is GL. */
+[[nodiscard]]
+sdl::sdl_display_ops::gpu_device *gr_gpu_device();
+
 /* The window's visibility for the frame pacer: visible before the window
  * exists.
  */

@@ -151,6 +151,15 @@ static std::unique_ptr<render::gl_device> ogl_device_instance;
  * ogl_device_instance, so destroyed first at exit.
  */
 static render::device_front ogl_device_front;
+/* The textures the render device holds, 0 before there is one. */
+static std::size_t ogl_device_texture_count()
+{
+#if SDL_MAJOR_VERSION == 3
+	if (const auto gpu{gr_gpu_device()})
+		return gpu->inner().texture_count();
+#endif
+	return ogl_device_instance ? ogl_device_instance->texture_count() : 0;
+}
 /* The movie frame ogl_ubitblt_i is drawing, kept outside the list. */
 static ogl_texture *ogl_movie_frame;
 
@@ -309,9 +318,8 @@ void ogl_smash_texture_list_internal(void){
 	disk_va.reset();
 	secondary_lva = {};
 	ogl_release_texture_list();
-	if (ogl_device_instance)
-		if (const auto left{ogl_device_instance->texture_count()})
-			con_printf(CON_URGENT, "OpenGL: %zu textures left after deleting them all", left);
+	if (const auto left{ogl_device_texture_count()})
+		con_printf(CON_URGENT, "OpenGL: %zu textures left after deleting them all", left);
 }
 
 ogl_texture* ogl_get_free_texture(void){
@@ -1312,6 +1320,17 @@ render::device &ogl_device()
 
 void ogl_create_device()
 {
+#if SDL_MAJOR_VERSION == 3
+	/* The window's device, made with it (gr_init), stays over mode changes
+	 * with its textures, and so does the ambient state, which starts as a
+	 * new GL context's would (ambient.h).
+	 */
+	if (const auto gpu{gr_gpu_device()})
+	{
+		ogl_device_front.bind(*gpu, []() -> render::extent { return {SWIDTH, SHEIGHT}; });
+		return;
+	}
+#endif
 	const auto context{render::gl_device::read_context()};
 	auto device{std::make_unique<render::gl_device>(render::gl_caps({
 		.max_anisotropy = ogl_maxanisotropy,

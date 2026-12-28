@@ -235,6 +235,10 @@ static void print_commandline_help()
 		VERB("  -lowresgraphics               Force use of low resolution graphics\n")	\
 		VERB("  -lowresmovies                 Play low resolution movies if available (for slow machines)\n")	\
 	)	\
+	DXX_COMMAND_LINE_HELP_SDL3(	\
+		VERB("  -renderer <gl|sdl_gpu>        Draw with OpenGL or SDL_GPU (default: gl)\n")	\
+		VERB("  -gpu_driver <s>               SDL_GPU driver <s> to use\n\t\t\t\t(available: metal, vulkan, direct3d12; default: SDL's choice)\n")	\
+	)	\
 	DXX_COMMAND_LINE_HELP_OGL(	\
 		VERB("  -gl_fixedfont                 Don't scale fonts to current resolution\n")	\
 		VERB("  -gl_syncmethod <n>            OpenGL sync method (default: %i)\n", OGL_SYNC_METHOD_DEFAULT)	\
