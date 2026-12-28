@@ -22,9 +22,11 @@
 #
 # DXX_D2_DATA names the game data (docs/agents/game-data.md).  R2_DIR holds
 # the runs (default traces/local/r2, kept out of git: they derive from
-# licensed data); the first run's trace, about 200 MB, is removed when it
-# passes and kept when it fails.  R2_TIMEOUT is the seconds the replay may
-# take (default 900), R1_TIMEOUT the game run's (r1.sh).
+# licensed data).  The first run's trace, run/s2.rtr, about 200 MB, is
+# removed when it passes; a failing run keeps it, and the second run's
+# records/s2.rtr beside it, until the next r2.sh.  R2_TIMEOUT is the seconds
+# the replay may take (default 900), R1_TIMEOUT the game run's (r1.sh).
+# TERM, INT or HUP ends what r2.sh started, the game and the replay.
 set -u
 dev_dir=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$dev_dir/../.." && pwd)
@@ -56,19 +58,6 @@ unset DXX_DBG_INPUT_SCRIPT DXX_DBG_RECORD_INPUT DXX_DBG_RECORD_INPUT_TICKS \
 
 fail() { echo "r2.sh: failed: $*" >&2; exit 1; }
 
-echo "r2.sh: building"
-"$dev_dir/build.sh" dev dbg_harness=1 builddir=build/r1 \
-	compilation_database=build/r1/compile_commands.json > "$r2/build.log" 2>&1 ||
-	fail "build failed, see $r2/build.log"
-"$dev_dir/build.sh" dev build/dev/common/rtrace >> "$r2/build.log" 2>&1 ||
-	fail "build failed, see $r2/build.log"
-[[ -x $game && -x $rtrace ]] || fail "the build left no $game or no $rtrace"
-# A game without the harness ignores DXX_DBG_HIDDEN and opens a window.
-for s in DXX_DBG_HIDDEN DXX_DBG_TRACE DXX_DBG_RECORD_HASHES; do
-	n=$(strings "$game" | grep -c "$s")
-	[[ $n -gt 0 ]] || fail "$game is not a dbg_harness build: it lacks $s"
-done
-
 # Print process $1 and all its descendants, one pid a line.
 tree_pids()
 {
@@ -79,25 +68,86 @@ tree_pids()
 	done
 }
 
+# Kill process $1 and what it started: TERM, which run.sh passes on to the
+# game, then KILL for what still runs after 15 s.
+end_tree()
+{
+	local pids p i left
+	mapfile -t pids < <(tree_pids "$1")
+	kill -TERM "${pids[@]}" 2>/dev/null
+	for ((i = 0; i < 150; i++)); do
+		left=''
+		for p in "${pids[@]}"; do
+			kill -0 "$p" 2>/dev/null && left=1
+		done
+		[[ -n $left ]] || return 0
+		sleep 0.1
+	done
+	kill -KILL "${pids[@]}" 2>/dev/null
+}
+
+# The child r2.sh waits for, in the background so that a signal ends it.
+running=''
+# On a signal, end the child and exit with status $1.
+# shellcheck disable=SC2329  # invoked by the traps
+interrupted()
+{
+	trap '' TERM INT HUP
+	[[ -z $running ]] || end_tree "$running"
+	echo "r2.sh: failed: interrupted" >&2
+	exit "$1"
+}
+trap 'interrupted 143' TERM
+trap 'interrupted 130' INT
+trap 'interrupted 129' HUP
+
+# Run "$@" and give its status.
+run_child()
+{
+	local rc
+	"$@" &
+	running=$!
+	wait "$running"
+	rc=$?
+	running=''
+	return "$rc"
+}
+
+# An earlier failing run's second trace is not this run's.
+rm -rf "$r2/records" || fail "cannot remove $r2/records"
+
+echo "r2.sh: building"
+run_child "$dev_dir/build.sh" dev dbg_harness=1 builddir=build/r1 \
+	compilation_database=build/r1/compile_commands.json > "$r2/build.log" 2>&1 ||
+	fail "build failed, see $r2/build.log"
+run_child "$dev_dir/build.sh" dev build/dev/common/rtrace >> "$r2/build.log" 2>&1 ||
+	fail "build failed, see $r2/build.log"
+[[ -x $game && -x $rtrace ]] || fail "the build left no $game or no $rtrace"
+# A game without the harness ignores DXX_DBG_HIDDEN and opens a window.
+for s in DXX_DBG_HIDDEN DXX_DBG_TRACE DXX_DBG_RECORD_HASHES; do
+	n=$(strings "$game" | grep -c "$s")
+	[[ $n -gt 0 ]] || fail "$game is not a dbg_harness build: it lacks $s"
+done
+
 # Run "$@", killing it and what it started after $limit seconds: status
 # 124 then.
 bounded()
 {
-	local pid i pids
+	local i rc
 	"$@" &
-	pid=$!
+	running=$!
 	for ((i = 0; i < limit * 10; i++)); do
-		if ! kill -0 "$pid" 2>/dev/null; then
-			wait "$pid"
-			return
+		if ! kill -0 "$running" 2>/dev/null; then
+			wait "$running"
+			rc=$?
+			running=''
+			return "$rc"
 		fi
 		sleep 0.1
 	done
-	mapfile -t pids < <(tree_pids "$pid")
-	kill -TERM "${pids[@]}" 2>/dev/null
-	sleep 1
-	kill -KILL "${pids[@]}" 2>/dev/null
-	wait "$pid"
+	end_tree "$running"
+	wait "$running"
+	running=''
 	echo "r2.sh: the replay ran past $limit s and was killed" >&2
 	return 124
 }
@@ -115,7 +165,7 @@ record_and_replay()
 		replay=(RTRACE_RECORD_HASHES="$d/replay.records" RTRACE_RECORD_HASH_FRAMES="$2")
 	fi
 	echo "r2.sh: playing the demo"
-	env DXX_DBG_TRACE="$d/s2.rtr" DXX_DBG_TRACE_FRAMES="0-$last" ${record[@]+"${record[@]}"} \
+	run_child env DXX_DBG_TRACE="$d/s2.rtr" DXX_DBG_TRACE_FRAMES="0-$last" ${record[@]+"${record[@]}"} \
 		R1_DIR="$r2" R1_FPS=60 "$dev_dir/r1.sh" demo "$game" "$d/frames.log" ||
 		fail "the game run failed"
 	[[ -s $d/s2.rtr ]] || fail "the run wrote no trace, see $d/frames.out"

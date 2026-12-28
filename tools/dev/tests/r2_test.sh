@@ -12,8 +12,9 @@ source "$(dirname "$0")/lib.sh"
 # and it quits on TERM with the recorder's exit note.  The second run of a
 # setup presents R2_FAKE_SHIFT more title frames.  R2_FAKE_DROP_TERMS=N
 # ignores the first N TERMs; R2_FAKE_NOTE replaces the note,
-# R2_FAKE_NO_NOTE=1 writes none, R2_FAKE_NO_TRACE=1 no trace.  Its
-# environment goes to @BIN@/env.RUN.
+# R2_FAKE_NO_NOTE=1 writes none, R2_FAKE_NO_TRACE=1 no trace.
+# R2_FAKE_EXIT=N quits with status N, R2_FAKE_HANG=1 shows no demo and
+# waits.  Its environment goes to @BIN@/env.RUN.
 stub_game='#!/usr/bin/env bash
 # The harness strings r2.sh looks for: DXX_DBG_HIDDEN DXX_DBG_TRACE DXX_DBG_RECORD_HASHES
 echo $$ >> "@BIN@/pids"
@@ -48,9 +49,10 @@ quit()
 	if ((drop-- > 0)); then return; fi
 	[[ -n ${R2_FAKE_NO_NOTE-} ]] ||
 		echo "${R2_FAKE_NOTE:-DXX_DBG_TRACE: recorded frames 0-$((total - 1)) of $DXX_DBG_TRACE_FRAMES}" >&2
-	exit 0
+	exit "${R2_FAKE_EXIT:-0}"
 }
 trap quit TERM
+[[ -z ${R2_FAKE_HANG-} ]] || while :; do sleep 0.2; done
 # Last, once TERM is handled: r1.sh sends it when this log shows a whole demo.
 mv "$DXX_DBG_FRAMEHASH.tmp" "$DXX_DBG_FRAMEHASH"
 while :; do sleep 0.2; done
@@ -63,7 +65,10 @@ while :; do sleep 0.2; done
 # R2_FAKE_SAME_RECORDS=1 gives the game's record hashes also for a frame it
 # drew otherwise.
 stub_rtrace='#!/usr/bin/env bash
-[[ -z ${R2_FAKE_REPLAY_HANG-} ]] || while :; do sleep 1; done
+if [[ -n ${R2_FAKE_REPLAY_HANG-} ]]; then
+	echo $$ > "$RTRACE_GAME_LOG.pid"
+	while :; do sleep 1; done
+fi
 [[ -z ${R2_FAKE_REPLAY_SILENT-} ]] || exit 0
 awk -v bad="${R2_FAKE_DIFF-none}" "{ print \$1, \$2, (\$3 == bad ? \"ffffffffffffffff\" : \$3) }" "$1" > "$RTRACE_GAME_LOG"
 if [[ -n ${R2_FAKE_REPLAY_SHORT-} ]]; then
@@ -316,6 +321,75 @@ test_missing_trace_or_rtrace_fails()
 	: > "$d/repo/no-rtrace"
 	assert_r2_fails "$d" "the build left no"
 	[[ ! -e $d/bin/runs ]] || fail "the game was launched"
+}
+
+# Test that a game whose demo is whole but which then ends with a fatal
+# error's status fails, though it left the recorder's exit note.
+test_fatal_error_after_the_demo_fails()
+{
+	local d
+	r2_mac_only
+	d=$(r2_setup)
+	R2_FAKE_EXIT=1 assert_r2_fails "$d" "the game run failed"
+}
+
+# Start r2.sh of setup $1 in the background, send it signal $3 once file $2
+# holds a pid, and check that it exits $4 within 30 s and that the process
+# is gone.
+assert_signal_ends()
+{
+	local d=$1 file=$2 r2_pid t rc pid
+	(cd "$d/repo" && PATH="$d/bin:$PATH" DXX_D2_DATA="$d/data" R2_DIR="$d/r2" \
+		NO_WINDOW_FRONTMOST_CMD="$d/bin/sampler" NO_WINDOW_REPORTS_DIR="$d/reports" \
+		exec tools/dev/r2.sh > "$d/signal.out" 2>&1) &
+	r2_pid=$!
+	for ((t = 0; t < 600; t++)); do
+		[[ -s $file ]] && break
+		sleep 0.1
+	done
+	[[ -s $file ]] || { kill -KILL "$r2_pid"; die "no $file: $(cat "$d/signal.out")"; }
+	pid=$(tail -n 1 "$file")
+	kill -"$3" "$r2_pid"
+	for ((t = 0; t < 300; t++)); do
+		kill -0 "$r2_pid" 2>/dev/null || break
+		sleep 0.1
+	done
+	if kill -0 "$r2_pid" 2>/dev/null; then
+		kill -KILL "$r2_pid" "$pid" 2>/dev/null
+		fail "r2.sh still runs 30 s after $3"
+	fi
+	wait "$r2_pid" && rc=0 || rc=$?
+	assert_eq "$rc" "$4" "$(cat "$d/signal.out")"
+	for ((t = 0; t < 50; t++)); do
+		kill -0 "$pid" 2>/dev/null || return 0
+		sleep 0.1
+	done
+	kill -KILL "$pid" 2>/dev/null
+	fail "the process of $file outlived r2.sh"
+}
+
+# Test that TERM and HUP to r2.sh end the replay it started, and likewise
+# the game.  INT, which a background command ignores, is not tested.
+test_signal_ends_the_replay_and_the_game()
+{
+	local d
+	r2_mac_only
+	d=$(r2_setup)
+	R2_FAKE_REPLAY_HANG=1 assert_signal_ends "$d" "$d/r2/run/replay.log.pid" TERM 143
+	d=$(r2_setup)
+	R2_FAKE_HANG=1 assert_signal_ends "$d" "$d/bin/pids" HUP 129
+}
+
+# Test that the second run's trace of an earlier failing run does not stay.
+test_earlier_record_run_is_removed()
+{
+	local d
+	r2_mac_only
+	d=$(r2_setup)
+	R2_FAKE_DIFF=0000000000001002 assert_r2_fails "$d" "first differing record"
+	[[ -s $d/r2/records/s2.rtr ]] || fail "the failing run kept no second trace"
+	r2_run "$d" >/dev/null 2>&1 || fail "the clean run failed"
+	[[ ! -e $d/r2/records ]] || fail "the earlier second run is left behind"
 }
 
 run_tests --parallel
