@@ -80,7 +80,7 @@ struct video_subsystem
 void set_gl_attributes(const std::uint32_t samples)
 {
 	const bool multisample{samples > 1};
-	for (const auto [attribute, value] :
+	for (const auto &[attribute, value] :
 	     {std::pair{SDL_GL_RED_SIZE, 8}, std::pair{SDL_GL_GREEN_SIZE, 8},
 	      std::pair{SDL_GL_BLUE_SIZE, 8}, std::pair{SDL_GL_DEPTH_SIZE, 24},
 	      std::pair{SDL_GL_DOUBLEBUFFER, 1},

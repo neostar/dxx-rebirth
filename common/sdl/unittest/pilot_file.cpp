@@ -332,7 +332,7 @@ BOOST_AUTO_TEST_CASE(a_pilot_files_weapon_keys_load)
 	auto want{to_vector<unsigned>(PlayerCfg.KeySettingsRebirth)};
 	/* Key N holds the three bindings from index (N - 1) * 3; key 0 holds those from index 27. */
 	constexpr std::array<std::pair<std::size_t, std::array<unsigned, 3>>, 3> given{
-	    {{0, {0x11, 0x12, 0x13}}, {12, {0x51, 0x52, 0x53}}, {27, {0x01, 0x02, 0x03}}}};
+	    {{0, {{0x11, 0x12, 0x13}}}, {12, {{0x51, 0x52, 0x53}}}, {27, {{0x01, 0x02, 0x03}}}}};
 	for (const auto &[index, values] : given)
 		std::ranges::copy(values, want.begin() + static_cast<std::ptrdiff_t>(index));
 	read_pilot(name);
