@@ -14,7 +14,8 @@ test_bad_arguments_exit_2()
 {
 	local out rc a
 	for a in '' 'frob' 'check --frob x' 'check x' 'capture --base' 'capture x y' \
-		'replay' 'replay x' 'replay x y z' 'demo' 'demo x y' 'demo /x /y'; do
+		'replay' 'replay x' 'replay x y z' 'demo' 'demo x y' 'demo /x /y' \
+		'play' 'play s1-title-menu' 'play nope /x /y.log' 'play s1-title-menu x y'; do
 		# shellcheck disable=SC2086  # split the arguments on purpose
 		out=$("$R1" $a 2>&1) && rc=0 || rc=$?
 		assert_eq "$rc" 2 "$a: $out"

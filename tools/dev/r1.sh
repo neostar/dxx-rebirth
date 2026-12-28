@@ -21,6 +21,11 @@
 #                                or no quit within R1_QUIT_TIMEOUT seconds
 #                                (default 30);
 #                                builds and compares nothing (r2.sh)
+#   r1.sh play SCENE BIN LOG     play the scripted scene SCENE
+#                                (common/debug/scenes/SCENE.txt) with BIN
+#                                into LOG, as demo does; fail unless the
+#                                game ends by itself with status 0
+#                                (scene-parity.sh)
 #
 # REV defaults to the branch point, the merge-base of HEAD and
 # sdl-gpu-port.  check fails, before it builds, on a baseline of another
@@ -66,10 +71,10 @@ source "$dev_dir/env.sh"
 # (CLAUDE.md): an abort leaves a crash report.
 export ASAN_OPTIONS=$ASAN_OPTIONS:abort_on_error=0 UBSAN_OPTIONS=$UBSAN_OPTIONS:abort_on_error=0
 
-usage() { echo "usage: $0 capture|check [--base REV] | replay SCRIPT LOG | demo BIN LOG" >&2; exit 2; }
+usage() { echo "usage: $0 capture|check [--base REV] | replay SCRIPT LOG | demo BIN LOG | play SCENE BIN LOG" >&2; exit 2; }
 mode=${1-}
 shift || true
-base='' replay_script='' replay_log='' demo_bin='' demo_log=''
+base='' replay_script='' replay_log='' demo_bin='' demo_log='' scene_name=''
 case $mode in
 capture|check) [[ $# -eq 0 ]] || { [[ $# -eq 2 && $1 == --base ]] && base=$2; } || usage ;;
 replay)
@@ -80,7 +85,12 @@ replay)
 	replay_script=$(cd "$(dirname "$1")" && pwd)/$(basename "$1") || exit 2
 	replay_log=$(cd "$(dirname "$2")" && pwd)/$(basename "$2") || exit 2
 	;;
-demo)
+demo|play)
+	if [[ $mode == play ]]; then
+		[[ $# -eq 3 && -f $root/common/debug/scenes/$1.txt ]] || usage
+		scene_name=$1
+		shift
+	fi
 	[[ $# -eq 2 && $1 == /* && $2 == /*.log ]] || usage
 	demo_bin=$1 demo_log=$2
 	quit_limit=${R1_QUIT_TIMEOUT:-30}
@@ -96,7 +106,7 @@ data=${DXX_D2_DATA-}
 [[ -n $data && -f $data/DESCENT2.HOG ]] || { echo "r1.sh: DXX_D2_DATA must name the directory of DESCENT2.HOG" >&2; exit 2; }
 r1=${R1_DIR:-$root/traces/local/r1}
 mkdir -p "$r1" && r1=$(cd "$r1" && pwd)
-if [[ $mode == replay || $mode == demo ]]; then
+if [[ $mode == replay || $mode == demo || $mode == play ]]; then
 	read -r -a fps_list <<<"${R1_FPS:-60}"
 	[[ ${#fps_list[@]} -eq 1 ]] ||
 		{ echo "r1.sh: replay plays at the recorded run's one -maxfps; R1_FPS='${R1_FPS-}' holds ${#fps_list[@]}" >&2; exit 2; }
@@ -268,8 +278,8 @@ compare_fps()
 	return $rc
 }
 
-if [[ $mode == demo ]]; then
-	play "$demo_bin" demo "${fps_list[0]}" "$demo_log"
+if [[ $mode == demo || $mode == play ]]; then
+	play "$demo_bin" "${scene_name:-demo}" "${fps_list[0]}" "$demo_log"
 	exit
 fi
 if [[ $mode == replay ]]; then
